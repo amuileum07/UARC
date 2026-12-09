@@ -121,6 +121,26 @@ affect flight and landing predictions. See the
 [design conventions](./docs/DESIGN.md) and
 [recorded validation](./docs/VALIDATION.md) for the supported ranges and evidence.
 
+## Development roadmap
+
+- **Transonic and supersonic drag.** Extend the semi-empirical model for the
+  baseline drag coefficient (`C_D`) of standard airframes. Estimate the added
+  drag from airbrakes and other complex components through separate SU2
+  computational fluid dynamics (CFD) analyses, then incorporate those
+  contributions into the flight model. [SU2 project](https://su2code.github.io/)
+- **Avionics software testing with sensor noise.** Use RocketPy sensor models to
+  generate simulated measurements with configurable noise, bias and sampling
+  rates. Use those measurements as inputs to automated flight software tests.
+  [RocketPy sensor models](https://docs.rocketpy.org/en/latest/notebooks/sensors.html)
+- **Monte Carlo simulation.** Sample uncertain inputs such as wind, mass
+  properties and aerodynamic coefficients with RocketPy and run repeated flight
+  simulations. Report the resulting distributions of apogee and landing location.
+  [RocketPy Monte Carlo analysis](https://docs.rocketpy.org/en/latest/reference/classes/monte_carlo/index.html)
+- **CAD import and interactive assembly.** Convert imported CAD parts into
+  simulation components with defined geometry and mass properties. Use mouse
+  controls and on-screen tools to position, rotate and align components in the
+  3D workspace, then simulate the assembled design.
+
 ## Documentation and development
 
 | Topic                                                    | Guide                                     |
