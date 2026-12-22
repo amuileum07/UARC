@@ -3,10 +3,11 @@
 import argparse
 import json
 from pathlib import Path
+from typing import get_args
 
 from app.config import default_data_directory
 from app.logging import application_logging
-from app.schemas import OpenRocketOptions, RocketDesign, TelemetryQuery
+from app.schemas import CsvSource, OpenRocketOptions, RocketDesign, TelemetryQuery
 from app.simulation.jobs import JobManager
 from app.storage import MAX_PAYLOAD_BYTES, atomic_json
 
@@ -52,6 +53,7 @@ def main() -> None:
     command = commands.add_parser("export-csv")
     command.add_argument("id")
     command.add_argument("destination", type=Path)
+    command.add_argument("--source", choices=get_args(CsvSource), default="telemetry")
     args = parser.parse_args()
     try:
         # These commands use the same single-owner data store as the desktop host.
@@ -96,7 +98,11 @@ def main() -> None:
                         result = result["design"]
                 case "export-csv":
                     result = {
-                        "path": str(manager.export_csv(args.id, args.destination))
+                        "path": str(
+                            manager.export_csv(
+                                args.id, args.destination, source=args.source
+                            )
+                        )
                     }
             output = getattr(args, "output", None)
             if output is None:

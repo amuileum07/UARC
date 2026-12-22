@@ -1,0 +1,6 @@
+{
+  "seed": 42,
+  "barometer": { "preset_id": "bmp581", "position_m": 0.4 },
+  "accelerometer": { "preset_id": "mpu-9250", "position_m": 0.4 },
+  "gyroscope": { "preset_id": "mpu-9250", "position_m": 0.4 }
+}

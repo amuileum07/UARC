@@ -2,12 +2,14 @@
 
 from collections.abc import Sequence
 from copy import deepcopy
-from math import isclose, isfinite
-from typing import Any
+from math import ceil, floor, isclose, isfinite, sqrt
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 from rocketpy import (
+    Accelerometer,
     AeroSurface,
+    Barometer,
     CylindricalTank,
     EllipticalFins,
     Environment,
@@ -15,6 +17,7 @@ from rocketpy import (
     Fluid,
     Function,
     GenericMotor,
+    Gyroscope,
     HybridMotor,
     LiquidMotor,
     MassBasedTank,
@@ -26,24 +29,38 @@ from rocketpy import (
     Tank,
     TrapezoidalFins,
 )
+from rocketpy.mathutils.vector_matrix import Vector
 
 from app.schemas import (
     EnvironmentConfig,
     FlightConfig,
     FlightSummary,
+    MonteCarloDraw,
     MotorConfig,
     NoseConeConfig,
     RocketConfig,
+    SensorConfig,
+    SensorKind,
+    SensorSuite,
     SimulationConfig,
     SurfaceConfig,
 )
 from app.terrain import GroundSurface, coordinates
+
+if TYPE_CHECKING:
+    from app.avionics.flight import ControlLoop
 
 MOTOR_TYPES = {
     "solid": SolidMotor,
     "liquid": LiquidMotor,
     "hybrid": HybridMotor,
     "generic": GenericMotor,
+}
+
+SENSOR_TYPES = {
+    "barometer": Barometer,
+    "accelerometer": Accelerometer,
+    "gyroscope": Gyroscope,
 }
 
 
@@ -201,8 +218,113 @@ def build_rocket(
     return rocket
 
 
+def _sample_states(flight: Flight, times: np.ndarray) -> np.ndarray:
+    """Interpolate the full solver output and renormalize the attitude quaternion."""
+    solution = flight.solution_array
+    aligned = solution[:, 1:].copy()
+    quaternions = aligned[:, 6:10]
+    for index in range(1, len(quaternions)):
+        if float(np.dot(quaternions[index - 1], quaternions[index])) < 0:
+            quaternions[index] *= -1
+    states = np.column_stack(
+        [np.interp(times, solution[:, 0], column) for column in aligned.T]
+    )
+    quaternion = states[:, 6:10]
+    norm = np.linalg.norm(quaternion, axis=1, keepdims=True)
+    if np.any(norm < 1e-10):
+        raise RuntimeError("Sensor attitude is undefined. Reduce the solver step.")
+    quaternion /= norm
+    return states
+
+
+def _rocketpy_noise(settings: SensorConfig) -> float | tuple[float, ...]:
+    """RocketPy multiplies density by sqrt(rate) for independent white samples."""
+    rate = settings.sampling_rate_hz
+    if settings.noise_rms is not None:
+        return settings.noise_rms / sqrt(rate)
+    density = settings.noise_density
+    if settings.noise_bandwidth_hz is None:
+        return density  # Preserve the native convention in existing designs.
+    factor = sqrt(settings.noise_bandwidth_hz / rate)
+    if isinstance(density, tuple):
+        return tuple(axis * factor for axis in density)
+    return density * factor
+
+
+def configured_sensors(suite: SensorSuite):
+    """Build independent seeded instruments for passive replay or live sampling."""
+    for index, (kind, sensor_type) in enumerate(SENSOR_TYPES.items()):
+        settings = getattr(suite, kind)
+        if settings is None:
+            continue
+        sensor = sensor_type(
+            name=kind,
+            sampling_rate=settings.sampling_rate_hz,
+            constant_bias=settings.constant_bias,
+            noise_density=_rocketpy_noise(settings),
+            seed=int(np.random.SeedSequence([suite.seed, index]).generate_state(1)[0]),
+        )
+        yield kind, settings, sensor
+
+
+def sensor_readings(flight: Flight, suite: SensorSuite) -> dict[SensorKind, np.ndarray]:
+    """Replay the solved nominal trajectory through passive RocketPy sensors.
+
+    Sensor nodes inside RocketPy 1.13 can be skipped or repeated across phases.
+    Independent clocks here also leave recovery sampling and solver steps intact.
+    """
+    rocket = flight.rocket
+    direction = 1 if rocket.coordinate_system_orientation == "tail_to_nose" else -1
+    readings = {}
+    for kind, settings, sensor in configured_sensors(suite):
+        rate = settings.sampling_rate_hz
+        station = direction * (settings.position_m - rocket.center_of_dry_mass_position)
+        position = Vector([0, 0, station])
+        # Filter after division so ticks such as 0.07 * 100 = 7.000...001 survive.
+        ticks = np.arange(
+            floor(flight.t_initial * rate), ceil(flight.t_final * rate) + 1
+        )
+        times = ticks / rate
+        times = times[(times >= flight.t_initial) & (times <= flight.t_final)]
+        states = _sample_states(flight, times)
+        # Only the accelerometer consumes these derivative components. Interpolate
+        # RocketPy's evaluated accelerations instead of differencing telemetry.
+        derivatives = np.zeros_like(states)
+        if kind == "accelerometer":
+            signals = (
+                flight.ax,
+                flight.ay,
+                flight.az,
+                flight.alpha1,
+                flight.alpha2,
+                flight.alpha3,
+            )
+            for column, signal in zip((3, 4, 5, 10, 11, 12), signals, strict=True):
+                derivatives[:, column] = np.interp(
+                    times, signal.x_array, signal.y_array
+                )
+        for time, state, derivative in zip(times, states, derivatives, strict=True):
+            sensor.measure(
+                time,
+                u=state,
+                u_dot=derivative,
+                relative_position=position,
+                environment=flight.env,
+            )
+        width = 2 if kind == "barometer" else 4
+        values = np.asarray(sensor.measured_data, dtype=float).reshape((-1, width))
+        if not np.isfinite(values).all() or not np.array_equal(values[:, 0], times):
+            raise RuntimeError(f"RocketPy returned invalid {kind} measurements.")
+        readings[kind] = values
+    return readings
+
+
 def run_simulation(
-    rocket: Rocket, environment: Environment, config: FlightConfig
+    rocket: Rocket,
+    environment: Environment,
+    config: FlightConfig,
+    *,
+    bench: "ControlLoop | None" = None,
 ) -> Flight:
     """Compute a complete Flight object using validated launch/solver settings.
 
@@ -210,7 +332,7 @@ def run_simulation(
     callbacks remain the caller's responsibility; do not mutate a shared
     environment during/after a run. max_time is simulated time, not a timeout.
     """
-    options = config.model_dump(exclude={"max_time_step"})
+    options = config.model_dump(exclude={"max_time_step", "sensors", "monte_carlo"})
     ground = getattr(environment, "uarc_ground", None)
     flight_type = Flight
     extra = {}
@@ -219,6 +341,10 @@ def run_simulation(
 
         flight_type = TerrainFlight
         extra["ground"] = ground
+    if bench is not None:
+        from app.avionics.nodes import bench_flight
+
+        flight_type = bench_flight(flight_type, config, bench)
     step = config.max_time_step if config.max_time_step is not None else float("inf")
     flight = flight_type(
         rocket=deepcopy(rocket),
@@ -325,7 +451,9 @@ def summarize_flight(flight: Flight) -> dict[str, Any]:
     return FlightSummary.model_validate(summary).model_dump(mode="json")
 
 
-def build_simulation(config: SimulationConfig) -> tuple[Rocket, Environment]:
+def build_simulation(
+    config: SimulationConfig, *, draw: MonteCarloDraw | None = None
+) -> tuple[Rocket, Environment]:
     """Build all runtime objects locally; only the config crosses processes."""
     tanks = [
         (
@@ -351,7 +479,25 @@ def build_simulation(config: SimulationConfig) -> tuple[Rocket, Environment]:
         (build_surface(surface), surface.position) for surface in config.surfaces
     ]
     motor = build_motor(config.motor, tanks=tanks) if config.motor is not None else None
-    return (
-        build_rocket(motor, config.rocket, surfaces=surfaces),
-        build_environment(config.environment),
-    )
+    body = config.rocket
+    if draw is not None and draw.mass_factor != 1:
+        # Preserve the airframe mass distribution. Motor and propellant stay fixed.
+        body = RocketConfig.model_validate(
+            {
+                **body.model_dump(),
+                "mass": body.mass * draw.mass_factor,
+                "inertia": tuple(value * draw.mass_factor for value in body.inertia),
+            }
+        )
+    rocket = build_rocket(motor, body, surfaces=surfaces)
+    environment = build_environment(config.environment)
+    if draw is not None:
+        if draw.drag_factor != 1:
+            # Apply to the fully resolved functions, including CSV and automatic Cd.
+            rocket.power_off_drag_7d *= draw.drag_factor
+            rocket.power_on_drag_7d *= draw.drag_factor
+        if draw.wind_east_offset_m_s or draw.wind_north_offset_m_s:
+            environment.add_wind_gust(
+                draw.wind_east_offset_m_s, draw.wind_north_offset_m_s
+            )
+    return rocket, environment

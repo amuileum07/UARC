@@ -1,0 +1,7 @@
+{
+  "kind": "xbee3-802154",
+  "period_ms": 100,
+  "api": 1,
+  "baud": 115200,
+  "link_ms": 10
+}

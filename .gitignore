@@ -32,6 +32,7 @@ data/uarc.log*
 data/native.log*
 data/.owner.lock
 data/inputs/
+data/libraries/
 data/designs/
 data/runs/*
 !data/runs/.gitkeep

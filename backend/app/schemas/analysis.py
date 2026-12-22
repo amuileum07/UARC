@@ -1,0 +1,141 @@
+"""Optional, reproducible flight analyses and their bounded result metadata."""
+
+from typing import Annotated, Literal
+
+from pydantic import Field, ValidationInfo, field_validator, model_validator
+
+from .common import EngineConfig, NonNegative, Number, Positive
+
+Seed = Annotated[int, Field(ge=0, le=2**32 - 1)]
+SampleCount = Annotated[int, Field(ge=2, le=500)]
+SensorKind = Literal["barometer", "accelerometer", "gyroscope"]
+SensorRate = Annotated[int, Field(ge=1, le=1000)]
+TerminationReason = Literal["impact", "apogee", "time_limit", "stopped"]
+CsvSource = Literal["telemetry", "sensors", "monte_carlo"]
+
+
+class SensorConfig(EngineConfig):
+    """Resolved SI settings. The preset identifies the source, not a live binding."""
+
+    preset_id: Annotated[str, Field(min_length=1, max_length=64)] | None = None
+    sampling_rate_hz: SensorRate
+    position_m: Number = 0.0
+    noise_density: NonNegative | tuple[NonNegative, NonNegative, NonNegative] = 0.0
+    noise_bandwidth_hz: Positive | None = None
+    noise_rms: NonNegative | None = None
+    constant_bias: Number | tuple[Number, Number, Number] = 0.0
+
+    @model_validator(mode="after")
+    def independent_noise_inputs(self):
+        if self.noise_rms is not None and (
+            self.noise_density != 0 or self.noise_bandwidth_hz is not None
+        ):
+            raise ValueError("Specify either RMS noise or density and bandwidth.")
+        return self
+
+
+class SensorPreset(EngineConfig):
+    kind: SensorKind
+    manufacturer: str
+    model: str
+    reference: str
+    conditions: str
+    url: str
+    settings: SensorConfig
+
+
+class SensorSuite(EngineConfig):
+    seed: Seed = 0
+    barometer: SensorConfig | None = None
+    accelerometer: SensorConfig | None = None
+    gyroscope: SensorConfig | None = None
+
+    @field_validator("barometer", "accelerometer", "gyroscope", mode="before")
+    @classmethod
+    def resolve_preset(cls, value, info: ValidationInfo):
+        """Expand shorthand once. Explicit values, including nulls and zeros, win."""
+        if isinstance(value, SensorConfig):
+            value = value.model_dump()
+        if not isinstance(value, dict):
+            return value
+        settings = dict(value)
+        if settings.get("preset_id") is not None:
+            from app.sensor_presets import sensor_preset
+
+            preset = sensor_preset(info.field_name, settings["preset_id"])
+            defaults = preset.settings.model_dump()
+            if "noise_density" in settings and "noise_rms" not in settings:
+                defaults["noise_rms"] = None
+            settings = defaults | settings
+        # A before validator materializes JSON arrays as Python lists. Restore
+        # just the two tuple fields without relaxing strict numeric validation.
+        if info.mode == "json":
+            for key in ("noise_density", "constant_bias"):
+                if isinstance(settings.get(key), list):
+                    settings[key] = tuple(settings[key])
+        return settings
+
+    @model_validator(mode="after")
+    def active_sensors(self):
+        if not (self.barometer or self.accelerometer or self.gyroscope):
+            raise ValueError("Select at least one sensor or disable sensor recording.")
+        if self.barometer and (
+            isinstance(self.barometer.noise_density, tuple)
+            or isinstance(self.barometer.constant_bias, tuple)
+        ):
+            raise ValueError("Barometer noise and bias must be scalar.")
+        for device in (self.accelerometer, self.gyroscope):
+            if device and device.noise_rms is not None:
+                raise ValueError("Use noise density for the three-axis sensors.")
+        return self
+
+
+class SensorSummary(EngineConfig):
+    kind: SensorKind
+    sampling_rate_hz: SensorRate
+    rows: Annotated[int, Field(ge=0)]
+
+
+class MonteCarloConfig(EngineConfig):
+    """Independent wind offsets and relative standard deviations in percent."""
+
+    samples: SampleCount
+    seed: Seed = 0
+    wind_east_std_m_s: NonNegative = 0.0
+    wind_north_std_m_s: NonNegative = 0.0
+    mass_std_pct: Annotated[NonNegative, Field(le=100)] = 0.0
+    drag_std_pct: Annotated[NonNegative, Field(le=100)] = 0.0
+
+
+class MonteCarloDraw(EngineConfig):
+    trial: Annotated[int, Field(ge=1)]
+    recovery_seed: Seed
+    wind_east_offset_m_s: Number
+    wind_north_offset_m_s: Number
+    mass_factor: Positive
+    drag_factor: Positive
+
+
+class MonteCarloTrial(MonteCarloDraw):
+    termination_reason: TerminationReason
+    apogee_agl_m: Number | None
+    impact_x_m: Number | None
+    impact_y_m: Number | None
+
+
+class Distribution(EngineConfig):
+    count: Annotated[int, Field(gt=0)]
+    mean: Number
+    std: NonNegative
+    p05: Number
+    p50: Number
+    p95: Number
+
+
+class MonteCarloReport(EngineConfig):
+    settings: MonteCarloConfig
+    trials: Annotated[list[MonteCarloTrial], Field(min_length=2, max_length=500)]
+    apogee_agl_m: Distribution | None
+    impact_x_m: Distribution | None
+    impact_y_m: Distribution | None
+    impact_distance_m: Distribution | None

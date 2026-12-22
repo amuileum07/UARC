@@ -55,6 +55,37 @@ prints stage changes to stderr and a run ID plus summary JSON to stdout.
 Ctrl+C cancels the worker and exits with status 130. Failed or timed-out runs
 exit with status 1. The same scheduler and storage serve the GUI bridge.
 
+Optional `--monte-carlo ../examples/monte-carlo.json` and
+`--sensors ../examples/sensors.json` settings work with raw inputs and
+`--design`. Use `--sensors ../examples/sensor-presets.json` to expand
+manufacturer presets with per-device overrides. See
+[flight analysis](../docs/FLIGHT_ANALYSIS.md) for the
+configuration fields, output columns and replay example.
+
+The [avionics bench](../docs/AVIONICS_BENCH.md) is a separate source workflow.
+`uarc --verify-avionics` runs a single flight with the compiled controller,
+records its decisions and writes a standalone report. The command requires a
+trusted bench directory. It never builds or uploads code from a design file.
+For a [USB bench](../docs/AVIONICS_BENCH.md#isolated-usb-boards), select
+`--board esp32s3`, `teensy41`, `teensy40` or `pico` together with
+`--realtime` and an explicit `--port`.
+
+The [PC-only suite](../docs/AVIONICS_OFFLINE_KO.md) uses
+`uarc --verify-avionics-offline` with a separate `--offline` build. It runs
+fault scripts, checkpoint and reset tests, flight log replay and closed-loop
+Monte Carlo trials. It has no serial transport.
+
+Run `uv run --locked uarc --libraries drivers` to install the pinned PC
+sensor drivers and `uv run --locked python scripts/check_virtual_hardware.py`
+to exercise virtual I²C, SPI and UART without a board or flight source.
+The [library and virtual hardware guide](../docs/VIRTUAL_HARDWARE_KO.md)
+explains the optional `--offline --virtual-drivers` build.
+
+Use [`uarc --radio`](../docs/RADIO_TELEMETRY.md) to simulate a telemetry
+link, replay a control trace through a dedicated modem or receive packets.
+The bench accepts `--radio-config` for offline modelling and an explicit
+`--radio-port` for a separate live transmitter.
+
 Without options, the launcher uses `frontend/dist/index.html` in a source
 checkout or the included assets in an installed distribution. A missing build
 produces an explicit error rather than an empty window. `--frontend` overrides
@@ -116,14 +147,16 @@ inside the worker process. The GUI loop stays on the main thread.
 | `get_run(run_id)` | State, stage, timestamps, worker PID, error, and sampled peak RSS |
 | `list_runs(limit=50, offset=0)` | Newest-first persistent history; up to 1000 records per request |
 | `cancel_run(run_id)` | Updated record; running jobs pass through `cancelling` |
-| `get_summary(run_id)` | Small summary for a succeeded run |
+| `get_summary(run_id)` | Nominal flight summary, optional sensor counts and up to 500 Monte Carlo trials |
+| `get_sensor_presets()` | Offline device and channel presets with SI settings, conditions and source references |
+| `open_sensor_reference(kind, preset_id)` | Open the registered manufacturer document in the default browser |
 | `get_telemetry(run_id, query_json="{}")` | Bounded rows for selected columns and time range |
 | `save_design(payload_json)` | New immutable saved-design record, without running a flight |
 | `get_saved_design(design_id)` | Load an independently saved editable design |
 | `list_designs(limit=50, offset=0)` | Newest-first saved designs |
 | `select_input_file()` | Native open dialog; copy the selected file into inputs; cancellation returns null |
 | `import_openrocket(asset_path, options_json)` | Validated component design plus conversion warnings |
-| `export_csv(run_id)` | Native save dialog; stream all telemetry rows to a new CSV; cancellation returns null |
+| `export_csv(run_id, source="telemetry")` | Native save dialog for a new `telemetry`, `sensors` or `monte_carlo` CSV. Cancellation returns null. |
 | `search_locations(payload_json)` | Up to eight validated Photon/OSM POI/address results, with GeoNames city fallback; `{ "query": "UNIST", "country": "KR" }` (default KR, optional all). Namespaced OSM IDs, category and source are included; repeated queries are cached. |
 | `get_weather(payload_json)` | Frozen `WeatherProfile`; GFS/IFS via Open-Meteo or Wyoming station/time observations |
 | `preview_weather_file(asset_path, sheet=null)` | First five rows, column/sheet names, row count, SHA256 of an authorized CSV/XLSX asset |
@@ -283,8 +316,9 @@ currently have no RSS monitor. Account for worker count, GUI memory, and OS
 headroom when selecting limits.
 
 States are `queued`, `running`, `cancelling`, `succeeded`, `failed`, `cancelled`,
-`timed_out`, and `interrupted`. Stages report startup/building/simulating/saving,
-not a fabricated completion percentage. Cancellation and timeout terminate the
+`timed_out`, and `interrupted`. Stages include startup, building, simulating,
+optional sensor processing and Monte Carlo trial numbers, then saving.
+One worker and one deadline cover the entire run. Cancellation and timeout terminate the
 individual process, escalating to kill after one second. GUI shutdown cancels
 pending/running work and reaps children. A child watches for host death and
 exits if the host disappears. Restart marks unfinished records `interrupted`;
@@ -294,8 +328,9 @@ By default, data is stored under `$XDG_DATA_HOME/uarc` (or
 `~/.local/share/uarc`) on Linux, `~/Library/Application Support/uarc` on macOS,
 and `%LOCALAPPDATA%/uarc` on Windows. `--data-dir` overrides this location.
 SQLite contains metadata only. Each `runs/<run-id>/` directory contains
-`input.json`, `runtime.json`, `telemetry.npy`, `summary.json`, and `complete.json`;
-stage/error diagnostics and copied input files may also be present. A completion
+`input.json`, `runtime.json`, `telemetry.npy`, `summary.json`, and `complete.json`.
+Sensor runs also include `sensors.csv`. Stage/error diagnostics and copied
+input files may also be present. A completion
 marker is published only after results are saved, and the scheduler additionally
 requires a successful worker exit. Failed or cancelled runs do not expose results.
 Existing published runs and saved designs are never overwritten. Partial files

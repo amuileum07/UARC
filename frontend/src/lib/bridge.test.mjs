@@ -3,6 +3,7 @@ import { afterEach, test } from "node:test";
 import {
   getDesign,
   getDesignReport,
+  installLibrary,
   previewDesign,
   rerunSimulation,
   submitDesign,
@@ -11,6 +12,33 @@ import {
 
 afterEach(() => {
   delete globalThis.window;
+});
+
+test("only sends explicit library requests as JSON to the desktop store", async () => {
+  const calls = [];
+  globalThis.window = {
+    pywebview: {
+      api: {
+        install_library: async (payload) => {
+          calls.push(JSON.parse(payload));
+          return [];
+        },
+      },
+    },
+  };
+  const requests = [
+    { source: "drivers" },
+    {
+      source: "arduino",
+      name: "MPU9250",
+      version: "0.4.8",
+      sha256: "a".repeat(64),
+    },
+    { source: "github", repository: "adafruit/Adafruit_BusIO", ref: "1.17.4" },
+  ];
+  for (const request of requests)
+    assert.deepEqual(await installLibrary(request), []);
+  assert.deepEqual(calls, requests);
 });
 
 test("passes JSON arrays to the Python validator and returns its result", async () => {

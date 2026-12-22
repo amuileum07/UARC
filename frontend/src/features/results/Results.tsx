@@ -8,6 +8,7 @@ import {
 import type { TelemetryResult } from "../../lib/types";
 import { runStateLabels, telemetryLabels } from "../../lib/telemetry";
 import { TelemetryQuery } from "./Query";
+import { AnalysisResults } from "./AnalysisResults";
 
 export function Jobs() {
   const w = { ...useWorkspaceActions(), ...useSimulation() };
@@ -200,6 +201,7 @@ export function Results() {
           비행 시간 <strong>{summary.duration_s.toFixed(2)} s</strong>
         </span>
       </div>
+      <AnalysisResults runId={w.result.runId} summary={summary} />
       <label className="field chart-select">
         그래프 변수
         <select

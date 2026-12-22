@@ -8,18 +8,26 @@ import shutil
 import sqlite3
 import tempfile
 from bisect import bisect_left, bisect_right
+from collections.abc import Iterator
 from datetime import UTC, datetime
+from heapq import merge
+from itertools import groupby
+from operator import itemgetter
 from pathlib import Path
 from threading import BoundedSemaphore, Event, RLock
+from typing import TextIO
 from uuid import UUID, uuid4
 
 import numpy as np
 
 from app.schemas import (
     TELEMETRY_COLUMNS,
+    CsvSource,
+    MonteCarloTrial,
     RocketDesign,
     RunRecord,
     SavedDesignRecord,
+    SensorKind,
     SimulationConfig,
     TelemetryQuery,
     TelemetryResult,
@@ -72,8 +80,62 @@ def read_json(path: Path) -> dict:
         return json.load(stream)
 
 
-def save_result(directory: Path, solution: np.ndarray, summary: dict) -> None:
-    """Publish the completion marker only after both result files are durable."""
+_SENSOR_COLUMNS: dict[SensorKind, tuple[str, ...]] = {
+    "barometer": ("pressure_pa",),
+    "accelerometer": ("ax_m_s2", "ay_m_s2", "az_m_s2"),
+    "gyroscope": ("wx_rad_s", "wy_rad_s", "wz_rad_s"),
+}
+
+
+def _sensor_stream(kind: SensorKind, data: np.ndarray) -> Iterator[tuple]:
+    for row in data:
+        yield float(row[0]), kind, row[1:]
+
+
+def _save_sensors(directory: Path, sensors: dict[SensorKind, np.ndarray]) -> None:
+    """Merge sensor clocks in time order. Empty cells are unsampled channels."""
+    columns = ["time_s"]
+    for kind, names in _SENSOR_COLUMNS.items():
+        if kind in sensors:
+            columns.extend(names)
+    streams = [_sensor_stream(kind, data) for kind, data in sensors.items()]
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            newline="",
+            dir=directory,
+            prefix=".sensors.csv.",
+            suffix=".tmp",
+            delete=False,
+        ) as stream:
+            temporary = Path(stream.name)
+            writer = csv.DictWriter(stream, fieldnames=columns)
+            writer.writeheader()
+            for time, tick in groupby(
+                merge(*streams, key=itemgetter(0)), key=itemgetter(0)
+            ):
+                row = {"time_s": time}
+                for _, kind, values in tick:
+                    row.update(zip(_SENSOR_COLUMNS[kind], values, strict=True))
+                writer.writerow(row)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, directory / "sensors.csv")
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+
+def save_result(
+    directory: Path,
+    solution: np.ndarray,
+    summary: dict,
+    *,
+    sensors: dict[SensorKind, np.ndarray] | None = None,
+) -> None:
+    """Publish the completion marker only after all result files are durable."""
     if (directory / "complete.json").exists():
         raise FileExistsError("A published run cannot be overwritten.")
     temporary = None
@@ -89,6 +151,8 @@ def save_result(directory: Path, solution: np.ndarray, summary: dict) -> None:
     finally:
         if temporary is not None:
             temporary.unlink(missing_ok=True)
+    if sensors:
+        _save_sensors(directory, sensors)
     atomic_json(directory / "summary.json", summary)
     atomic_json(
         directory / "complete.json",
@@ -596,11 +660,51 @@ class RunStore:
         finally:
             self._read_slots.release()
 
-    def export_csv(self, run_id: str, destination: Path) -> Path:
-        """Stream full telemetry, publishing a new file only after a successful write."""
-        self.get_summary(run_id)
+    def _write_csv(
+        self, run_id: str, source: CsvSource, summary: dict, stream: TextIO
+    ) -> None:
+        directory = self.run_directory(run_id)
+        if source == "sensors":
+            if not summary.get("sensor_samples"):
+                raise ValueError("This run has no sensor recordings.")
+            with (directory / "sensors.csv").open(encoding="utf-8", newline="") as data:
+                shutil.copyfileobj(data, stream)
+        elif source == "monte_carlo":
+            report = summary.get("monte_carlo")
+            if not report:
+                raise ValueError("This run has no Monte Carlo trials.")
+            writer = csv.DictWriter(
+                stream, fieldnames=list(MonteCarloTrial.model_fields)
+            )
+            writer.writeheader()
+            for trial in report["trials"]:
+                writer.writerow(MonteCarloTrial.model_validate(trial).model_dump())
+        elif source == "telemetry":
+            data = np.load(
+                directory / "telemetry.npy", mmap_mode="r", allow_pickle=False
+            )
+            if data.ndim != 2 or data.shape[1] != len(TELEMETRY_COLUMNS):
+                raise RuntimeError("Stored telemetry has an invalid shape.")
+            writer = csv.writer(stream)
+            writer.writerow(TELEMETRY_COLUMNS)
+            for start in range(0, len(data), 65_536):
+                writer.writerows(data[start : start + 65_536])
+        else:
+            raise ValueError("Unknown CSV source.")
+
+    def export_csv(
+        self, run_id: str, destination: Path, *, source: CsvSource = "telemetry"
+    ) -> Path:
+        """Publish a new file only after a successful write."""
+        summary = self.get_summary(run_id)
+        if source == "sensors" and not summary.get("sensor_samples"):
+            raise ValueError("This run has no sensor recordings.")
+        if source == "monte_carlo" and not summary.get("monte_carlo"):
+            raise ValueError("This run has no Monte Carlo trials.")
+        if source not in ("telemetry", "sensors", "monte_carlo"):
+            raise ValueError("Unknown CSV source.")
         destination = destination.expanduser().absolute()
-        if destination.exists():
+        if destination.exists() or destination.is_symlink():
             raise FileExistsError(
                 "Choose a new export filename; existing files are preserved."
             )
@@ -610,13 +714,6 @@ class RunStore:
             )
         temporary = None
         try:
-            data = np.load(
-                self.run_directory(run_id) / "telemetry.npy",
-                mmap_mode="r",
-                allow_pickle=False,
-            )
-            if data.ndim != 2 or data.shape[1] != len(TELEMETRY_COLUMNS):
-                raise RuntimeError("Stored telemetry has an invalid shape.")
             with tempfile.NamedTemporaryFile(
                 mode="w",
                 encoding="utf-8",
@@ -625,10 +722,7 @@ class RunStore:
                 delete=False,
             ) as stream:
                 temporary = Path(stream.name)
-                writer = csv.writer(stream)
-                writer.writerow(TELEMETRY_COLUMNS)
-                for start in range(0, len(data), 65_536):
-                    writer.writerows(data[start : start + 65_536])
+                self._write_csv(run_id, source, summary, stream)
                 stream.flush()
                 os.fsync(stream.fileno())
             # A hard link publishes atomically and refuses an existing destination,

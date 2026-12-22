@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import closing
 from pathlib import Path
 from time import monotonic, sleep
 from unittest.mock import patch
@@ -462,9 +463,9 @@ class SimulationCommandTests(unittest.TestCase):
             )
             output = json.loads(result.stdout)
             self.assertEqual(output["summary"]["termination_reason"], "impact")
-            store = RunStore(data)
-            self.addCleanup(store.close)
-            self.assertEqual(store.get(output["run_id"])["state"], "succeeded")
+            # Windows cannot remove the temporary directory with .owner.lock open.
+            with closing(RunStore(data)) as store:
+                self.assertEqual(store.get(output["run_id"])["state"], "succeeded")
             invalid = Path(temporary) / "invalid.json"
             invalid.write_text('{"unexpected": true}')
             result = subprocess.run(

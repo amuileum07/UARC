@@ -1,0 +1,111 @@
+"""Seeded dispersion analysis inside one supervised UARC run."""
+
+from collections.abc import Callable, Iterator
+from math import exp, hypot, log1p, sqrt
+
+import numpy as np
+
+from app.schemas import (
+    Distribution,
+    MonteCarloConfig,
+    MonteCarloDraw,
+    MonteCarloReport,
+    MonteCarloTrial,
+    SimulationConfig,
+)
+from app.simulation.engine import build_simulation, run_simulation, summarize_flight
+
+
+def _factor(std_pct: float, normal: float) -> float:
+    """Lognormal multiplier with arithmetic mean 1 and the requested spread."""
+    variance = log1p((std_pct / 100) ** 2)
+    return exp(sqrt(variance) * normal - variance / 2)
+
+
+def sample_inputs(settings: MonteCarloConfig) -> Iterator[MonteCarloDraw]:
+    rng = np.random.default_rng(settings.seed)
+    for trial in range(1, settings.samples + 1):
+        east, north, mass, drag = rng.standard_normal(4)
+        yield MonteCarloDraw(
+            trial=trial,
+            recovery_seed=int(rng.integers(2**32)),
+            wind_east_offset_m_s=float(east * settings.wind_east_std_m_s) + 0.0,
+            wind_north_offset_m_s=float(north * settings.wind_north_std_m_s) + 0.0,
+            mass_factor=_factor(settings.mass_std_pct, mass),
+            drag_factor=_factor(settings.drag_std_pct, drag),
+        )
+
+
+def _distribution(values: list[float]) -> Distribution | None:
+    if not values:
+        return None
+    low, median, high = np.percentile(values, [5, 50, 95])
+    return Distribution(
+        count=len(values),
+        mean=np.mean(values),
+        std=np.std(values),
+        p05=low,
+        p50=median,
+        p95=high,
+    )
+
+
+def summarize_trials(
+    settings: MonteCarloConfig, trials: list[MonteCarloTrial]
+) -> MonteCarloReport:
+    """Only actual event observations contribute to each distribution."""
+    apogees = [t.apogee_agl_m for t in trials if t.apogee_agl_m is not None]
+    impacts = [
+        (t.impact_x_m, t.impact_y_m)
+        for t in trials
+        if t.impact_x_m is not None and t.impact_y_m is not None
+    ]
+    return MonteCarloReport(
+        settings=settings,
+        trials=trials,
+        apogee_agl_m=_distribution(apogees),
+        impact_x_m=_distribution([x for x, _ in impacts]),
+        impact_y_m=_distribution([y for _, y in impacts]),
+        impact_distance_m=_distribution([hypot(x, y) for x, y in impacts]),
+    )
+
+
+def _run_trial(config: SimulationConfig, draw: MonteCarloDraw) -> MonteCarloTrial:
+    # RocketPy 1.13 parachutes draw from NumPy's legacy process RNG. Seed
+    # before construction, separately from the local input generator.
+    np.random.seed(draw.recovery_seed)
+    rocket, environment = build_simulation(config, draw=draw)
+    summary = summarize_flight(run_simulation(rocket, environment, config.flight))
+    return MonteCarloTrial(
+        **draw.model_dump(),
+        termination_reason=summary["termination_reason"],
+        apogee_agl_m=summary["apogee_agl_m"],
+        impact_x_m=summary["impact_x_m"],
+        impact_y_m=summary["impact_y_m"],
+    )
+
+
+def run_monte_carlo(
+    config: SimulationConfig, *, progress: Callable[[int, int], None]
+) -> MonteCarloReport:
+    """Solve independent RocketPy flights using the frozen site and hardware."""
+    settings = config.flight.monte_carlo
+    if settings is None:
+        raise ValueError("Missing Monte Carlo settings.")
+    # Sensors record the nominal flight only. Do not keep trial trajectories.
+    flight = config.flight.model_copy(update={"sensors": None, "monte_carlo": None})
+    base = config.model_copy(update={"flight": flight})
+    trials = []
+    state = np.random.get_state()
+    try:
+        for draw in sample_inputs(settings):
+            progress(draw.trial, settings.samples)
+            try:
+                trials.append(_run_trial(base, draw))
+            except (ArithmeticError, RuntimeError, ValueError) as error:
+                raise RuntimeError(
+                    f"Monte Carlo trial {draw.trial}: {error}"
+                ) from error
+    finally:
+        np.random.set_state(state)
+    return summarize_trials(settings, trials)

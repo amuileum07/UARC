@@ -23,6 +23,9 @@ PyPI; it updates after publication without editing this README.
   show flight paths and predicted landing positions on the Cesium map.
 - Save and reopen `.uarc` design files, import supported single-stage OpenRocket
   designs, inspect run history and plots, and export telemetry as CSV.
+- Run seeded Monte Carlo trials and record simulated barometer, accelerometer
+  and gyroscope measurements. See [flight analysis](./docs/FLIGHT_ANALYSIS.md)
+  for desktop controls, CSV formats and a reproducible example.
 
 ## Install and run
 
@@ -128,13 +131,30 @@ affect flight and landing predictions. See the
   drag from airbrakes and other complex components through separate SU2
   computational fluid dynamics (CFD) analyses, then incorporate those
   contributions into the flight model. [SU2 project](https://su2code.github.io/)
-- **Avionics software testing with sensor noise.** Use RocketPy sensor models to
-  generate simulated measurements with configurable noise, bias and sampling
-  rates. Use those measurements as inputs to automated flight software tests.
+- **Avionics software testing with sensor noise.** Choose from
+  [ten sensor models](./docs/FLIGHT_ANALYSIS.md#manufacturer-presets)
+  or enter custom noise settings for offline replay. Each preset includes the
+  manufacturer reference and editable noise parameters. The separate
+  [avionics bench](./docs/AVIONICS_BENCH.md) runs the club's
+  `ESP32S3_FLIGHT_SINGLE` control code at 200 Hz against a simulated flight.
+  The [PC-only verification suite](./docs/AVIONICS_OFFLINE_KO.md) compares
+  two builds under scripted faults, simulated reboots and seeded flights.
+  Its recovery decision feeds back into the trajectory. The
+  [P0 results](./docs/AVIONICS_P0_KO.md) cover reboot handling, frozen sensors
+  and command timing. The [library manager](./docs/VIRTUAL_HARDWARE_KO.md)
+  imports Arduino, GitHub and ZIP packages. The optional PC driver build runs
+  MPU9250 and BMP5xx drivers over virtual I²C. The
+  [USB bench](./docs/AVIONICS_BENCH.md#isolated-usb-boards) supports
+  ESP32-S3, Teensy 4.1, Teensy 4.0 and Raspberry Pi Pico (RP2040) builds.
+  [Radio telemetry](./docs/RADIO_TELEMETRY.md) adds offline replay, serial
+  downlink and ground capture with LoRa and XBee 3 PRO radios.
+  [Windows tests](./docs/VALIDATION.md#avionics-bench-2026-12-20)
+  found missed deadlines and sensor health flags. Hardware timing remains open.
   [RocketPy sensor models](https://docs.rocketpy.org/en/latest/notebooks/sensors.html)
-- **Monte Carlo simulation.** Sample uncertain inputs such as wind, mass
-  properties and aerodynamic coefficients with RocketPy and run repeated flight
-  simulations. Report the resulting distributions of apogee and landing location.
+- **Monte Carlo simulation.** The current workspace varies wind, airframe mass
+  and drag across repeated RocketPy flights and reports apogee and landing
+  distributions. The example uncertainties are synthetic and still need
+  comparison with measured variations.
   [RocketPy Monte Carlo analysis](https://docs.rocketpy.org/en/latest/reference/classes/monte_carlo/index.html)
 - **CAD import and interactive assembly.** Convert imported CAD parts into
   simulation components with defined geometry and mass properties. Use mouse

@@ -1,0 +1,6 @@
+{
+  "kind": "lora-rylr998",
+  "period_ms": 500,
+  "baud": 115200,
+  "link_ms": 150
+}

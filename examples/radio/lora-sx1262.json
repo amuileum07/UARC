@@ -1,0 +1,9 @@
+{
+  "kind": "lora-sx1262",
+  "period_ms": 200,
+  "bandwidth_khz": 125,
+  "spreading_factor": 7,
+  "coding_rate": 5,
+  "tcxo_v": 0.0,
+  "power_dbm": 2
+}

@@ -1,0 +1,9 @@
+{
+  "earliest_offset_s": 0.0,
+  "latest_offset_s": 0.25,
+  "min_command_height_m": 0.0,
+  "max_abs_command_speed_m_s": 3.0,
+  "max_ekf_height_rmse_m": 5.0,
+  "max_ekf_velocity_rmse_m_s": 5.0,
+  "require_firmware_landing": true
+}

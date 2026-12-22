@@ -1,0 +1,16 @@
+{
+  "seed": 42,
+  "barometer": {
+    "preset_id": "bmp390",
+    "position_m": 0.4
+  },
+  "accelerometer": {
+    "preset_id": "icm-42688-p",
+    "position_m": 0.4
+  },
+  "gyroscope": {
+    "preset_id": "icm-42688-p",
+    "position_m": 0.4,
+    "constant_bias": [0.0001, -0.0002, 0]
+  }
+}

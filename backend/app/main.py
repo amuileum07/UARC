@@ -60,8 +60,9 @@ def main() -> None:
     initial_design = None
     check_script = None
     check_result = None
+    data_dir = args.data_dir.expanduser()
     if args.check_ui:
-        if args.data_dir.resolve() == default_data_directory().resolve():
+        if data_dir.resolve() == default_data_directory().resolve():
             parser.error("--check-ui requires a separate --data-dir.")
         from app.design_files import validate_design_file
         from app.storage import MAX_PAYLOAD_BYTES
@@ -85,8 +86,8 @@ def main() -> None:
             parser.error(str(error))
     try:
         with (
-            desktop_native_output(args.data_dir) as restore_native_output,
-            application_logging(args.data_dir, "desktop"),
+            desktop_native_output(data_dir) as restore_native_output,
+            application_logging(data_dir, "desktop"),
         ):
             entry = frontend_entrypoint(dev_url=args.dev_url, frontend=args.frontend)
             # Delay GUI imports so --help and input checks also work without a display.
@@ -100,7 +101,7 @@ def main() -> None:
             from app.simulation.jobs import JobManager
 
             jobs = JobManager(
-                args.data_dir,
+                data_dir,
                 max_workers=args.workers,
                 max_pending=args.queue_size,
                 timeout_seconds=args.job_timeout,
@@ -113,7 +114,11 @@ def main() -> None:
                 window = webview.create_window(
                     "UARC",
                     url=entry,
-                    js_api=DesktopBridge(jobs, initial_design=initial_design),
+                    js_api=DesktopBridge(
+                        jobs,
+                        initial_design=initial_design,
+                        library_dir=data_dir / "libraries",
+                    ),
                     width=1280,
                     height=800,
                 )

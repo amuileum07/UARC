@@ -1,0 +1,21 @@
+{
+  "seed": 42,
+  "barometer": {
+    "sampling_rate_hz": 25,
+    "position_m": 0.4,
+    "noise_density": 0.3,
+    "constant_bias": 1.0
+  },
+  "accelerometer": {
+    "sampling_rate_hz": 100,
+    "position_m": 0.4,
+    "noise_density": 0.002,
+    "constant_bias": 0.01
+  },
+  "gyroscope": {
+    "sampling_rate_hz": 100,
+    "position_m": 0.4,
+    "noise_density": 0.0001,
+    "constant_bias": 0.0005
+  }
+}

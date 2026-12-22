@@ -1,0 +1,8 @@
+{
+  "kind": "lora-sx1276",
+  "period_ms": 200,
+  "bandwidth_khz": 125,
+  "spreading_factor": 7,
+  "coding_rate": 5,
+  "power_dbm": 2
+}

@@ -1,5 +1,229 @@
 # Backend verification — 2026-10-25
 
+## Virtual hardware and library manager (2026-12-22)
+
+The [virtual hardware run](VIRTUAL_HARDWARE_KO.md) verified four Arduino
+archives, downloaded Adafruit BusIO from a GitHub tag, and imported its ZIP
+locally. In a separate Windows WebView2 data directory the desktop UI
+installed the four packages, searched for MPU9250 and installed the GitHub
+tag. A standalone C++17 check exercised actual I²C and SPI driver calls,
+disconnection and recovery, and two in-memory UARTs.
+
+The 146-case offline comparison used identical driver archives for the
+original and candidate. The candidate passed all 37 fixed-input cases and
+accepted one command within 250 ms after apogee in all 20 seeded draws.
+Landing, PC response and original configuration checks still failed.
+Register quantization also changed numerical fields in two reference
+replays of the original. Windows passed 314 backend and 86 frontend tests,
+with seven platform-specific backend skips.
+
+## P0 follow-up on the PC candidate (2026-12-22)
+
+The [revised offline candidate](AVIONICS_P0_KO.md) passed all 37 scripted
+cases. The simulated receiver retained a separate receipt during controller
+reboots. The candidate detected and recovered from both frozen sensor
+streams when injected individually. It accepted one command per flight
+within 0–250 ms after apogee in all 40 draws across seeds 42 and 314159.
+The original accepted 11 of those commands before apogee. Both builds
+retained the early emergency response to simultaneous loss of both sensors.
+
+Both comparisons (146 cases and 136 cases, including repeated scenarios)
+finished with unmet criteria. Firmware landing, host deadlines and source
+configuration isolation remain open. Windows regression tests passed 304
+cases with seven platform-specific skips. The external checkout and physical
+hardware were unchanged.
+
+## Offline avionics comparison (2026-12-22)
+
+The [PC-only verification suite](AVIONICS_OFFLINE_KO.md) completed 73 cases
+per build. Neither build met all selected checks. The unmodified controller
+passed 20 of 37 scripted cases and reproduced the four earlier recordings
+across 7,064 ticks. The experimental copy passed 35 scripted cases. It still
+accepted a second recovery command after loss or corruption of a checkpoint.
+Both variants ended the enabled flights in DEPLOYED and missed PC response
+deadlines. Three of the candidate's 20 seeded trials commanded recovery
+before simulated apogee. The criteria are provisional.
+
+Both variants used the same revised sensor sampling at burnout and during
+fixed-attitude descent. Under this model the nominal EKF height RMSE was
+26.84 m for the original and 2.91 m for the candidate. These values describe
+the simulated flight. The binary and CSV paths also matched across 599 ticks
+from 300 synthetic SD v6 records using the original conversion tool.
+The Windows regression run passed 299 tests with seven platform-specific
+skips. Physical equipment and the external firmware checkout were unchanged.
+
+## Radio telemetry (2026-12-22)
+
+The [radio CLI](RADIO_TELEMETRY.md) replayed the nominal control CSV from
+the [200 Hz bench](#avionics-bench-2026-12-20). The six examples emitted
+426 simulated packets after warmup. All six passed receive decoding without
+loss injection. These are software observations. The example service times
+and loss rates describe synthetic channels.
+
+| Profile | Sampling interval | Simulated receive count |
+| --- | ---: | ---: |
+| SX1262 and SX1276, each | 200 ms | 63 |
+| Transparent UART and RYLR998, each | 500 ms | 25 |
+| XBee 3 PRO 802.15.4 and Zigbee, each | 100 ms | 125 |
+
+With a 32-byte LoRa packet, 125 kHz bandwidth and 4/5 coding rate, the model
+gave 71.936 ms airtime at SF7 and 1,810.432 ms at SF12. Keeping the 200 ms
+period at SF12 skipped 56 of 63 opportunities. A separate Zigbee simulation
+with loss probability 0.10 and seed 42 dropped 15 of 125 packets.
+
+The native integration and an additional paced run with a mocked XBee port
+matched the earlier control CSV across all 2,885 ticks except timing columns.
+The paced test delayed the third serial write by 230 ms and disconnected
+the port at frame ID 10. It logged seven successful mock statuses, two busy
+ticks, one failure and 115 skipped offline samples. The recovery command
+remained at 4.000 s. The paced test missed 25 deadlines and retained the
+known IMU health failure. The downlink tests do not certify real-time operation.
+
+Both ESP32-S3 USB/SPI application images built with RadioLib 7.4.0. Each
+binary contained the intended chip identity. No flight controller was linked.
+Windows exposed only Bluetooth serial ports. There was no physical transmission,
+range test or confirmation of reception over RF. The backend suite passed 279
+tests with seven platform-specific skips. A subsequent targeted run passed
+all 14 [radio tests](../backend/tests/test_radio.py), including incremental
+JSON Lines capture with a mock serial connection.
+
+## USB board builds (2026-12-22)
+
+The [isolated USB bench](AVIONICS_BENCH.md#isolated-usb-boards) compiled all
+four targets on Windows x64 with PlatformIO Core 6.2.0 and `--board all`.
+The same 40 original `ESP32S3_FLIGHT_SINGLE` files matched the controller
+source identifier in the [native runs](#avionics-bench-2026-12-20).
+All four ELF files contained the control step and the expected USB greeting.
+
+| Target | Container | File bytes | Artifact inspection |
+| --- | --- | ---: | --- |
+| ESP32-S3 DevKitC-1 | BIN | 281,712 | Image magic and board identity |
+| Teensy 4.1 | Intel HEX | 112,397 | Record lengths, checksums, EOF and board identity |
+| Teensy 4.0 | Intel HEX | 109,517 | Record lengths, checksums, EOF and board identity |
+| Raspberry Pi Pico | UF2 | 204,800 | Block order, RP2040 family, flash addresses, binary payload and board identity |
+
+Each decoded image contained exactly its expected model and source greeting.
+The four file hashes and sizes matched `bench.json`. The Mbed build emitted
+three ignored-qualifier warnings from the RP2040 SDK's `addressmap.h`.
+The [transport tests](../backend/tests/test_avionics.py) cover all board
+identities, DTR selection, mismatched boards and revisions, and the legacy
+ESP32-S3 pairing. The PC checks use a mocked serial port and a native
+executable. Windows exposed only Bluetooth ports. There was no hardware
+upload, USB round trip, board timing measurement or dual-board test.
+The Windows suite passed 266 backend tests including all 14 avionics tests
+with seven platform-specific skips. Ruff lint and formatting checks passed.
+
+## Avionics bench (2026-12-20)
+
+**The 200 Hz closed-loop verification did not pass.** All three native
+runs completed. Each had a gap in the IMU health flag. The nominal and
+inhibited cases also missed the 5 ms response deadline.
+
+The [bench](AVIONICS_BENCH.md) used a clean `ESP32S3_FLIGHT_SINGLE`
+checkout at `995cddd7ff0acc1f74cc411bc277a79dd0653728`.
+All 40 staged files matched the originals byte for byte. The native executable
+and ESP32-S3 test image contain the source subset identifier
+`098b52c5a4d0a92abe1dcf43ef57fb7ef3f0167b8f6a086d9552b2d6d3b2ed1e`.
+The ESP32-S3 image compiled with PlatformIO's espressif32 6.12.0 platform.
+Only Bluetooth serial ports were present. No board was opened or flashed.
+
+### Paced native results
+
+Windows x64, Python 3.13.18, RocketPy 1.13.0, `OPENBLAS_NUM_THREADS=1`
+and `OMP_NUM_THREADS=1`. The synthetic [design](../examples/design.json)
+used a flat 120 m local terrain grid and [sensor settings](../examples/avionics-sensors.json)
+with seed 42. The short case changed the payload component from 1.00 to
+1.58 kg. The inhibited case kept the nominal design with `--unarmed`.
+Each measured run includes 400 stationary ticks followed by the entire
+simulated trajectory. Times and counts describe individual runs.
+
+| Case | Accepted command | Offset from peak | Cycles | Responses >5 ms | p99 / max response (ms) | Max controller (ms) | IMU flag off in flight |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Nominal | Timer at 4.000 s | +22.5 ms | 2,885 | 9 | 2.045 / 12.787 | 0.597 | 775 |
+| Short | Vertical velocity at 3.240 s | +393.6 ms | 1,679 | 0 | 1.582 / 4.467 | 0.246 | 701 |
+| Inhibited | None | — | 1,899 | 6 | 2.185 / 6.791 | 0.472 | 863 |
+
+Both enabled runs recorded one accepted command and one matching simulated
+recovery event. The inhibited run stayed SAFE. No flight tick was omitted or
+repeated. No controller step or request round trip exceeded 5 ms. In the
+nominal run all nine missed deadlines had already elapsed before transmission.
+Replaying the 2,885 nominal input packets from memory without the physics
+solver reproduced every response field except the measured duration, with
+five missed deadlines and a 7.465 ms maximum response. The host also missed
+deadlines in isolation. These timings cannot predict a flight board's scheduler.
+
+### Sensor diagnostics
+
+- At 1.000 s the solver produced a one-tick acceleration spike at motor
+  burnout. The nominal Z input was −67.51 g before limiting and −16 g
+  at the simulated MPU driver. All runs clipped once. The physical origin of
+  the simulated spike has not been established.
+- The nominal run had 540 samples below 0.03 g. In `sensors.cpp` the fault
+  counter rises on a rejected sample, falls by one on a valid sample and
+  saturates at 255. The IMU health bit clears at a count of five. Replaying
+  this counter with the low-acceleration test reproduced every reported
+  health bit in all three traces. In the nominal case the flag was off
+  from 1.480 through 5.350 s. The barometer health bit stayed set in flight.
+- At the nominal simulated peak of 58.58 m AGL the nearest reading was
+  57.67 m from the barometer and −2.86 m from the log-only EKF. A separate
+  stationary probe supplied 101,325 Pa, (0, 0, 1) g and zero angular rate for
+  400 warmup ticks and one further second after virtual launch. The barometric
+  velocity stayed at zero. EKF velocity reached −1.96 m/s at 0.1 s and
+  −12.29 m/s at 1 s. Check the axis and gravity conventions in
+  `quaternionFromStaticAccel()` and `verticalAccelerationMps2()` before
+  interpreting the EKF. The firmware uses barometric velocity for the
+  velocity-based recovery decision. Its TVC service has no control loop.
+
+The [adapter tests](../backend/tests/test_avionics.py) exercise packet
+validation, USB identification, per-axis limits, late responses, the
+controlled trajectory and both virtual interlock states. They check the
+adapter's behavior, including how it reports failures. Real sensor, servo,
+USB transport and onboard timing tests remain open.
+
+The final Windows run passed 262 backend tests, including all ten bench
+tests with the native executable enabled. Seven platform-specific tests
+were skipped. All 85 frontend tests, Ruff checks and the offline lockfile
+check passed. Separate corrupt-CRC and out-of-order probes both stopped the
+native adapter. The catalogue now covers 15 channels across ten models.
+
+## Sensor presets and manual overrides (2026-12-19)
+
+The Windows source build passed 252 backend tests with seven Unix-only
+skips and all 85 frontend tests. [Sensor tests](../backend/tests/test_sensor_presets.py)
+check 12 channel configurations, SI conversions, invalid combinations,
+registered source links and design round trips. Tests compare simulated
+samples at 100 and 200 Hz against the same seeded noise draws with known
+amplitude and signed bias.
+
+The WebView2 check selected each model, edited and restored pressure noise,
+detached the pressure preset and checked that the mount position survived.
+The saved run retained a custom accelerometer Z density and gyroscope Y bias.
+Running [the preset input](../examples/sensor-presets.json) and its resolved
+portable design produced byte-identical 2,485-row sensor CSVs on a synthetic
+flight. These tests cover the software model. Device calibration, filter
+timing and hardware comparisons remain open.
+
+## Monte Carlo and passive sensor replay (2026-12-19)
+
+Local source check on Windows x64, Python 3.13.18 and RocketPy 1.13.0, using
+the working tree based on `e54774ef8d5d569c6daace9eab8412578cbdd7be`.
+The backend suite ran 254 tests with 247 passes, zero failures and seven
+Unix-only skips. All 82 frontend tests passed. Ruff, Biome, TypeScript,
+generated DTO comparison and the production build passed. The Windows
+checkout used separate locked development environments and LF normalization
+of the copied package manifest for the formatter check.
+
+The native WebView2 check selected three sensors, changed the sample count,
+ran the synthetic design on a local terrain grid and displayed four landing
+points, distribution rows and all three CSV controls. The app closed normally
+and the saved summary reopened. The [headless example](FLIGHT_ANALYSIS.md)
+completed all 20 trials. Replaying its settings in a portable design produced
+byte-identical telemetry, sensor and trial CSVs on this machine.
+
+These checks cover the source build and synthetic cases. Hardware calibration,
+club firmware, other OS targets and packaged release artifacts remain unverified
+for this change.
+
 ## Release-integrated final archive acceptance option (2026-10-30)
 
 Release UARC now has a Boolean `desktop_acceptance` input, enabled by default.

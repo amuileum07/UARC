@@ -79,8 +79,10 @@ FastAPI/Uvicorn service.
 
 Pydantic models in `backend/app/schemas/` define serializable inputs and results.
 The design compiler derives mass properties and RocketPy inputs. The GUI host
-submits jobs to a bounded scheduler; each flight runs in a disposable `spawn`
-process. Only the host writes SQLite, and workers publish result files before
+submits jobs to a bounded scheduler. Each run uses a disposable `spawn`
+process. Optional [Monte Carlo trials](FLIGHT_ANALYSIS.md) execute sequentially
+in that process with fresh RocketPy objects. Only the host writes SQLite,
+and workers publish result files before
 marking a run complete. The initial limits are one worker and eight pending jobs;
 configuration and limits are described in the [backend guide](../backend/README.md).
 Rendering, bridge data flow and GUI acceptance criteria are documented in

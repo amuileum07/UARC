@@ -1,4 +1,9 @@
 import type {
+  ArduinoInstall,
+  DriverInstall,
+  GithubInstall,
+  LibraryInventory,
+  LibraryRelease,
   DesignPreview,
   DesignReport,
   EnvironmentConfig,
@@ -7,6 +12,7 @@ import type {
   RocketDesign,
   RunRecord,
   SavedDesignRecord,
+  SensorPreset,
   TelemetryResult,
   TerrainGrid,
   WeatherProfile,
@@ -45,6 +51,15 @@ interface DesktopApi {
   validate_config(kind: ConfigKind, input: string): Promise<JsonObject>;
   get_example_design(): Promise<RocketDesign>;
   get_material_catalog(): Promise<MaterialCatalog>;
+  get_sensor_presets(): Promise<SensorPreset[]>;
+  library_inventory(): Promise<LibraryInventory>;
+  search_libraries(query: string): Promise<LibraryRelease[]>;
+  install_library(payload: string): Promise<LibraryRelease[]>;
+  select_library_zip(): Promise<LibraryRelease[]>;
+  open_sensor_reference(
+    kind: SensorPreset["kind"],
+    id: string,
+  ): Promise<boolean>;
   open_material_reference(id: string): Promise<boolean>;
   import_design_file(): Promise<RocketDesign | null>;
   export_design_file(input: string): Promise<string | null>;
@@ -77,7 +92,10 @@ interface DesktopApi {
   ): Promise<WeatherTable>;
   import_weather_file(path: string, options: string): Promise<WeatherProfile>;
   import_openrocket(path: string, options: string): Promise<OpenRocketImport>;
-  export_csv(id: string): Promise<string | null>;
+  export_csv(
+    id: string,
+    source?: "telemetry" | "sensors" | "monte_carlo",
+  ): Promise<string | null>;
 }
 declare global {
   interface Window {
@@ -112,6 +130,11 @@ export function desktopApi(): Promise<DesktopApi> {
 }
 export async function validateConfig(kind: ConfigKind, input: JsonObject) {
   return (await desktopApi()).validate_config(kind, JSON.stringify(input));
+}
+export async function installLibrary(
+  request: ArduinoInstall | GithubInstall | DriverInstall,
+) {
+  return (await desktopApi()).install_library(JSON.stringify(request));
 }
 export async function previewDesign(input: RocketDesign) {
   return (await desktopApi()).preview_design(JSON.stringify(input));

@@ -24,7 +24,14 @@ from app.schemas import (
     WeatherRequest,
     WeatherTable,
 )
+from app.schemas.analysis import SensorPreset
 from app.schemas.diagnostics import FrontendError
+from app.schemas.libraries import (
+    ArduinoInstall,
+    DriverInstall,
+    GithubInstall,
+    LibraryInventory,
+)
 
 
 def typescript(schema):
@@ -88,6 +95,11 @@ def main():
         RunRecord,
         SavedDesignRecord,
         FlightSummary,
+        SensorPreset,
+        LibraryInventory,
+        ArduinoInstall,
+        DriverInstall,
+        GithubInstall,
         FrontendError,
         TelemetryResult,
     ):

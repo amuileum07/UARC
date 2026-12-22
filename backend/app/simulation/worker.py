@@ -21,6 +21,20 @@ def _watch_parent() -> None:
         os._exit(1)
 
 
+def _write_stage(directory: Path, stage: str) -> None:
+    from app.storage import atomic_json
+
+    # The Windows monitor can briefly hold progress.json open across a replace.
+    for attempt in range(5):
+        try:
+            atomic_json(directory / "progress.json", {"stage": stage})
+            return
+        except PermissionError as error:
+            if getattr(error, "winerror", None) not in (5, 32) or attempt == 4:
+                raise
+            sleep(0.01)
+
+
 def run_worker(directory_name: str) -> None:
     directory = Path(directory_name)
     with solver_output(directory / "solver.log"):
@@ -45,8 +59,16 @@ def run_worker(directory_name: str) -> None:
 
 def _solve(directory: Path) -> None:
     # Import numerical libraries only in the child, after thread limits are set.
-    from app.schemas import SimulationConfig
-    from app.simulation.engine import build_simulation, run_simulation, summarize_flight
+    import numpy as np
+
+    from app.schemas import FlightSummary, SensorSummary, SimulationConfig
+    from app.simulation.engine import (
+        build_simulation,
+        run_simulation,
+        sensor_readings,
+        summarize_flight,
+    )
+    from app.simulation.monte_carlo import run_monte_carlo
     from app.storage import atomic_json, save_result
 
     atomic_json(
@@ -58,13 +80,37 @@ def _solve(directory: Path) -> None:
             "scipy": version("scipy"),
         },
     )
-    atomic_json(directory / "progress.json", {"stage": "building"})
+    _write_stage(directory, "building")
     config = SimulationConfig.model_validate_json(
         (directory / "input.json").read_text(encoding="utf-8")
     )
+    suite = config.flight.sensors
+    if config.flight.monte_carlo is not None or suite is not None:
+        # Keep nominal recovery noise independent of both analysis seeds.
+        np.random.seed(0)
     rocket, environment = build_simulation(config)
-    atomic_json(directory / "progress.json", {"stage": "simulating"})
+    _write_stage(directory, "simulating")
     flight = run_simulation(rocket, environment, config.flight)
-    atomic_json(directory / "progress.json", {"stage": "saving"})
-    summary = summarize_flight(flight)
-    save_result(directory, flight.solution_array, summary)
+    summary = FlightSummary.model_validate(summarize_flight(flight))
+    readings = {}
+    if suite is not None:
+        _write_stage(directory, "sensors")
+        readings = sensor_readings(flight, suite)
+        summary.sensor_samples = [
+            SensorSummary(
+                kind=kind,
+                sampling_rate_hz=getattr(suite, kind).sampling_rate_hz,
+                rows=len(rows),
+            )
+            for kind, rows in readings.items()
+        ]
+    solution = flight.solution_array
+    del flight, rocket, environment
+    if config.flight.monte_carlo is not None:
+
+        def progress(trial: int, total: int) -> None:
+            _write_stage(directory, f"Monte Carlo {trial}/{total}")
+
+        summary.monte_carlo = run_monte_carlo(config, progress=progress)
+    _write_stage(directory, "saving")
+    save_result(directory, solution, summary.model_dump(mode="json"), sensors=readings)

@@ -12,7 +12,14 @@ def main() -> None:
         # frontend; skip system_profiler/fc-list scans in hosts and spawn workers.
         os.environ.setdefault("MPL_IGNORE_SYSTEM_FONTS", "1")
     freeze_support()
-    if len(sys.argv) > 1 and sys.argv[1] in {"--simulate", "--data"}:
+    if len(sys.argv) > 1 and sys.argv[1] in {
+        "--simulate",
+        "--data",
+        "--libraries",
+        "--verify-avionics",
+        "--verify-avionics-offline",
+        "--radio",
+    }:
         os.environ["MPLBACKEND"] = "Agg"
     if len(sys.argv) > 1 and sys.argv[1] == "--simulate":
         del sys.argv[1]
@@ -20,6 +27,18 @@ def main() -> None:
     elif len(sys.argv) > 1 and sys.argv[1] == "--data":
         del sys.argv[1]
         from app.cli import main as launch
+    elif len(sys.argv) > 1 and sys.argv[1] == "--radio":
+        del sys.argv[1]
+        from app.radio.__main__ import main as launch
+    elif len(sys.argv) > 1 and sys.argv[1] == "--libraries":
+        del sys.argv[1]
+        from app.avionics.library_cli import main as launch
+    elif len(sys.argv) > 1 and sys.argv[1] == "--verify-avionics-offline":
+        del sys.argv[1]
+        from app.avionics.offline import main as launch
+    elif len(sys.argv) > 1 and sys.argv[1] == "--verify-avionics":
+        del sys.argv[1]
+        from app.avionics.__main__ import main as launch
     else:
         from app.main import main as launch
     launch()

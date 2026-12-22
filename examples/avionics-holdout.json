@@ -1,0 +1,8 @@
+{
+  "samples": 20,
+  "seed": 314159,
+  "wind_east_std_m_s": 0.5,
+  "wind_north_std_m_s": 0.5,
+  "mass_std_pct": 2,
+  "drag_std_pct": 5
+}

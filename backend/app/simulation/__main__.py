@@ -8,12 +8,13 @@ from multiprocessing import freeze_support
 from pathlib import Path
 from time import sleep
 
+from app.cli import read_payload
 from app.config import default_data_directory
 from app.design import compile_design
 from app.logging import application_logging
-from app.schemas import RocketDesign, SimulationConfig
+from app.schemas import MonteCarloConfig, RocketDesign, SensorSuite, SimulationConfig
 from app.simulation.jobs import JobManager
-from app.storage import MAX_PAYLOAD_BYTES, TERMINAL_STATES
+from app.storage import TERMINAL_STATES
 
 
 def main() -> None:
@@ -30,6 +31,12 @@ def main() -> None:
         action="store_true",
         help="Print design mass properties without running a flight",
     )
+    parser.add_argument(
+        "--monte-carlo", type=Path, help="Override flight.monte_carlo from a JSON file"
+    )
+    parser.add_argument(
+        "--sensors", type=Path, help="Override flight.sensors from a JSON file"
+    )
     parser.add_argument("--data-dir", type=Path, default=default_data_directory())
     parser.add_argument("--job-timeout", type=float, default=300)
     parser.add_argument(
@@ -39,13 +46,18 @@ def main() -> None:
     if args.preview and not args.design:
         parser.error("--preview requires --design")
     try:
-        with args.input.open("rb") as stream:
-            payload = stream.read(MAX_PAYLOAD_BYTES + 1)
-        if len(payload) > MAX_PAYLOAD_BYTES:
-            raise ValueError("Simulation input exceeds the 2 MiB payload limit.")
-        config = (
-            RocketDesign if args.design else SimulationConfig
-        ).model_validate_json(payload)
+        model = RocketDesign if args.design else SimulationConfig
+        config = model.model_validate_json(read_payload(args.input))
+        if args.monte_carlo or args.sensors:
+            if args.monte_carlo:
+                config.flight.monte_carlo = MonteCarloConfig.model_validate_json(
+                    read_payload(args.monte_carlo)
+                )
+            if args.sensors:
+                config.flight.sensors = SensorSuite.model_validate_json(
+                    read_payload(args.sensors)
+                )
+            config = model.model_validate_json(config.model_dump_json())
         if args.preview:
             simulation, report = compile_design(config)
             print(

@@ -5,6 +5,8 @@ import type { MotorKind } from "../../lib/templates";
 import type { RocketDesign } from "../../lib/types";
 import { useWorkspace } from "../../workspace";
 import { DragEditor } from "./DragEditor";
+import { FlightAnalysis } from "./FlightAnalysis";
+import { LibraryManager } from "./LibraryManager";
 
 export function MotorEditor() {
   const w = useWorkspace();
@@ -200,13 +202,15 @@ export function FlightEditor() {
         path={["flight"]}
         only={basic}
       />
+      <FlightAnalysis />
+      <LibraryManager />
       <details>
         <summary>계산기 · 초기 상태</summary>
         <ConfigFields
           object={w.design.flight}
           schemaName="FlightConfig"
           path={["flight"]}
-          omit={basic}
+          omit={[...basic, "monte_carlo", "sensors"]}
         />
         <p className="muted">
           초기 상태: t(s), x/y/z(m, z는 ASL), vx/vy/vz(m/s), 단위 쿼터니언

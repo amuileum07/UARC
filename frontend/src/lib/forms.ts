@@ -179,6 +179,12 @@ export const fieldLabels: Record<string, string> = {
   equations_of_motion: "운동 방정식",
   ode_solver: "ODE 계산기",
   simulation_mode: "자유도",
+  samples: "반복 횟수 (2~500)",
+  seed: "난수 시드",
+  wind_east_std_m_s: "동쪽 풍속 표준편차",
+  wind_north_std_m_s: "북쪽 풍속 표준편차",
+  mass_std_pct: "기체 질량 표준편차",
+  drag_std_pct: "항력 계수 표준편차",
   thrust_source: "추력",
   nozzle_radius: "노즐 반경",
   nozzle_position: "노즐 위치",
@@ -229,6 +235,7 @@ export const fieldLabels: Record<string, string> = {
   ensemble_member: "앙상블 멤버 번호",
 };
 export function fieldUnit(key: string) {
+  if (key.endsWith("_std_pct")) return "%";
   if (key === "gravity") return "m/s²";
   if (key.includes("inertia")) return "kg·m²";
   if (key === "noise" || key === "pressure" || key === "reference_pressure")

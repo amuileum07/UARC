@@ -1,0 +1,191 @@
+# Flight analysis
+
+Open **프로젝트 → 비행 설정**. Enable **몬테카를로 분석** for repeated
+flights or select devices under **센서 기록 · 기준 비행**. Either option
+works on its own. Both are off in existing designs. Save the design to retain
+the settings and seeds, then run with F5.
+
+**비행 결과** shows the nominal flight in the existing timeline, map and
+telemetry. The distribution table, landing plot and instrument counts have
+separate CSV exports. **동일 입력 재실행** reuses the stored inputs.
+The original examples use synthetic values. The [manufacturer presets](#manufacturer-presets)
+use published typical ratings. Neither set has been calibrated against club hardware.
+
+## Try it offline
+
+From `backend/` with the [source setup](DEVELOPMENT.md), run the example
+design with 20 additional trials and three sensors.
+
+```bash
+uv run --locked uarc --simulate ../examples/design.json --design --monte-carlo ../examples/monte-carlo.json --sensors ../examples/sensors.json --data-dir build/demo
+```
+
+This prints progress to stderr and JSON with `run_id` and `summary` to stdout.
+Replace `RUN_ID` below with the printed ID. Choose unused filenames for exports.
+
+```bash
+uv run --locked uarc-data --data-dir build/demo export-csv RUN_ID build/trials.csv --source monte_carlo
+uv run --locked uarc-data --data-dir build/demo export-csv RUN_ID build/sensors.csv --source sensors
+uv run --locked uarc-data --data-dir build/demo export-csv RUN_ID build/flight.csv
+```
+
+The same options work with a `.uarc` design and `--design`, or with a raw
+`SimulationConfig` without `--design`. Each settings file replaces the matching
+object under `flight` for this run. The source file stays unchanged.
+
+## Monte Carlo trials
+
+Set `flight.monte_carlo` to the contents of
+[monte-carlo.json](../examples/monte-carlo.json). The following fields define
+each independent trial.
+
+| Field | Meaning |
+| --- | --- |
+| `samples` | 2–500 additional flights. The nominal flight is excluded from all distributions. |
+| `seed` | Integer from 0 through 4294967295. The default is 0. |
+| `wind_east_std_m_s`, `wind_north_std_m_s` | Standard deviations of independent zero-mean normal wind offsets in m/s. Each offset applies at every altitude. |
+| `mass_std_pct` | Relative standard deviation of airframe mass, 0–100%. Inertia scales by the same factor. Airframe CG, motor and propellant stay fixed. |
+| `drag_std_pct` | Relative standard deviation of airframe Cd, 0–100%. One factor multiplies both powered and coasting drag, including automatic models. Parachute drag stays fixed. |
+
+Omitted spreads are zero. Each mass and drag multiplier is lognormal with
+mean 1. For a fractional standard deviation `s`, the logarithm has variance
+`log(1 + s²)` and mean equal to minus half that variance. This keeps both
+factors positive. Wind offsets preserve the shape of the existing wind profile.
+
+UARC draws inputs with a local NumPy generator and builds a fresh RocketPy
+rocket and environment for each trial. The normal solver path retains terrain
+contact, weather bounds and drag limits. Use standard or custom atmosphere,
+including applied weather snapshots. Live providers must be frozen before
+running a batch. Each trial has a separate recovery noise seed. With either
+analysis enabled, nominal recovery noise uses seed 0. Sensor noise uses an
+independent stream per device. Compare replays with the same runtime versions.
+
+`summary.monte_carlo` contains settings, individual trial rows and the
+observed distributions. Each metric gives the count, mean, population standard
+deviation and linearly interpolated 5th, 50th and 95th percentiles. The
+percentiles describe the sampled inputs and model. They do not establish a
+flight safety boundary.
+
+- Apogee is in metres above launch elevation. Landing X is east and Y is north
+  of the launch point in metres. Distance is the horizontal distance from launch.
+- A time-limited flight can reach apogee without landing. Only observed events
+  enter each metric. An empty distribution is `null`. Disable
+  **최고점에서 계산 종료** to simulate descent.
+- The trial CSV includes the sampled offsets, factors, recovery seed, termination
+  reason and observed events. Missing events have empty cells. The run keeps
+  full telemetry only for the nominal flight.
+- A single job covers the nominal flight and the whole batch. Cancellation,
+  a solver error or the worker deadline stops the job before publication.
+  The default deadline is 300 wall-clock seconds. Reduce the trial count or
+  raise `--job-timeout` for longer batches.
+
+## Sensor replay
+
+Use [sensors.json](../examples/sensors.json) for manual input or
+[sensor-presets.json](../examples/sensor-presets.json) for model selection.
+Enable at least one device. Each takes an integer `sampling_rate_hz` from
+1 to 1000, axial `position_m` in the rocket frame and signed `constant_bias`
+in sensor units. Noise density and bias each accept either a shared scalar
+or an [X, Y, Z] triple on the two inertial channels. Pressure inputs are
+scalar. Position, density and bias default to zero for manual input.
+The suite seed has the same bounds as the Monte Carlo seed.
+
+| Device | CSV columns | Units |
+| --- | --- | --- |
+| `barometer` | `pressure_pa` | Pa |
+| `accelerometer` | `ax_m_s2`, `ay_m_s2`, `az_m_s2` | m/s² |
+| `gyroscope` | `wx_rad_s`, `wy_rad_s`, `wz_rad_s` | rad/s |
+
+### Manufacturer presets
+
+Select a device under **프로젝트 → 비행 설정 → 센서 기록 · 기준 비행**.
+Choose the accelerometer and gyroscope separately, even for one IMU.
+The source panel shows the published noise and measurement conditions.
+**사용자 수정** marks a change to the preset values. **프리셋 복원** resets
+rate, noise, bandwidth and bias while preserving position. **직접 입력**
+retains the values and clears the model association. The channel settings
+and seed are saved in the design. A source link needs network access.
+
+The same [offline catalogue](../backend/app/sensor_presets.py) supplies
+the GUI and JSON inputs. From `backend/`, try the following command.
+
+```bash
+uv run --locked uarc --simulate ../examples/design.json --design --sensors ../examples/sensor-presets.json --data-dir build/demo
+```
+
+Set `preset_id` to the lowercase model name in the table. For example,
+`{"preset_id":"bmp390","noise_rms":0.75}` sets a custom pressure RMS in Pa.
+Explicit fields override the catalogue, including zero bias and zero noise.
+Omit `preset_id` for a manual device and supply `sampling_rate_hz`.
+The sample file includes a synthetic gyroscope bias to demonstrate an override.
+Design saves and run snapshots retain all resolved numbers.
+
+Pressure presets record at 25 Hz except for the BMP581 at 50 Hz. These are
+UARC recording rates. The BMP581 rate matches the flight computer's polling rate.
+
+| Manufacturer and official source | Pressure conditions | RMS used |
+| --- | --- | --- |
+| Bosch Sensortec [BMP388](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bmp388-ds001.pdf#page=16) v1.7, tables 6 and 8 | Standard, pressure ×4, temperature ×1, IIR off | 3.2 Pa |
+| Bosch Sensortec [BMP390](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bmp390-ds002.pdf#page=16) v1.7, tables 6 and 8 | Standard, pressure ×4, temperature ×1, IIR off | 2.0 Pa |
+| Bosch Sensortec [BMP581](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bmp581-ds004.pdf#page=19) DS004-13, table 9 | Pressure ×16, temperature ×1, 100 kPa, excluding IIR filtering | 0.21 Pa |
+| STMicroelectronics [LPS22HH](https://www.st.com/resource/en/datasheet/lps22hh.pdf#page=46) Rev 2, table 20 | Low noise, ODR/20 filter, 25 °C | 0.65 Pa |
+| TE Connectivity [MS5611-01BA03](https://www.te.com/commerce/DocumentDelivery/DDEController?Action=srchrtrv&DocFormat=pdf&DocLang=English&DocNm=MS5611-01BA03&DocType=Data+Sheet&PartCntxt=MS561101BA03-50#page=4) June 2017, p. 4 | OSR 4096, 3 V, 25 °C. RMS resolution of 0.012 mbar used as a noise estimate | 1.2 Pa |
+
+For the IMUs, each rate pair is **recording rate / assumed noise bandwidth**
+in Hz. Acceleration density is in µg/√Hz and angular rate density in °/s/√Hz.
+UARC multiplies by 9.80665 × 10⁻⁶ and π/180 respectively for SI units.
+
+| Manufacturer and official source | Accelerometer | Gyroscope |
+| --- | --- | --- |
+| Bosch Sensortec [BMI088](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bmi088-ds001.pdf#page=9) v1.9, tables 4, 5, 8 and p. 39 | X/Y 160, Z 190 at ±3 g in normal mode, 100 / 40 | 0.014, 400 / 47 |
+| TDK InvenSense [MPU-6050](https://invensense.tdk.com/wp-content/uploads/2015/02/MPU-6000-Datasheet.pdf#page=12) v3.4, pp. 12–13 and [register map](https://invensense.tdk.com/wp-content/uploads/2015/02/MPU-6000-Register-Map.pdf#page=13) v4.2 §4.3, DLPF_CFG 2 | 400 at 10 Hz and ±2 g, 1000 / 94 | 0.005 at 10 Hz and ±250 °/s, 1000 / 98 |
+| TDK InvenSense [MPU-9250](https://invensense.tdk.com/wp-content/uploads/2015/02/PS-MPU-9250A-01-v1.1.pdf#page=9) v1.1, §§3.1–3.2 | 300 in low-noise mode, 200 / 99 | 0.01, 200 / 92 |
+| TDK InvenSense [ICM-42688-P](https://invensense.tdk.com/wp-content/uploads/2020/04/ds-000347_icm-42688-p-datasheet.pdf#page=11) v1.8, tables 1–2 | X/Y 65, Z 70 at 10 Hz, 200 / 100 | 0.0028 at 10 Hz, 200 / 100 |
+| STMicroelectronics [LSM6DSOX](https://www.st.com/resource/en/datasheet/lsm6dsox.pdf#page=10) Rev 4, table 2, high performance | 70 at ±2 g, 104 / 52 | 0.0038, 104 / 52 |
+
+### Noise calculation and limits
+
+- **Per-reading pressure noise** uses nonnegative `noise_rms` in Pa. The
+  standard deviation stays fixed when the recording rate changes. Leave
+  `noise_bandwidth_hz` unset and `noise_density` zero. An explicit density
+  override without `noise_rms` switches a pressure preset to density mode.
+- **Noise density** uses nonnegative `noise_density` in sensor units per √Hz.
+  With positive `noise_bandwidth_hz` set to B, the standard deviation of each
+  independent sample is density × √B. Leaving the bandwidth unset preserves
+  RocketPy's original density × √(sampling rate) behavior. A later rate
+  edit leaves an explicit bandwidth fixed. Adjust it when changing filters.
+- The presets approximate white noise across a rectangular band. BMI088
+  and MPU-6050 use nominal filter cutoffs as bandwidth estimates. ICM-42688-P
+  uses the datasheet's RMS test bandwidth. LSM6DSOX assumes half the
+  selected rate. The listed ranges and filter settings identify the source
+  conditions. UARC does not apply clipping, simulate filter delay or model
+  time correlation. Device-specific offsets should come from calibration.
+  All presets start with zero bias.
+
+### Recording
+
+The nominal flight is solved first. UARC linearly interpolates the full solver
+states, normalizes the interpolated quaternion and uses RocketPy's linear and
+angular accelerations for the accelerometer. It then calls the
+[RocketPy sensor models](https://docs.rocketpy.org/en/latest/notebooks/sensors.html)
+on each device's clock. Recording cannot change event timing. A higher sensor
+rate cannot recover transients absent from the solver output. Check sensitivity
+to the maximum solver step when using these signals.
+
+The two three-axis devices require 6 DOF and use body-aligned axes. The
+accelerometer uses RocketPy's default `consider_gravity=False` and reports
+kinematic acceleration. Account for the target device's gravity and frame
+conventions before comparing with IMU data. The sensor models are experimental.
+
+The sensor CSV merges device clocks onto `time_s` in seconds. Empty cells mean
+that device did not sample at that time. Only enabled devices have columns.
+The input budget is 250,000 samples summed over devices, including one initial
+sample per device and the configured flight duration times each sampling rate.
+
+Run the offline tests from `backend/` with
+`uv run --locked python -m unittest discover -s tests -p test_flight_analysis.py -v`.
+The [pressure replay test](../backend/tests/test_flight_analysis.py) uses
+noisy CSV readings to estimate peak time, compares it with the solver event
+and checks a saved rerun for identical recordings. This is an example of
+testing software with simulated input. For the separate 200 Hz closed-loop
+test with the club's firmware, see the [avionics bench](AVIONICS_BENCH.md).

@@ -1,0 +1,158 @@
+"""Small standalone bench report. Full-resolution samples stay in the CSV."""
+
+from html import escape
+
+from .boards import BOARDS
+
+
+def _chart(rows, keys, unit, *, deadline=None):
+    start, end = rows[0]["time_s"], rows[-1]["time_s"]
+    span = (end - start) or 1.0
+    values = [float(row[key]) for row in rows for key in keys]
+    low, high = min(0, min(values)), max(max(values), deadline or 1)
+
+    def x(t):
+        return 66 + 870 * (t - start) / span
+
+    def y(value):
+        return 190 - 164 * (value - low) / (high - low)
+
+    def horizontal(value):
+        return (
+            f'<path stroke="#d8e1e6" d="M66 {y(value)}H936"/>'
+            f'<text x="56" y="{y(value) + 4}" text-anchor="end">{value:,.1f}</text>'
+        )
+
+    parts = [
+        f'<svg viewBox="0 0 960 225" role="img" aria-label="{unit}">',
+        f'<text x="12" y="12">{unit}</text>',
+    ]
+    parts.extend(horizontal(low + (high - low) * index / 4) for index in range(5))
+    for index in range(7):
+        t = start + (end - start) * index / 6
+        parts.append(f'<text x="{x(t)}" y="216" text-anchor="middle">{t:.2f}s</text>')
+    for key, color in zip(keys, ("#126e80", "#c87a00", "#7144a4"), strict=False):
+        # Keep local extrema so a narrow deadline violation remains visible.
+        step = max(1, len(rows) // 900)
+        points = []
+        for i in range(0, len(rows), step):
+            chunk = rows[i : i + step]
+            pair = (
+                [chunk[0]]
+                if step == 1
+                else [f(chunk, key=lambda r: r[key]) for f in (min, max)]
+            )
+            for row in sorted(pair, key=lambda r: r["seq"]):
+                points.append(f"{x(row['time_s']):.2f},{y(row[key]):.2f}")
+        parts.append(
+            f'<polyline points="{" ".join(points)}" stroke="{color}" fill="none" stroke-width="1.8"/>'
+        )
+    if deadline:
+        parts.append(
+            f'<path d="M66 {y(deadline)}H936" stroke="#b5382c" stroke-dasharray="6 4"/>'
+        )
+    else:
+        command = next((r for r in rows if r["commands"]), None)
+        if command:
+            cx = x(command["time_s"])
+            parts.append(
+                f'<path d="M{cx} 25V190" stroke="#b5382c" stroke-dasharray="6 4"/>'
+            )
+    return "".join(parts) + "</svg>"
+
+
+def render_report(result: dict, rows: list[dict]) -> str:
+    timing, flight = result["timing"], result["flight"]
+    sensors = result["diagnostics"]
+    radio = ""
+    if "radio" in result:
+        link = result["radio"]
+        radio = f'<section><h2>무선 텔레메트리</h2><p>{escape(link["settings"]["kind"])} · {link["records"]:,}개 기록</p><a href="radio.html">통신 결과와 오류 확인</a></section>'
+    realtime = timing["deadline_misses"] is not None
+    title = "제어 주기 검증" if realtime else "제어 로직 검증"
+    verdict = "통과" if result["passed"] else "미통과"
+    color = "#126e80" if result["passed"] else "#b5382c"
+    target = (
+        "PC에서 실행한 펌웨어"
+        if result["target"] == "native"
+        else f"{BOARDS[result['target'].removesuffix('-usb')].label} USB 시험 보드"
+    )
+    interlock = "가상 ARM 꺼짐" if result["scenario"] == "unarmed" else "가상 ARM 켜짐"
+    reason = {
+        "launch_timer": "타이머",
+        "velocity_apogee": "수직 속도",
+        "none": "없음",
+    }.get(result["command_reason"], result["command_reason"])
+    states = "".join(
+        f"<li>{s['state']}<br><small>{s['time_s']:.3f} s</small></li>"
+        for s in result["states"]
+    )
+    issues = {
+        "one_release_or_inhibited": "명령 횟수 불일치",
+        "virtual_interlock": "초기 상태 불일치",
+        "no_early_command": "대기 중 명령 발생",
+        "feedback_applied": "회수 명령과 궤적 불일치",
+        "complete_flight": "비행 미완료",
+        "imu_healthy_throughout": "IMU 정상 표시 누락",
+        "barometer_healthy_throughout": "기압계 정상 표시 누락",
+        "all_responses_within_period": "5 ms 초과",
+    }
+    negatives = " · ".join(
+        issues[k] for k, passed in result["checks"].items() if not passed
+    )
+    if "assessment" in result:
+        record = result["assessment"]
+        negatives = " · ".join(
+            key for key, passed in record["checks"].items() if not passed
+        )
+        label = "원본" if result["variant"] == "original" else "수정 후보"
+        target = f"PC 전용 {label} · {escape(record['name'])} · 임시 시험 기준"
+        if record.get("draw"):
+            interlock += " · 환경과 기체 표본은 검증 결과 JSON의 draw 참조"
+    duration = result["command_time_s"]
+    diff = result["command_minus_apogee_s"]
+    command = f"{duration:.3f} s" if duration is not None else "없음"
+    offset = f"{diff * 1000:+.1f} ms" if diff is not None else "해당 없음"
+    response = ""
+    if realtime:
+        response = f"""
+        <section><h2>주기 시작 예정 시각부터 응답 확인까지</h2>
+        <p>5 ms 초과 <b>{timing["deadline_misses"]:,}회</b> · 99백분위 {timing["response_us"]["p99"] / 1000:.3f} ms
+        · 최장 {timing["response_us"]["max"] / 1000:.3f} ms</p>
+        {_chart(rows, ["response_us"], "µs", deadline=timing["period_us"])}
+        <p>빨간 점선은 5,000 µs 마감선입니다. 물리 계산과 운영체제 대기, 통신 시간이 포함됩니다.</p></section>"""
+    return f"""<!doctype html><html lang="ko"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>UARC · {title}</title>
+<style>
+*{{box-sizing:border-box}}body{{margin:0 auto;padding:32px 18px;max-width:1040px;
+font:15px/1.65 system-ui,sans-serif;color:#18313c;background:#f1f5f6}}
+h1,h2,p{{margin:0 0 10px}}h2{{font-size:18px}}h1 b{{color:{color}}}
+section{{margin:18px 0;padding:22px;background:white;border:1px solid #dce5e8;border-radius:12px}}
+ul{{display:flex;flex-wrap:wrap;gap:24px;list-style:none;padding:0;margin:14px 0}}
+li b{{display:block;font-size:22px;font-variant-numeric:tabular-nums}}
+small,p,text{{color:#49616e;fill:#49616e}}text{{font-size:13px}}
+svg{{width:100%}}a{{color:#126e80}}code{{overflow-wrap:anywhere}}</style>
+<header><small>UARC / AVIONICS &nbsp; · &nbsp; {target} &nbsp; · &nbsp; 200 Hz</small>
+<h1>{title} <b>{verdict}</b></h1>
+<p>{escape(flight["name"])} · 가상 입력 및 출력 · {interlock} · {timing["cycles"]:,}주기</p>
+<p>{escape(negatives)}</p></header>
+<section><h2>가상 회수 명령</h2>
+<ul><li>명령 시각<b>{command}</b></li><li>판정 근거<b>{escape(reason)}</b></li>
+<li>명령 시각 − 최고점<b>{offset}</b></li><li>명령 횟수<b>{result["commands"]}</b></li></ul>
+<ul>{states}</ul>
+<p>청록색은 발사점 기준 고도, 주황색은 기압 고도, 보라색은 기록용 EKF 고도입니다. 빨간 점선은 회수 명령 시각입니다.</p>
+{_chart(rows, ["height_agl_m", "height_m", "ekf_height_m"], "m")}
+<p>비행 중 정상 표시가 꺼진 주기 수는 IMU {sensors["imu_unhealthy_ticks"]:,}회,
+기압계 {sensors["barometer_unhealthy_ticks"]:,}회입니다. EKF 고도 오차(RMSE)는 {sensors["ekf_height_rmse_m"]:.2f} m입니다.</p>
+<p>가속도계 입력이 ±16 g 범위를 벗어난 주기는 {sensors["accel_clipped_ticks"]:,}회,
+자이로 입력이 ±2,000 °/s 범위를 벗어난 주기는 {sensors["gyro_clipped_ticks"]:,}회입니다.
+이때 펌웨어에는 각 축의 측정 한계값을 적용했습니다.</p></section>
+{response}
+{radio}
+<section><h2>실행 범위</h2>
+<p>펌웨어 처리 최장 {timing["controller_us"]["max"]:,} µs · 통신 왕복 최장 {timing["round_trip_us"]["max"]:,.1f} µs
+· 거부된 요청 {result["rejected_requests"]}회</p>
+<p>처음 2초는 가상 지상 대기입니다. 펌웨어는 5 ms 간격의 모의 시계를 사용합니다.
+실물 센서와 서보, 실제 탑재용 운영체제의 동작은 이 결과로 확인할 수 없습니다.</p>
+<p><a href="control.csv">주기별 CSV</a> · <a href="report.json">검증 결과 JSON</a> · <a href="design.uarc">설계 파일</a></p>
+<small>펌웨어 소스 <code>{escape(result["source_id"])}</code></small></section></html>"""

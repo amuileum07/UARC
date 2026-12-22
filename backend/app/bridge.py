@@ -12,10 +12,12 @@ from uuid import uuid4
 
 from pydantic import TypeAdapter
 
+from app.avionics.libraries import LibraryStore
 from app.config import bundled_file
 from app.design import compile_design
 from app.desktop_runtime import open_external_url
 from app.schemas import (
+    CsvSource,
     DesignPreview,
     DesignReport,
     EnvironmentConfig,
@@ -42,6 +44,7 @@ from app.schemas import (
     WeatherTable,
 )
 from app.schemas.diagnostics import FrontendError
+from app.schemas.libraries import InstallRequest
 from app.simulation.jobs import JobManager
 from app.storage import MAX_PAYLOAD_BYTES
 from app.terrain import check_elevation, fetch_terrain
@@ -142,9 +145,14 @@ class DesktopBridge:
         jobs: JobManager | None = None,
         *,
         initial_design: RocketDesign | None = None,
+        library_dir: Path | None = None,
     ):
         self._jobs = jobs
         self._initial_design = initial_design
+        if library_dir is None and jobs is not None:
+            library_dir = jobs.data_directory / "libraries"
+        self._libraries = LibraryStore(library_dir)
+        self._library_slot = BoundedSemaphore(1)
         self._preview_slots = BoundedSemaphore(1)
         self._site_slots = BoundedSemaphore(2)
         self._error_lock = Lock()
@@ -232,6 +240,66 @@ class DesktopBridge:
         from app.materials import material_catalog
 
         return material_catalog()
+
+    @_logged_call
+    def get_sensor_presets(self) -> list[dict]:
+        from app.sensor_presets import PRESETS
+
+        return [preset.model_dump(mode="json") for preset in PRESETS]
+
+    @_logged_call
+    def library_inventory(self) -> dict:
+        return self._libraries.inventory().model_dump(mode="json")
+
+    @_logged_call
+    def search_libraries(self, query: str) -> list[dict]:
+        if not isinstance(query, str) or len(query) > 500:
+            raise ValueError("라이브러리 이름을 입력하세요.")
+        if not self._library_slot.acquire(blocking=False):
+            raise RuntimeError("라이브러리 작업이 진행 중입니다.")
+        try:
+            return [r.model_dump(mode="json") for r in self._libraries.search(query)]
+        finally:
+            self._library_slot.release()
+
+    @_logged_call
+    def install_library(self, request_json: str) -> list[dict]:
+        self._check_payload(request_json)
+        request = TypeAdapter(InstallRequest).validate_json(request_json)
+        if not self._library_slot.acquire(blocking=False):
+            raise RuntimeError("라이브러리 작업이 진행 중입니다.")
+        try:
+            return [r.model_dump(mode="json") for r in self._libraries.install(request)]
+        finally:
+            self._library_slot.release()
+
+    @_logged_call
+    def select_library_zip(self) -> list[dict]:
+        import webview
+
+        if not self._library_slot.acquire(blocking=False):
+            raise RuntimeError("라이브러리 작업이 진행 중입니다.")
+        try:
+            selected = webview.windows[0].create_file_dialog(
+                webview.FileDialog.OPEN,
+                allow_multiple=False,
+                file_types=("Arduino / PlatformIO (*.zip)",),
+            )
+            return (
+                [self._libraries.local(Path(selected[0])).model_dump(mode="json")]
+                if selected
+                else []
+            )
+        finally:
+            self._library_slot.release()
+
+    @_logged_call
+    def open_sensor_reference(self, kind: str, preset_id: str) -> bool:
+        from app.sensor_presets import sensor_preset
+
+        if not open_external_url(sensor_preset(kind, preset_id).url):
+            raise RuntimeError("기본 브라우저에서 데이터시트를 열 수 없습니다.")
+        return True
 
     @_logged_call
     def open_material_reference(self, reference_id: str) -> bool:
@@ -451,17 +519,23 @@ class DesktopBridge:
         return self._manager().import_openrocket(asset_path, options)
 
     @_logged_call
-    def export_csv(self, run_id: str) -> str | None:
+    def export_csv(self, run_id: str, source: CsvSource = "telemetry") -> str | None:
         """A native save dialog authorizes the destination; existing files survive."""
         import webview
 
-        self._manager().get_summary(run_id)
+        summary = self._manager().get_summary(run_id)
+        source = TypeAdapter(CsvSource).validate_python(source)
+        if source == "sensors" and not summary.get("sensor_samples"):
+            raise ValueError("This run has no sensor recordings.")
+        if source == "monte_carlo" and not summary.get("monte_carlo"):
+            raise ValueError("This run has no Monte Carlo trials.")
+        suffix = "" if source == "telemetry" else f"-{source}"
         selected = webview.windows[0].create_file_dialog(
-            webview.FileDialog.SAVE, save_filename=f"{run_id}.csv"
+            webview.FileDialog.SAVE, save_filename=f"{run_id}{suffix}.csv"
         )
         if not selected:
             return None
-        return str(self._manager().export_csv(run_id, Path(selected[0])))
+        return str(self._manager().export_csv(run_id, Path(selected[0]), source=source))
 
     @_logged_call
     def rerun(self, run_id: str) -> dict:

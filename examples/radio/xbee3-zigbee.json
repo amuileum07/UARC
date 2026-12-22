@@ -1,0 +1,7 @@
+{
+  "kind": "xbee3-zigbee",
+  "period_ms": 100,
+  "api": 2,
+  "baud": 115200,
+  "link_ms": 10
+}

@@ -494,7 +494,7 @@ support; FAT/exFAT volumes are not supported for these operations. Failure leave
 existing destination files intact; move the destination to a native filesystem.
 
 The workflow uses Python 3.13.5, Node 22.20.0, the manifest-pinned pnpm version,
-uv 0.12.21 and PyInstaller 6.14.2. JavaScript/Python dependencies use the committed
+uv 0.13.7 and PyInstaller 6.14.2. JavaScript/Python dependencies use the committed
 lockfiles. GitHub `setup-python` supplies the interpreter, including Windows
 Tcl/Tk; uv is configured not to download a different interpreter. The frontend
 is checked/built once and shared with the native jobs. Full backend unit/lint

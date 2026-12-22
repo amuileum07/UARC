@@ -1,0 +1,6 @@
+{
+  "kind": "lora-uart",
+  "period_ms": 500,
+  "baud": 9600,
+  "link_ms": 150
+}

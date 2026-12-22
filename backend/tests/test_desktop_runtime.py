@@ -131,12 +131,12 @@ class DesktopRuntimeTests(unittest.TestCase):
             patch.dict(os.environ, {"LD_PRELOAD": "/custom/libtrace.so"}),
         ):
             prepare_desktop_runtime()
-            load.assert_called_once_with(
-                "/usr/lib/test-gnu/libstdc++.so.6", mode=ctypes.RTLD_GLOBAL
-            )
+            # Mocking sys.platform does not change the host's pathlib separators.
+            runtime = str(Path("/usr/lib/test-gnu/libstdc++.so.6"))
+            load.assert_called_once_with(runtime, mode=ctypes.RTLD_GLOBAL)
             self.assertEqual(
                 os.environ["LD_PRELOAD"],
-                "/usr/lib/test-gnu/libstdc++.so.6 /custom/libtrace.so",
+                f"{runtime} /custom/libtrace.so",
             )
 
     def test_windows_and_frozen_linux_skip_cpp_runtime_changes(self):

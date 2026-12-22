@@ -5,6 +5,13 @@ from typing import Annotated, Literal
 
 from pydantic import Field, field_validator, model_validator
 
+from .analysis import (
+    MonteCarloConfig,
+    MonteCarloReport,
+    SensorSuite,
+    SensorSummary,
+    TerminationReason,
+)
 from .common import EngineConfig, NonNegative, Number, Positive, Tolerance
 from .environment import EnvironmentConfig
 from .propulsion import (
@@ -36,6 +43,10 @@ class FlightConfig(EngineConfig):
     equations_of_motion: Literal["standard", "solid_propulsion"] = "standard"
     ode_solver: Literal["LSODA", "RK23", "RK45", "DOP853", "Radau", "BDF"] = "LSODA"
     simulation_mode: Literal["6 DOF", "3 DOF"] = "6 DOF"
+    sensors: SensorSuite | None = Field(default=None, exclude_if=lambda v: v is None)
+    monte_carlo: MonteCarloConfig | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
 
     @model_validator(mode="after")
     def consistent_flight(self):
@@ -53,6 +64,21 @@ class FlightConfig(EngineConfig):
             raise ValueError("max_time must be later than the initial simulation time.")
         if self.max_time_step is not None and self.min_time_step > self.max_time_step:
             raise ValueError("min_time_step must not exceed max_time_step.")
+        if self.sensors is not None:
+            suite = self.sensors
+            if self.simulation_mode == "3 DOF" and (
+                suite.accelerometer or suite.gyroscope
+            ):
+                raise ValueError("Body-axis sensors require 6 DOF flight.")
+            sample_budget = sum(
+                (self.max_time - start) * sensor.sampling_rate_hz + 1
+                for sensor in (suite.barometer, suite.accelerometer, suite.gyroscope)
+                if sensor is not None
+            )
+            if sample_budget > 250_000:
+                raise ValueError(
+                    "Reduce max_time or sensor rates to at most 250000 total samples."
+                )
         return self
 
 
@@ -65,7 +91,15 @@ class SimulationConfig(EngineConfig):
     tanks: list[MassBasedTankConfig] = Field(default_factory=list)
 
     @model_validator(mode="after")
-    def compatible_tanks(self):
+    def compatible_inputs(self):
+        if (
+            self.flight.monte_carlo is not None
+            and self.environment.atmosphere_type
+            not in {"standard_atmosphere", "custom_atmosphere"}
+        ):
+            raise ValueError(
+                "Monte Carlo requires a local atmosphere or a frozen weather profile."
+            )
         needs_tanks = isinstance(self.motor, (LiquidMotorConfig, HybridMotorConfig))
         if needs_tanks and not self.tanks:
             raise ValueError("Liquid and hybrid motors require configured tanks.")
@@ -155,7 +189,7 @@ class FlightSummary(EngineConfig):
     final_mass_kg: Positive
     initial_center_of_mass_m: Number
     final_center_of_mass_m: Number
-    termination_reason: Literal["impact", "apogee", "time_limit", "stopped"]
+    termination_reason: TerminationReason
     apogee_reached: bool
     landed: bool
     start_time_s: Number
@@ -176,6 +210,12 @@ class FlightSummary(EngineConfig):
     impact_longitude: Number | None = None
     impact_elevation_m: Number | None = None
     parachute_events: list[ParachuteEvent]
+    sensor_samples: list[SensorSummary] = Field(
+        default_factory=list, max_length=3, exclude_if=lambda v: not v
+    )
+    monte_carlo: MonteCarloReport | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
 
 
 class TelemetryResult(EngineConfig):

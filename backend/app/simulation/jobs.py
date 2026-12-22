@@ -16,6 +16,7 @@ from app.design import compile_design
 from app.importers.openrocket import import_openrocket
 from app.importers.weather import import_weather_file, preview_weather_file
 from app.schemas import (
+    CsvSource,
     OpenRocketOptions,
     RocketDesign,
     SimulationConfig,
@@ -80,6 +81,7 @@ class JobManager:
         self._closed = False
         self._fatal: Exception | None = None
         self._store = RunStore(directory)
+        self.data_directory = self._store.directory
         self.history_changed = self._store.history_changed
         self._thread = Thread(target=self._monitor, name="simulation-jobs", daemon=True)
         try:
@@ -168,8 +170,10 @@ class JobManager:
             mode="json"
         )
 
-    def export_csv(self, run_id: str, destination: Path) -> Path:
-        return self._store.export_csv(run_id, destination)
+    def export_csv(
+        self, run_id: str, destination: Path, *, source: CsvSource = "telemetry"
+    ) -> Path:
+        return self._store.export_csv(run_id, destination, source=source)
 
     def rerun(self, run_id: str) -> dict:
         if self._store.get(run_id)["state"] not in TERMINAL_STATES:
@@ -288,7 +292,14 @@ class JobManager:
                         state = "failed"
                         error = f"Worker exited with code {process.exitcode}."
                         if (directory / "error.json").is_file():
-                            error = read_json(directory / "error.json")["message"]
+                            try:
+                                message = read_json(directory / "error.json").get(
+                                    "message"
+                                )
+                                if isinstance(message, str) and message:
+                                    error = message
+                            except (OSError, ValueError, TypeError, AttributeError):
+                                pass
                 self._store.update(
                     run_id, state, error=error, peak_rss_bytes=running.peak_rss_bytes
                 )
@@ -332,7 +343,10 @@ class JobManager:
                 continue
             progress = directory / "progress.json"
             if progress.is_file():
-                stage = read_json(progress)["stage"]
+                try:
+                    stage = read_json(progress)["stage"]
+                except (OSError, ValueError, KeyError, TypeError):
+                    stage = running.stage
                 if stage != running.stage:
                     running.stage = stage
                     self._store.update(run_id, "running", stage=stage)
