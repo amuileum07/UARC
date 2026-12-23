@@ -26,6 +26,34 @@ PyPI; it updates after publication without editing this README.
 - Run seeded Monte Carlo trials and record simulated barometer, accelerometer
   and gyroscope measurements. See [flight analysis](./docs/FLIGHT_ANALYSIS.md)
   for desktop controls, CSV formats and a reproducible example.
+- [Import a schematic or pin map](./docs/FLIGHT_SENSOR_INTEGRATION_KO.md)
+  to select sensor presets and offline radio profiles for the current rocket.
+  Try the [example pin map](./examples/avionics-pinmap.csv).
+- [Import STL parts and rigid STEP assemblies](./docs/DESIGN_INPUTS_KO.md),
+  position and rotate them in 3D, and include their mass and inertia in flight.
+  STEP conversion requires the optional Python CAD dependency.
+- Estimate baseline drag for [supported airframes](./docs/AERODYNAMICS.md)
+  up to Mach 3. Add fixed-configuration drag increments from paired CFD runs
+  and estimate Monte Carlo input spreads from repeated observations with
+  [CSV imports](./docs/DESIGN_INPUTS_KO.md).
+
+### Avionics and telemetry
+
+- Select from [ten sensor presets](./docs/FLIGHT_ANALYSIS.md#manufacturer-presets)
+  with manufacturer references or enter custom noise settings.
+- Run the club's [ESP32S3 flight code](./docs/AVIONICS_BENCH.md) at 200 Hz
+  in a simulated flight. The [PC comparison](./docs/AVIONICS_OFFLINE_KO.md)
+  covers faults, reboots and seeded flights with recovery feedback.
+  See [P0 checks](./docs/AVIONICS_P0_KO.md) and the
+  [landing and response measurements](./docs/FLIGHT_SENSOR_INTEGRATION_KO.md).
+- Import Arduino, GitHub and ZIP packages with the
+  [library manager](./docs/VIRTUAL_HARDWARE_KO.md). Test 25 IMU and barometer
+  combinations over virtual I²C and replay control traces through
+  [register and radio models](./docs/VIRTUAL_PROTOCOLS_KO.md).
+- Build the [isolated USB bench](./docs/AVIONICS_BENCH.md#isolated-usb-boards)
+  for ESP32-S3, Teensy 4.1, Teensy 4.0 or Raspberry Pi Pico (RP2040).
+  [Radio telemetry](./docs/RADIO_TELEMETRY.md) supports offline replay,
+  serial downlink and ground capture with LoRa and XBee 3 PRO.
 
 ## Install and run
 
@@ -126,40 +154,17 @@ affect flight and landing predictions. See the
 
 ## Development roadmap
 
-- **Transonic and supersonic drag.** Extend the semi-empirical model for the
-  baseline drag coefficient (`C_D`) of standard airframes. Estimate the added
-  drag from airbrakes and other complex components through separate SU2
-  computational fluid dynamics (CFD) analyses, then incorporate those
-  contributions into the flight model. [SU2 project](https://su2code.github.io/)
-- **Avionics software testing with sensor noise.** Choose from
-  [ten sensor models](./docs/FLIGHT_ANALYSIS.md#manufacturer-presets)
-  or enter custom noise settings for offline replay. Each preset includes the
-  manufacturer reference and editable noise parameters. The separate
-  [avionics bench](./docs/AVIONICS_BENCH.md) runs the club's
-  `ESP32S3_FLIGHT_SINGLE` control code at 200 Hz against a simulated flight.
-  The [PC-only verification suite](./docs/AVIONICS_OFFLINE_KO.md) compares
-  two builds under scripted faults, simulated reboots and seeded flights.
-  Its recovery decision feeds back into the trajectory. The
-  [P0 results](./docs/AVIONICS_P0_KO.md) cover reboot handling, frozen sensors
-  and command timing. The [library manager](./docs/VIRTUAL_HARDWARE_KO.md)
-  imports Arduino, GitHub and ZIP packages. The optional PC driver build runs
-  MPU9250 and BMP5xx drivers over virtual I²C. The
-  [USB bench](./docs/AVIONICS_BENCH.md#isolated-usb-boards) supports
-  ESP32-S3, Teensy 4.1, Teensy 4.0 and Raspberry Pi Pico (RP2040) builds.
-  [Radio telemetry](./docs/RADIO_TELEMETRY.md) adds offline replay, serial
-  downlink and ground capture with LoRa and XBee 3 PRO radios.
-  [Windows tests](./docs/VALIDATION.md#avionics-bench-2026-12-20)
-  found missed deadlines and sensor health flags. Hardware timing remains open.
-  [RocketPy sensor models](https://docs.rocketpy.org/en/latest/notebooks/sensors.html)
-- **Monte Carlo simulation.** The current workspace varies wind, airframe mass
-  and drag across repeated RocketPy flights and reports apogee and landing
-  distributions. The example uncertainties are synthetic and still need
-  comparison with measured variations.
-  [RocketPy Monte Carlo analysis](https://docs.rocketpy.org/en/latest/reference/classes/monte_carlo/index.html)
-- **CAD import and interactive assembly.** Convert imported CAD parts into
-  simulation components with defined geometry and mass properties. Use mouse
-  controls and on-screen tools to position, rotate and align components in the
-  3D workspace, then simulate the assembled design.
+- **Aerodynamic validation.** Compare the transonic, finite-fin and powered
+  drag predictions with independent measurements on matched geometries.
+  Run paired [SU2](https://su2code.github.io/) studies on actual components,
+  check mesh convergence and validate drag across airbrake deployment angles.
+- **Hardware verification.** Measure sensor and 200 Hz loop timing on the
+  target boards, review the simultaneous sensor outage response and check
+  isolation of test inputs from physical outputs in the original firmware.
+- **Flight data validation.** Compare Monte Carlo predictions with independent
+  flight records and quantify correlations between measured inputs.
+- **CAD assembly.** Support off-axis mass placement, per-solid materials in
+  rigid groups, joint constraints and interference checks.
 
 ## Documentation and development
 

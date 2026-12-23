@@ -335,10 +335,12 @@ def compile_drag(design: RocketDesign, components: list[dict], radius: float):
         surfaces=patches,
         compressible=compressible,
     )
-    return geometry, drag_report(geometry, notes)
+    return geometry, drag_report(geometry, notes, design.component_drag)
 
 
-def drag_report(geometry: DragGeometry, notes: list[str]) -> DragReport:
+def drag_report(
+    geometry: DragGeometry, notes: list[str], increments=None
+) -> DragReport:
     """A reproducible reference preview, not the launch-site weather or flight Re."""
     temperature, pressure = 288.15, 101325.0
     density = pressure / (287.05287 * temperature)
@@ -346,11 +348,23 @@ def drag_report(geometry: DragGeometry, notes: list[str]) -> DragReport:
     speed_of_sound = sqrt(1.4 * 287.05287 * temperature)
     samples = []
     high_speed = geometry.model == "compressible_v1"
-    for mach in (
+    from app.component_drag import IncrementModel
+
+    off = IncrementModel(increments or [], geometry.reference_radius_m, False)
+    on = IncrementModel(increments or [], geometry.reference_radius_m, True)
+    limit = 3.0 if high_speed else MAX_MACH
+    mach_points = (
         (0.1, 0.3, 0.7, 0.9, 1.0, 1.1, 1.2, 1.5, 2.0, 2.5, 3.0)
         if high_speed
         else (0.1, 0.3, 0.5, 0.7)
-    ):
+    )
+    if increments:
+        limit = min(limit, *(e.mach_delta_cd[-1][0] for e in increments))
+        notes = [
+            *notes,
+            "Totals include component drag. The table stops at the shared Mach limit.",
+        ]
+    for mach in sorted({m for m in mach_points if m <= limit} | {limit}):
         reynolds = (
             density
             * speed_of_sound
@@ -368,8 +382,10 @@ def drag_report(geometry: DragGeometry, notes: list[str]) -> DragReport:
                 form=values.form,
                 base_off=values.base_off,
                 base_on=values.base_on,
-                total_off=values.total_off,
-                total_on=values.total_on,
+                component_off=off.at(mach),
+                component_on=on.at(mach),
+                total_off=values.total_off + off.at(mach),
+                total_on=values.total_on + on.at(mach),
                 nose_pressure=values.nose_pressure,
                 fin_pressure=values.fin_pressure,
             )
@@ -379,7 +395,7 @@ def drag_report(geometry: DragGeometry, notes: list[str]) -> DragReport:
         reference_area_m2=pi * geometry.reference_radius_m**2,
         reference_temperature_k=temperature,
         reference_pressure_pa=pressure,
-        max_mach=3.0 if high_speed else MAX_MACH,
+        max_mach=limit,
         samples=samples,
         notes=[
             "Preliminary Cd0: Mach 0–3, conical nose and sharp symmetric double-wedge fins."

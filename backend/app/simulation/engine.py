@@ -199,6 +199,7 @@ def build_rocket(
             "parachutes",
             "rail_buttons",
             "automatic_drag",
+            "component_drag",
         }
     )
     if config.automatic_drag is not None:
@@ -207,6 +208,17 @@ def build_rocket(
         options["power_off_drag"] = DragFunction(config.automatic_drag, powered=False)
         options["power_on_drag"] = DragFunction(config.automatic_drag, powered=True)
     rocket = Rocket(**options)
+    if config.component_drag:
+        from app.component_drag import IncrementModel
+
+        for powered, key in ((False, "power_off_drag_7d"), (True, "power_on_drag_7d")):
+            model = IncrementModel(config.component_drag, config.radius, powered)
+            if model.curves:
+                base = getattr(rocket, key)
+                extra = Function(
+                    model, inputs=base.get_inputs(), outputs=base.get_outputs()
+                )
+                setattr(rocket, key, base + extra)
     if motor is not None:
         rocket.add_motor(deepcopy(motor), position=config.motor_position)
     for surface, position in surfaces:

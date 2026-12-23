@@ -1,7 +1,10 @@
 """Causal, single-recovery flight loop for the ESP32S3_FLIGHT_SINGLE bench."""
 
+import gc
+import sys
 import time
 from collections.abc import Callable
+from contextlib import contextmanager
 from itertools import groupby
 from math import degrees, isclose, isfinite
 
@@ -10,6 +13,7 @@ from rocketpy.mathutils.vector_matrix import Matrix, Vector
 
 from app.schemas import SimulationConfig
 from app.simulation.engine import (
+    _rocketpy_noise,
     build_simulation,
     configured_sensors,
     run_simulation,
@@ -19,6 +23,7 @@ from app.simulation.engine import (
 from .link import PERIOD_US, RATE, Bench, decode, request
 
 WARMUP = 2 * RATE
+GROUND_TICKS = 3 * RATE
 # The virtual driver models the ranges selected in the flight tree's sensors.cpp.
 ACCEL_LIMIT_G = 16.0
 GYRO_LIMIT_DPS = 2000.0
@@ -64,7 +69,7 @@ def check_input(config: SimulationConfig) -> None:
     suite = flight.sensors
     if not suite or not (suite.barometer and suite.accelerometer and suite.gyroscope):
         raise ValueError("Enable the barometer, accelerometer and gyroscope.")
-    if (flight.max_time * RATE + WARMUP + 1) * PERIOD_US >= 2**32:
+    if (flight.max_time * RATE + WARMUP + GROUND_TICKS + 1) * PERIOD_US >= 2**32:
         raise ValueError("The scenario exceeds the 32-bit virtual microsecond clock.")
 
 
@@ -75,6 +80,55 @@ def specific_force(accel, quaternion, gravity: float) -> tuple[float, ...]:
         (value + component) / 9.80665
         for value, component in zip(accel, up, strict=True)
     )
+
+
+@contextmanager
+def paced_host(enabled: bool):
+    """Keep cyclic collection outside the timed loop. Restore caller settings."""
+    if not enabled:
+        yield
+        return
+    collect = gc.isenabled()
+    restore = None
+    if sys.platform == "win32":
+        import ctypes
+
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel.GetCurrentThread.restype = ctypes.c_void_p
+        handle = ctypes.c_void_p(kernel.GetCurrentThread())
+        previous = kernel.GetThreadPriority(handle)
+        if previous < 1 and kernel.SetThreadPriority(handle, 1):
+            restore = (kernel, handle, previous)
+    try:
+        if collect:
+            gc.collect()
+            gc.disable()
+        yield
+    finally:
+        if collect:
+            gc.enable()
+        if restore:
+            kernel.SetThreadPriority(handle, previous)
+
+
+def ground_samples(suite, environment):
+    """Stationary post-impact fixture at the launch elevation, body Z up."""
+    rng = np.random.default_rng([suite.seed, 0x4C414E44])
+    data = np.zeros((GROUND_TICKS, 7))
+    data[:, 0] = environment.pressure(environment.elevation)
+    data[:, 3] = environment.gravity(environment.elevation) / 9.80665
+    for settings, columns, factor in (
+        (suite.barometer, slice(0, 1), 1),
+        (suite.accelerometer, slice(1, 4), 1 / 9.80665),
+        (suite.gyroscope, slice(4, 7), degrees(1)),
+    ):
+        hz = settings.sampling_rate_hz
+        indices = (np.arange(GROUND_TICKS) * hz / RATE).astype(int)
+        _, draws = np.unique(indices, return_inverse=True)
+        sigma = np.asarray(_rocketpy_noise(settings)) * np.sqrt(hz)
+        noise = rng.standard_normal((int(draws[-1]) + 1, columns.stop - columns.start))
+        data[:, columns] += (settings.constant_bias + noise[draws] * sigma) * factor
+    return data.tolist()
 
 
 class ControlLoop:
@@ -92,6 +146,8 @@ class ControlLoop:
         self.accel_g = None
         self.fixed_attitude_samples = 0
         self.burnout_sample = None
+        self.touchdown_s = None
+        self.ground_ticks = 0
         self.downlink: Callable[[dict], None] | None = None
         self.transform: Callable | None = None
 
@@ -119,8 +175,13 @@ class ControlLoop:
         due = self.epoch + seq * (PERIOD_US * 1000)
         if self.realtime:
             remaining = due - time.perf_counter_ns()
-            if remaining > 200_000:
-                time.sleep((remaining - 200_000) / 1e9)
+            # Keep the absolute grid, including after a late wakeup.
+            # Windows timer wakeups can exceed an entire period. Use one
+            # busy-waiting host thread only for explicitly paced native runs.
+            if remaining > 1_500_000 and not (
+                self.bench.offline and sys.platform == "win32"
+            ):
+                time.sleep((remaining - 1_500_000) / 1e9)
             while time.perf_counter_ns() < due:
                 pass
         sent = time.perf_counter_ns()
@@ -197,6 +258,14 @@ class ControlLoop:
             state[5],
         )
 
+    def observe_ground(self, flight, samples):
+        if len(flight.impact_state) <= 1 or not self.armed or not self.bench.offline:
+            return
+        self.touchdown_s = float(flight.t_final)
+        for sample in samples:
+            self._exchange(tuple(sample), 0.0, 0.0)
+            self.ground_ticks += 1
+
     def report(self, flight):
         summary = summarize_flight(flight)
         if (
@@ -209,7 +278,7 @@ class ControlLoop:
             if not states or states[-1]["state"] != row["state_name"]:
                 states.append({"state": row["state_name"], "time_s": row["time_s"]})
         commands = self.rows[-1]["commands"]
-        active = self.rows[WARMUP:]
+        active = self.rows[WARMUP : len(self.rows) - self.ground_ticks]
         # Bits and scale come from flight_types.h and app_config.h. Preserve
         # the firmware's own health classification, even during free fall.
         unhealthy = [r["time_s"] for r in active if not (r["sensor_status"] & 1)]
@@ -228,6 +297,8 @@ class ControlLoop:
             else None
         )
         diagnostics = {
+            "touchdown_s": self.touchdown_s,
+            "post_impact_ticks": self.ground_ticks,
             "fixed_attitude_samples": self.fixed_attitude_samples,
             "burnout_sample": self.burnout_sample,
             "accel_clipped_ticks": sum(
@@ -356,5 +427,12 @@ def verify_flight(config: SimulationConfig, loop: ControlLoop, *, draw=None) -> 
     )
     rocket.add_parachute(trigger=commanded, sampling_rate=RATE, **options)
     settings = config.flight.model_copy(update={"time_overshoot": True})
-    flight = run_simulation(rocket, environment, settings, bench=loop)
+    ground = (
+        ground_samples(config.flight.sensors, environment)
+        if loop.bench.offline and loop.armed
+        else ()
+    )
+    with paced_host(loop.realtime):
+        flight = run_simulation(rocket, environment, settings, bench=loop)
+        loop.observe_ground(flight, ground)
     return loop.report(flight)

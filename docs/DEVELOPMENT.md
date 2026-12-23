@@ -97,18 +97,21 @@ resolved versions are in [frontend/package.json](../frontend/package.json),
 
 ## Repository layout
 
-| Path                                                | Responsibility                                                      |
-| --------------------------------------------------- | ------------------------------------------------------------------- |
-| `frontend/src/features/`                            | Rocket, environment, simulation and results panels                  |
-| `frontend/src/components/`, `frontend/src/lib/`     | Shared controls, geometry, bridge transport and types               |
-| `backend/app/schemas/`                              | Domain input/result models and validation                           |
-| `backend/app/design.py`, `backend/app/materials.py` | Component compilation and material catalogue                        |
-| `backend/app/simulation/`                           | RocketPy assembly, jobs, workers and headless commands              |
-| `backend/app/terrain*.py`, `backend/app/weather.py` | Site data, elevation references and weather snapshots               |
-| `backend/app/bridge.py`, `backend/app/main.py`      | Desktop API and GUI lifecycle                                       |
-| `backend/app/storage.py`, `backend/app/cli.py`      | Persistent designs/runs, authorized assets and file commands        |
-| `backend/scripts/`, `backend/tests/`                | Build/check tools and offline regression tests                      |
-| `examples/`, `docs/`, `Licenses/`                   | Synthetic examples, technical documentation and third-party notices |
+| Path                                                            | Responsibility                                                      |
+| --------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `frontend/src/features/`                                        | Rocket, environment, simulation and results panels                  |
+| `frontend/src/components/`, `frontend/src/lib/`                 | Shared controls, geometry, bridge transport and types               |
+| `backend/app/schemas/`                                          | Domain input/result models and validation                           |
+| `backend/app/design.py`, `backend/app/cad.py`, `backend/app/materials.py` | Component/CAD compilation and material catalogue          |
+| `backend/app/aerodynamics.py`, `backend/app/component_drag.py`  | Preliminary Cd0 and incremental drag models                         |
+| `backend/app/importers/`                                        | Bounded OpenRocket, STL/STEP, CSV and weather importers             |
+| `backend/app/simulation/`                                       | RocketPy assembly, Monte Carlo, jobs, workers and headless commands |
+| `backend/app/avionics/`, `backend/app/radio/`, `backend/bench/` | Avionics verification, schematic/library tools and C++ test benches |
+| `backend/app/terrain*.py`, `backend/app/weather.py`             | Site data, elevation references and weather snapshots               |
+| `backend/app/bridge.py`, `backend/app/main.py`                  | Desktop API and GUI lifecycle                                       |
+| `backend/app/storage.py`, `backend/app/cli.py`                  | Persistent designs/runs, authorized assets and file commands        |
+| `backend/scripts/`, `backend/tests/`                            | Build/check tools and offline regression tests                      |
+| `examples/`, `docs/`, `Licenses/`                               | Synthetic examples, technical documentation and third-party notices |
 
 Generated `frontend/dist/` assets are included in release distributions. Editable
 development installs find assets in the checkout; installed Python packages use

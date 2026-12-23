@@ -11,6 +11,10 @@ separate CSV exports. **동일 입력 재실행** reuses the stored inputs.
 The original examples use synthetic values. The [manufacturer presets](#manufacturer-presets)
 use published typical ratings. Neither set has been calibrated against club hardware.
 
+Use [repeated observations](DESIGN_INPUTS_KO.md) to compare and apply measured
+wind standard deviations and relative mass and drag spreads. The design retains
+the imported estimates, sample count and source hash alongside the editable values.
+
 ## Try it offline
 
 From `backend/` with the [source setup](DEVELOPMENT.md), run the example

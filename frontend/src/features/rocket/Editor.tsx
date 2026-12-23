@@ -15,6 +15,7 @@ import { useWorkspace } from "../../workspace";
 import { geometryGuide } from "../../lib/geometry";
 import { AssemblyEditor, FlightEditor, MotorEditor } from "./Settings";
 import { OpenRocketImporter } from "./OpenRocket";
+import { CadImporter, CadPlacement } from "./CadAssembly";
 import { MaterialsEditor, SurfaceFinishEditor } from "./Materials";
 
 function DeleteComponent() {
@@ -161,6 +162,7 @@ export function Explorer() {
           </button>
         ))}
       </div>
+      <CadImporter />
       <OpenRocketImporter />
       <h3>저장한 설계</h3>
       {w.saved.length === 0 && (
@@ -209,6 +211,7 @@ export function Properties() {
   else {
     const base = ["components", String(index)];
     const schemaName = {
+      cad: "CadPartDesign",
       body_tube: "BodyTubeDesign",
       surface: "SurfaceDesign",
       mass: "MassComponentDesign",
@@ -276,6 +279,9 @@ export function Properties() {
           path={base}
           omit={[
             "material",
+            "solid",
+            "other_solids",
+            "rotation_deg",
             "surface_finish",
             "line_material",
             ...(component.component_type === "parachute"
@@ -287,6 +293,9 @@ export function Properties() {
               : []),
           ]}
         />
+        {component.component_type === "cad" && (
+          <CadPlacement key={component.id} part={component} path={base} />
+        )}
         {(component.component_type === "body_tube" ||
           component.component_type === "surface") && (
           <SurfaceFinishEditor

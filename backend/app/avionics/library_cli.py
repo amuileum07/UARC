@@ -16,6 +16,7 @@ def main() -> None:
     actions = parser.add_subparsers(dest="action", required=True)
     actions.add_parser("list")
     actions.add_parser("drivers", help="Install the locked PC driver set")
+    actions.add_parser("radiolib", help="Install the locked SPI bridge test driver")
     search = actions.add_parser("search")
     search.add_argument("query", help="Name fragment or name@version")
     search.add_argument("--refresh", action="store_true")
@@ -35,8 +36,8 @@ def main() -> None:
             return
         if args.action == "search":
             releases = store.search(args.query, refresh=args.refresh)
-        elif args.action == "drivers":
-            releases = store.install(DriverInstall(source="drivers"))
+        elif args.action in ("drivers", "radiolib"):
+            releases = store.install(DriverInstall(source=args.action))
         elif args.action == "github":
             releases = store.install(
                 GithubInstall(

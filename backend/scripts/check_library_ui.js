@@ -20,7 +20,11 @@
   };
   try {
     (await button("↗ 비행 설정")).click();
-    const panel = await wait("library panel", () => document.querySelector(".library-panel"));
+    const panel = await wait("library panel", () =>
+      [...document.querySelectorAll("details.library-panel")].find(
+        (item) => item.querySelector("summary")?.textContent.includes("가상 하드웨어"),
+      ),
+    );
     panel.querySelector("summary").click();
     await wait("inventory", () => panel.querySelector("fieldset .library-line"));
     if (!panel.innerText.includes("드라이버 4종 확인 완료")) {

@@ -24,10 +24,12 @@
 #define FLIGHT_LAUNCH_WIRE_PIN 42
 
 #ifdef UARC_VIRTUAL_DRIVERS
-#include <Devices.h>
+#include <FlightRig.h>
 #include <Adafruit_BMP5xx.h>
 #include <MPU9250.h>
-static uarc::Sensors devices;
+static uarc::FlightSensors flightBus(Wire);
+static uarc::FlightRig devices(flightBus);
+#include "flight_selection.h"
 #endif
 
 namespace simulated {
@@ -40,7 +42,11 @@ namespace simulated {
 #include "crc32.cpp"
 #include "deploy.cpp"
 #include "vertical_ekf.cpp"
+#ifdef UARC_VIRTUAL_DRIVERS
+#include "flight_sensors.inc"
+#else
 #include "sensors.cpp"
+#endif
 #include "state_machine.cpp"
 #include "states/state_safe.cpp"
 #include "states/state_calibrating.cpp"
@@ -110,6 +116,7 @@ bool step(const Request &input, Reply &output) {
 #ifdef UARC_VIRTUAL_DRIVERS
   uarc::nowUs = clock_us + ((input.flags & LATE_TICK) ? 25000 : kControlPeriodUs);
   if (!expected) {
+    if (!selectFlightSensors()) return false;
     devices.attach(Wire);
     devices.setOnline(!(input.flags & NO_IMU), !(input.flags & NO_BARO));
   }
@@ -127,8 +134,11 @@ bool step(const Request &input, Reply &output) {
     // Driver setup delays never advance the simulation clock. Do not silently
     // accept the firmware's raw-register fallback as a driver integration test.
     uarc::nowUs = (input.flags & LATE_TICK) ? 25000 : kControlPeriodUs;
-    if ((devices.imu.online && activeImuDriver != ImuDriver::MPU9250_LIB) ||
-        (devices.baro.online && !baroReady)) return false;
+    const auto required = flightBus.motion == uarc::Motion::Mpu9250 ?
+        ImuDriver::MPU9250_LIB : ImuDriver::RAW_6AXIS;
+    if ((devices.imuOnline && (!imuReady || activeImuDriver != required ||
+                              activeMpuAddress != flightBus.imuAddress)) ||
+        (devices.baroOnline && (!baroReady || activeBmpAddress != flightBus.baroAddress))) return false;
 #endif
   }
   clock_us += (input.flags & LATE_TICK) ? 25000 : kControlPeriodUs;

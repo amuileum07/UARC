@@ -3,11 +3,11 @@ import { desktopApi, installLibrary } from "../../lib/bridge";
 import type { LibraryInventory, LibraryRelease } from "../../lib/types";
 
 type Source = "arduino" | "github" | "zip";
-const sources = { arduino: "Arduino", github: "GitHub", zip: "ZIP" };
+const LIBRARY_SOURCES = { arduino: "Arduino", github: "GitHub", zip: "ZIP" };
 const SHA256_HEX = /^[0-9a-f]{64}$/;
 
 function isSource(value: string): value is Source {
-  return Object.hasOwn(sources, value);
+  return Object.hasOwn(LIBRARY_SOURCES, value);
 }
 
 function sourceFolder(directory: string, sha256: string) {
@@ -94,8 +94,8 @@ export function LibraryManager() {
     >
       <summary>가상 하드웨어 · 라이브러리</summary>
       <p className="muted">
-        PC 검증 벤치에서 가상 I²C로 센서 드라이버를 시험합니다. 설치한 소스는 이
-        PC에 보관하며 일반 비행 계산에는 적용되지 않습니다.
+        PC에서 센서 레지스터와 LoRa·XBee 통신을 시험할 수 있습니다. 설치한
+        소스는 이 PC에 보관하며 일반 비행 계산에는 적용되지 않습니다.
       </p>
       <fieldset disabled={!!busy}>
         <legend>PC 벤치용 드라이버</legend>
@@ -122,6 +122,40 @@ export function LibraryManager() {
           </button>
         )}
       </fieldset>
+      {inventory?.radio_driver && (
+        <fieldset disabled={!!busy}>
+          <legend>통신 검증용 드라이버</legend>
+          <div className="library-line">
+            <span title={inventory.radio_driver.origin}>
+              {inventory.radio_driver.name}{" "}
+              <small>{inventory.radio_driver.version}</small>
+            </span>
+            {inventory.radio_ready ? (
+              <small>설치됨</small>
+            ) : (
+              <button
+                type="button"
+                onClick={() =>
+                  install(() => installLibrary({ source: "radiolib" }))
+                }
+              >
+                RadioLib 설치
+              </button>
+            )}
+          </div>
+          <p className="muted">
+            SX1262·SX1276 SPI 시험에 사용합니다. 센서 레지스터와 UART·XBee
+            시험은 추가 설치 없이 실행할 수 있습니다.
+          </p>
+          <p className="muted">
+            소스의 <code>backend</code> 폴더에서 실행할 명령
+          </p>
+          <code>
+            uv run --locked python scripts/check_virtual_protocols.py
+            {inventory.radio_ready ? " --radiolib" : ""}
+          </code>
+        </fieldset>
+      )}
       <fieldset disabled={!!busy}>
         <legend>외부 라이브러리 설치</legend>
         <label>
@@ -290,7 +324,7 @@ export function LibraryManager() {
       {inventory?.installed.map((r) => (
         <details key={r.sha256}>
           <summary>
-            {r.name} {r.version} · {sources[r.source]}
+            {r.name} {r.version} · {LIBRARY_SOURCES[r.source]}
           </summary>
           <p>{r.origin}</p>
           <p>

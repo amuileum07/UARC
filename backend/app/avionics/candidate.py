@@ -77,6 +77,27 @@ static_assert(!kEnableBenchInjection || !FLIGHT_PHYSICAL_DEPLOY_OUTPUT);""",
         ]
         for state in ("boost", "coast", "decelerated")
     },
+    "src/states/state_deployed.cpp": [
+        (
+            "  auditPostDeployConditions();",
+            """  auditPostDeployConditions();
+  if (deployCompletedLatched && pc::trend.confirmed() && sensors.velocityMps < -1.0f) {
+    pc::landing = {};
+    currentState = STATE_DESCENT;
+  }""",
+        )
+    ],
+    "src/states/state_descent.cpp": [
+        (
+            "void handleDescentState() {\n}",
+            """void handleDescentState() {
+  if (pc::landing.settled()) {
+    currentState = STATE_LANDED;
+    currentEventCode = EVENT_LANDED;
+  }
+}""",
+        )
+    ],
     "src/states/state_armed.cpp": [
         (
             "void handleArmedState() {\n  if (!armRequestActive()) {",

@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field, field_validator
 
-from app.schemas.common import EngineConfig
+from .common import EngineConfig
 
 LibraryName = Annotated[str, Field(min_length=1, max_length=150)]
 LibraryVersion = Annotated[str, Field(min_length=1, max_length=100)]
@@ -36,6 +36,8 @@ class LibraryInventory(EngineConfig):
     installed: list[LibraryRelease]
     drivers: list[LibraryRelease]
     ready: bool
+    radio_driver: LibraryRelease
+    radio_ready: bool
 
 
 class ArduinoInstall(LibraryKey):
@@ -51,7 +53,7 @@ class GithubInstall(EngineConfig):
 
 
 class DriverInstall(EngineConfig):
-    source: Literal["drivers"]
+    source: Literal["drivers", "radiolib"]
 
 
 InstallRequest = Annotated[

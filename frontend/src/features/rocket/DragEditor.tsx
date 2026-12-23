@@ -1,5 +1,6 @@
 import { ConfigFields } from "../../components/ConfigFields";
 import { useWorkspace } from "../../workspace";
+import { ComponentDragEditor } from "./DesignTables";
 
 export function DragEditor() {
   const w = useWorkspace();
@@ -96,6 +97,9 @@ export function DragEditor() {
                       <th scope="col">형상 보정</th>
                       {highSpeed && <th scope="col">노즈 압력</th>}
                       {highSpeed && <th scope="col">핀 압력</th>}
+                      {!!w.design.component_drag?.length && (
+                        <th scope="col">추가 · 연소 후</th>
+                      )}
                       <th scope="col">기저 · 연소 후</th>
                     </tr>
                   </thead>
@@ -110,6 +114,9 @@ export function DragEditor() {
                         )}
                         {highSpeed && (
                           <td>{sample.fin_pressure?.toFixed(4)}</td>
+                        )}
+                        {!!w.design.component_drag?.length && (
+                          <td>{(sample.component_off ?? 0).toFixed(4)}</td>
                         )}
                         <td>{sample.base_off.toFixed(4)}</td>
                       </tr>
@@ -140,11 +147,12 @@ export function DragEditor() {
             only={["power_off_drag", "power_on_drag"]}
           />
           <p className="muted">
-            항력 표의 x축은 Mach입니다. 이 모드에서는 입력한 계수·곡선을 그대로
+            항력 표의 x축은 Mach입니다. 입력한 계수·곡선을 기본 항력으로
             사용합니다. 모드를 바꿔도 직접 입력한 값은 보존됩니다.
           </p>
         </>
       )}
+      <ComponentDragEditor />
     </fieldset>
   );
 }

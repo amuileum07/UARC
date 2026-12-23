@@ -73,6 +73,15 @@ DRIVERS = (
 )
 
 
+# The standalone radio test is independent of the flight driver build.
+RADIO_DRIVER = _driver(
+    "RadioLib",
+    "7.4.0",
+    "jgromes",
+    "9d4f3e87c194a1a2ca0547ac2292724ff34a3ad48544c8e300eee09a770c9fe5",
+)
+
+
 class _NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         raise ValueError("Unexpected library download redirect.")
@@ -256,18 +265,21 @@ class LibraryStore:
             if record.sha256 != path.parent.name:
                 raise ValueError("Library manifest mismatch.")
             installed.append(record)
-        ready = True
-        for driver in DRIVERS:
+
+        def verified(driver: LibraryRelease) -> bool:
             try:
                 self.archive(driver)
             except (ValueError, OSError):
-                ready = False
-                break
+                return False
+            return True
+
         return LibraryInventory(
             directory=str(self.root),
             installed=sorted(installed, key=lambda e: e.name.casefold()),
             drivers=list(DRIVERS),
-            ready=ready,
+            ready=all(verified(driver) for driver in DRIVERS),
+            radio_driver=RADIO_DRIVER,
+            radio_ready=verified(RADIO_DRIVER),
         )
 
     def _verified_existing(
@@ -352,6 +364,8 @@ class LibraryStore:
 
     def install(self, request: InstallRequest) -> list[LibraryRelease]:
         if isinstance(request, DriverInstall):
+            if request.source == "radiolib":
+                return [self._registry(RADIO_DRIVER)]
             return [self._registry(d) for d in DRIVERS]
         if isinstance(request, ArduinoInstall):
             for release in self._index():

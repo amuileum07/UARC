@@ -2,14 +2,18 @@
 
 from .aerodynamics import (
     AutomaticDrag,
+    ComponentDrag,
     DragGeometry,
+    DragIncrements,
     DragReport,
     DragSample,
     DragSurface,
 )
 from .analysis import (
     CsvSource,
+    Dispersion,
     Distribution,
+    MeasurementEstimate,
     MonteCarloConfig,
     MonteCarloDraw,
     MonteCarloReport,
@@ -18,6 +22,10 @@ from .analysis import (
     SensorKind,
     SensorSuite,
     SensorSummary,
+)
+from .circuit import (
+    Circuit,
+    CircuitPart,
 )
 from .common import (
     BurnTime,
@@ -35,6 +43,8 @@ from .common import (
 )
 from .design import (
     BodyTubeDesign,
+    CadPartDesign,
+    CadSolid,
     ComponentDesign,
     ComponentMassProperties,
     DesignComponent,
@@ -112,20 +122,27 @@ from .weather import (
 
 __all__ = [
     "AutomaticDrag",
-    "DragGeometry",
-    "DragReport",
-    "DragSample",
-    "DragSurface",
     "BodyTubeDesign",
     "BurnTime",
+    "CadPartDesign",
+    "CadSolid",
+    "Circuit",
+    "CircuitPart",
     "ComponentDesign",
+    "ComponentDrag",
     "ComponentMassProperties",
     "CsvSource",
     "Curve",
     "DesignComponent",
     "DesignPreview",
     "DesignReport",
+    "Dispersion",
     "Distribution",
+    "DragGeometry",
+    "DragIncrements",
+    "DragReport",
+    "DragSample",
+    "DragSurface",
     "EllipticalFinsConfig",
     "EngineConfig",
     "EnvironmentConfig",
@@ -137,8 +154,8 @@ __all__ = [
     "HeightReference",
     "HybridMotorConfig",
     "ImportedFile",
-    "LineDesign",
     "Inertia",
+    "LineDesign",
     "LiquidMotorConfig",
     "LocationResult",
     "LocationSearch",
@@ -149,6 +166,7 @@ __all__ = [
     "MassPropertySources",
     "MaterialComponent",
     "MaterialConfig",
+    "MeasurementEstimate",
     "MonteCarloConfig",
     "MonteCarloDraw",
     "MonteCarloReport",

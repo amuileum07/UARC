@@ -1,0 +1,12 @@
+* text=auto eol=lf
+*.gz binary
+*.ico binary
+*.jpg binary
+*.npy binary
+*.ork binary
+*.png binary
+*.stl binary
+*.tif binary
+*.tiff binary
+*.xlsx binary
+*.zip binary

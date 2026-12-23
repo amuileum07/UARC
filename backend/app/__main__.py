@@ -16,6 +16,7 @@ def main() -> None:
         "--simulate",
         "--data",
         "--libraries",
+        "--schematic",
         "--verify-avionics",
         "--verify-avionics-offline",
         "--radio",
@@ -30,6 +31,9 @@ def main() -> None:
     elif len(sys.argv) > 1 and sys.argv[1] == "--radio":
         del sys.argv[1]
         from app.radio.__main__ import main as launch
+    elif len(sys.argv) > 1 and sys.argv[1] == "--schematic":
+        del sys.argv[1]
+        from app.avionics.schematic import main as launch
     elif len(sys.argv) > 1 and sys.argv[1] == "--libraries":
         del sys.argv[1]
         from app.avionics.library_cli import main as launch

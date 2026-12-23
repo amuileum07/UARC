@@ -7,6 +7,7 @@ import numpy as np
 
 from app.schemas import (
     BodyTubeDesign,
+    CadPartDesign,
     DesignReport,
     EllipticalFinsConfig,
     LineDesign,
@@ -136,6 +137,7 @@ def _component_properties(component, design):
     profile = []
     fin_outline = None
     effective_length = None
+    cad_center = cad_volume = None
     if isinstance(component, MassComponentDesign):
         mass, center = component.mass, component.position
         inertia = (
@@ -160,6 +162,13 @@ def _component_properties(component, design):
                 [component.position, radius],
                 [component.position + component.length, radius],
             ]
+        elif isinstance(component, CadPartDesign):
+            from app.cad import solid_properties
+
+            center = component.position
+            mass, inertia, profile, cad_center, cad_volume = solid_properties(
+                component, density
+            )
         elif isinstance(component, ParachuteDesign):
             line_mass = component.line_mass
             if component.line_material is not None:
@@ -266,6 +275,8 @@ def _component_properties(component, design):
         "outline_z_radius_m": profile,
         "effective_length_m": effective_length,
         "fin_outline_m": fin_outline,
+        "cad_centroid_m": cad_center,
+        "cad_volume_m3": cad_volume,
     }, radius
 
 
@@ -327,6 +338,7 @@ def compile_design(design: RocketDesign) -> tuple[SimulationConfig, dict]:
                     power_off_drag=design.power_off_drag,
                     power_on_drag=design.power_on_drag,
                     automatic_drag=drag_geometry,
+                    component_drag=design.component_drag,
                     motor_position=design.motor_position,
                     rail_buttons=design.rail_buttons,
                     parachutes=[
@@ -368,6 +380,20 @@ def compile_design(design: RocketDesign) -> tuple[SimulationConfig, dict]:
         "components": components,
         "aerodynamics": drag_report,
         "notes": [
+            *(
+                [
+                    "Component drag increments are area-scaled and added to the selected base drag."
+                ]
+                if design.component_drag
+                else []
+            ),
+            *(
+                [
+                    "CAD solids contribute mass and inertia. Their enclosing profiles do not define aerodynamic surfaces or change the reference radius."
+                ]
+                if any(isinstance(c, CadPartDesign) for c in design.components)
+                else []
+            ),
             f"Automatic Cd0 ({drag_geometry.model}) uses geometry and local Reynolds number."
             if drag_geometry is not None
             else "Drag curves are user inputs; geometry/material changes do not estimate drag.",

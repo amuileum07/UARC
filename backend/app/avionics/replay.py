@@ -144,13 +144,13 @@ def frames(path, stats):
                 yield from control_frames(reader, path)
 
 
-def replay(folder, path, name):
+def replay(folder, path, name, *, pair=None):
     stats = {"largest_record_gap_us": 0, "records": 0, "logged_dt_over_5ms": 0}
     rows = []
     different = 0
     with (
         TemporaryDirectory() as tmp,
-        connect_offline(folder, Path(tmp) / "checkpoint") as bench,
+        connect_offline(folder, Path(tmp) / "checkpoint", pair=pair) as bench,
     ):
         clock_us = 0
         for seq, (flags, sample, expected) in enumerate(frames(path, stats)):

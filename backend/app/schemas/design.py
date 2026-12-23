@@ -4,7 +4,8 @@ from typing import Annotated, Literal
 
 from pydantic import Field, field_validator, model_validator
 
-from .aerodynamics import AutomaticDrag, DragReport
+from .aerodynamics import AutomaticDrag, DragIncrements, DragReport
+from .circuit import Circuit
 from .common import (
     EngineConfig,
     Inertia,
@@ -115,6 +116,53 @@ class MassComponentDesign(DesignComponent):
         return _inertia(value, allow_zero=True) if value is not None else None
 
 
+class CadSolid(EngineConfig):
+    filename: Annotated[str, Field(min_length=1, max_length=255)]
+    sha256: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+    source_unit: Literal["mm", "cm", "m", "in"]
+    step_index: Annotated[int, Field(ge=1, le=128)] | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+    step_volume_m3: Positive | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+    vertices_m: Annotated[
+        list[tuple[Number, Number, Number]], Field(min_length=4, max_length=10002)
+    ]
+    faces: Annotated[list[tuple[int, int, int]], Field(min_length=4, max_length=20000)]
+
+    @model_validator(mode="after")
+    def valid_indices(self):
+        n = len(self.vertices_m)
+        if any(i < 0 or i >= n for face in self.faces for i in face):
+            raise ValueError("STL triangle references a missing vertex.")
+        return self
+
+
+class CadPartDesign(MaterialComponent):
+    """Homogeneous solid, mounted by its centroid on the rocket axis."""
+
+    component_type: Literal["cad"] = "cad"
+    solid: CadSolid
+    other_solids: Annotated[list[CadSolid], Field(max_length=127)] = Field(
+        default_factory=list, exclude_if=lambda v: not v
+    )
+    position: Number
+    rotation_deg: tuple[Number, Number, Number] = (0, 0, 0)
+
+    @model_validator(mode="after")
+    def validate_group(self):
+        solids = [self.solid, *self.other_solids]
+        if sum(len(s.faces) for s in solids) > 20000:
+            raise ValueError("CAD 부품당 삼각형을 20,000개 이하로 줄이세요.")
+        if self.other_solids and (
+            any(s.sha256 != self.solid.sha256 or s.step_index is None for s in solids)
+            or len({s.step_index for s in solids}) != len(solids)
+        ):
+            raise ValueError("A rigid group needs distinct bodies from one STEP file.")
+        return self
+
+
 class LineDesign(MaterialComponent):
     """Cord/webbing mass at its packed CG; no deployed cord aerodynamic model."""
 
@@ -155,7 +203,12 @@ class ParachuteDesign(MaterialComponent):
 
 
 ComponentDesign = Annotated[
-    BodyTubeDesign | SurfaceDesign | MassComponentDesign | ParachuteDesign | LineDesign,
+    BodyTubeDesign
+    | SurfaceDesign
+    | MassComponentDesign
+    | ParachuteDesign
+    | LineDesign
+    | CadPartDesign,
     Field(discriminator="component_type"),
 ]
 
@@ -175,6 +228,7 @@ class RocketDesign(EngineConfig):
     """SI units; axis-centered components, body stations increase tail to nose."""
 
     schema_version: Literal[1] = 1
+    circuit: Circuit | None = Field(default=None, exclude_if=lambda v: v is None)
     name: Annotated[str, Field(min_length=1, max_length=128)]
     materials: Annotated[dict[str, MaterialConfig], Field(max_length=64)] = Field(
         default_factory=dict
@@ -188,6 +242,9 @@ class RocketDesign(EngineConfig):
     power_off_drag: NonNegativeCurve
     power_on_drag: NonNegativeCurve
     automatic_drag: AutomaticDrag | None = None
+    component_drag: DragIncrements = Field(
+        default_factory=list, exclude_if=lambda v: not v
+    )
     rail_buttons: RailButtonsConfig | None = None
     overrides: MassOverrides = Field(default_factory=MassOverrides)
 
@@ -252,6 +309,10 @@ class ComponentMassProperties(MassProperties):
     mass_source: Literal["computed", "measured", "provided"]
     outline_z_radius_m: list[Annotated[list[Number], Field(min_length=2, max_length=2)]]
     effective_length_m: Positive | None
+    cad_centroid_m: tuple[Number, Number, Number] | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+    cad_volume_m3: Positive | None = Field(default=None, exclude_if=lambda v: v is None)
     fin_outline_m: (
         list[Annotated[list[Number], Field(min_length=2, max_length=2)]] | None
     ) = None

@@ -28,6 +28,7 @@ test("only sends explicit library requests as JSON to the desktop store", async 
   };
   const requests = [
     { source: "drivers" },
+    { source: "radiolib" },
     {
       source: "arduino",
       name: "MPU9250",

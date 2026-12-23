@@ -16,9 +16,11 @@ Design exports store the model choice and original component values.
 
 This is an engineering **estimate for preliminary design**, not a validated
 replacement for measured drag curves. Similarity to another simulator does not
-establish accuracy. No CFD, simulator source code or simulator coefficient tables
-are incorporated. Material density still changes mass and inertia, not Cd
-directly. The boundary layer is assumed fully turbulent from the leading edge.
+establish accuracy. The baseline uses no CFD or external simulator tables.
+An optional [component drag import](DESIGN_INPUTS_KO.md) adds the difference
+between paired CFD cases on a common reference area, independently of the baseline.
+Material density changes mass and inertia. The boundary layer is assumed fully
+turbulent from the leading edge.
 
 ## Compressible conical model (`compressible_v1`)
 

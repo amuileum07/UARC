@@ -2,6 +2,8 @@
 
 **프로젝트 → 비행 설정 → 가상 하드웨어 · 라이브러리**에서 설치한다. PC 벤치의 센서 드라이버를 준비하려면 **드라이버 4종 설치**를 선택한다. 설치 목록에서 각 버전의 출처, SHA-256과 소스 폴더를 확인할 수 있다. 이 설정은 PC의 UARC 데이터 폴더에 저장된다. 설계 파일을 열거나 일반 비행 계산을 실행해도 라이브러리가 자동으로 설치되거나 실행되지 않는다.
 
+**통신 검증용 드라이버 → RadioLib 설치**는 SX1262·SX1276 SPI 브리지 시험에 필요한 7.4.0을 따로 받는다. [레지스터와 통신 시험](VIRTUAL_PROTOCOLS_KO.md)에서 센서 10종, LoRa·XBee 3 PRO 6개 방식의 실행법과 구현한 동작을 확인할 수 있다.
+
 ## 설치 방법
 
 | 가져올 위치 | 입력과 동작 |
@@ -20,6 +22,7 @@
 
 ```powershell
 uv run --locked uarc --libraries drivers
+uv run --locked uarc --libraries radiolib
 uv run --locked uarc --libraries search MPU9250
 uv run --locked uarc --libraries install MPU9250@0.4.8
 uv run --locked uarc --libraries github https://github.com/adafruit/Adafruit_BusIO 1.17.4
@@ -40,10 +43,10 @@ uv run --locked python scripts/check_virtual_hardware.py
 | 가상 장치 | 시험에서 확인한 동작 | 한계 |
 | --- | --- | --- |
 | [I²C](../backend/bench/virtual/Wire.h) | 주소 지정, 레지스터 쓰기 및 연속 읽기, 반복 시작을 사용하는 드라이버 호출, 버퍼 초과, 없는 장치와 단절 시 NACK, 재연결 | 전기 신호, 클록 스트레칭, 버스 경합은 모사하지 않는다. |
-| [SPI](../backend/bench/virtual/SPI.h) | 칩 선택, 단일·다중 바이트 전송, 상위 비트로 읽기를 지정하는 레지스터 장치, 별도 BMP5xx 드라이버 읽기 | 장치별 명령 집합과 클록 파형은 별도 모델이 필요하다. |
-| [UART](../backend/bench/virtual/Arduino.h) | `Serial`, `Serial1`, `Serial2`의 독립된 수신·송신 버퍼, `inject`와 `drain`, 0x00을 포함한 바이너리와 줄바꿈 | 포트당 각 방향 4,096바이트다. 전송 속도는 설정값으로 보관한다. 실제 선로 지연이나 무선 모뎀은 모사하지 않는다. |
+| [SPI](../backend/bench/virtual/SPI.h) | 칩 선택과 충돌 감지, 연속 전송, 더미 바이트, BMP5xx 읽기, MS5611·SX1262·SX1276 장치 명령 | 클록 파형과 전기적 타이밍은 모사하지 않는다. |
+| [UART](../backend/bench/virtual/Arduino.h) | `Serial`, `Serial1`, `Serial2`의 독립된 송수신 버퍼, 바이너리 전송, [모뎀](../backend/bench/virtual/Modems.h)의 8N1 입력 속도와 프레임 처리 | 포트당 각 방향 4,096바이트다. 모뎀 응답은 프레임 단위로 큐에 넣는다. |
 
-[센서 모델](../backend/bench/virtual/Devices.h)은 MPU9250, AK8963 초기화와 BMP581에 필요한 레지스터를 제공한다. 시뮬레이터의 기체 축 가속도와 각속도를 센서 축으로 바꾸고 드라이버가 설정한 범위에 따라 정수로 변환한다. 기압은 Pa 단위 입력을 24비트로 변환한다. 온도는 25 °C로 고정했고 자기장의 시간 변화, 내부 센서 필터의 실제 응답과 하드웨어의 변환 대기는 구현 범위 밖이다.
+[기본 센서 모델](../backend/bench/virtual/Devices.h)은 MPU9250·AK8963과 BMP581의 초기화, 리셋, 측정 범위, 갱신 주기와 상태 플래그를 처리한다. 기체 축 가속도와 각속도를 센서 축으로 바꾸고 드라이버가 설정한 범위에 따라 정수로 변환한다. 기압은 Pa 단위 입력을 24비트로 변환한다. [추가 모델](../backend/bench/virtual/SensorProfiles.h)도 설계의 프리셋에 따라 비행 펌웨어에 연결된다. [회로도 적용과 센서 25개 조합 시험](FLIGHT_SENSOR_INTEGRATION_KO.md)에서 선택 방법과 착륙·응답 시간 결과를 확인할 수 있다.
 
 시험에는 [MPU9250](https://github.com/hideakitai/MPU9250) 0.4.8, [Adafruit BMP5xx](https://github.com/adafruit/Adafruit_BMP5xx) 1.0.2, Adafruit BusIO 1.17.4, Adafruit Unified Sensor 1.1.15를 사용한다. [설치 코드](../backend/app/avionics/libraries.py)의 배포본 해시와 일치하는 ZIP을 빌드 폴더에 새로 푼다. 같은 버전의 GitHub ZIP과 Arduino ZIP이 서로 다른 경우에도 두 파일을 보관할 수 있다. PC 검증 빌드는 고정된 Arduino ZIP을 사용한다.
 
@@ -66,7 +69,9 @@ uv run --locked uarc --verify-avionics-offline ../examples/design.json --sensors
 
 `--virtual-drivers`를 생략하면 기존 직접 입력 방식을 쓴다. 두 방식이 섞인 비교와 해당 옵션의 USB·보드 빌드는 거부한다. 펌웨어 비교에서는 가상 I²C를 사용하며 SPI와 UART는 독립 시험에서 확인한다. 제어기와 드라이버의 시간은 가상 표본에 맞춘다. 실제 센서 초기화 지연과 보드의 실시간 태스크는 별도 검증이 필요하다.
 
-### 2026-12-22 실행 결과
+### 2026-12-22 초기 실행 결과
+
+아래 수치는 착륙 판정과 Windows의 5 ms 응답 처리 변경 전의 기록이다. [최신 비교 결과](FLIGHT_SENSOR_INTEGRATION_KO.md)를 함께 참고한다.
 
 독립 시험에서 I²C로 99,321.25 Pa, SPI로 98,765.50 Pa를 읽고 UART 바이너리 7바이트를 그대로 전달했다. 초기 구현에서 첫 표본을 드라이버의 범위 설정 전에 변환해 기울어진 정지 시험의 속도 오차가 8.26 m/s까지 커졌다. 변환 순서를 수정한 뒤 최댓값은 0.000605 m/s였다. [회귀 시험](../backend/tests/test_virtual_hardware.py)에 이 조건을 포함했다.
 

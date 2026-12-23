@@ -150,6 +150,20 @@ inside the worker process. The GUI loop stays on the main thread.
 | `get_summary(run_id)` | Nominal flight summary, optional sensor counts and up to 500 Monte Carlo trials |
 | `get_sensor_presets()` | Offline device and channel presets with SI settings, conditions and source references |
 | `open_sensor_reference(kind, preset_id)` | Open the registered manufacturer document in the default browser |
+| `get_material_catalog()` | Offline bulk, surface and line material presets and finish metadata |
+| `open_material_reference(reference_id)` | Open the registered material source URL in the default browser |
+| `import_design_file()` | Native open dialog for `.uarc`/`.json` portable design files |
+| `export_design_file(payload_json)` | Native save dialog for portable `.uarc` export without overwriting existing files |
+| `import_cad_part(payload_json, unit, material)` | Native open dialog for bounded closed `.stl` solid import |
+| `import_step_part(payload_json, material, index)` | Native open dialog for optional Open CASCADE `.step`/`.stp` solid import |
+| `import_component_drag()` | Native open dialog for paired CFD incremental drag CSV import |
+| `import_measurements()` | Native open dialog for repeated-observation dispersion CSV import |
+| `import_schematic(payload_json)` | Native open dialog for KiCad/TEL/pin-map circuit recognition |
+| `library_inventory()` | Installed packages and locked driver/RadioLib readiness in the private library store |
+| `search_libraries(query)` | Search the cached Arduino Library Manager index |
+| `install_library(request_json)` | Install locked drivers, Arduino releases or GitHub archives into the library store |
+| `select_library_zip()` | Native open dialog for local library `.zip` archive installation |
+| `report_frontend_error(payload_json)` | Rate-limited persistence of bounded frontend diagnostics to `uarc.log` |
 | `get_telemetry(run_id, query_json="{}")` | Bounded rows for selected columns and time range |
 | `save_design(payload_json)` | New immutable saved-design record, without running a flight |
 | `get_saved_design(design_id)` | Load an independently saved editable design |
@@ -416,13 +430,19 @@ Schema modules are grouped by responsibility:
 | Module in `app/schemas/` | Responsibility |
 | --- | --- |
 | `common.py` | Base model, numeric/curve types, inertia and launch-time validation |
+| `aerodynamics.py` | Preliminary Cd0 settings, diagnostic reports and CFD drag increments |
+| `analysis.py` | Sensor presets/suites, Monte Carlo dispersion and measured estimates |
+| `circuit.py` | Recognized schematic/pin-map components and radio candidates |
+| `diagnostics.py` | Bounded frontend diagnostic error reports |
+| `libraries.py` | Private Arduino/GitHub/ZIP library store records and install requests |
+| `radio.py` | Serial/SPI LoRa and XBee telemetry link settings |
 | `weather.py` | Weather requests, frozen profiles, CSV/Excel import models |
 | `terrain.py` | Elevation grids, terrain requests, offline import settings |
 | `environment.py` | Location search, launch environments, weather/terrain consistency |
 | `propulsion.py` | Motors, fluids, tanks |
 | `rocket.py` | Rocket inputs, aerodynamic surfaces, recovery hardware |
 | `simulation.py` | Flight settings, assembled inputs, run records, telemetry, summaries |
-| `design.py` | Editable components/materials, design reports, design-file models |
+| `design.py` | Editable components/materials/CAD solids, design reports, design-file models |
 
 `__init__.py` explicitly exports the public types, so existing imports such as
 `from app.schemas import RocketDesign` remain valid. Inside the package, import

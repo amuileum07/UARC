@@ -1,15 +1,24 @@
 import { lazy, Suspense, useId, useMemo, useState } from "react";
-import { finVertices, geometryGuide, previewParts } from "../../lib/geometry";
+import {
+  PART_COLORS,
+  finVertices,
+  geometryGuide,
+  previewParts,
+} from "../../lib/geometry";
 import { useWorkspace } from "../../workspace";
 
 const Rocket3D = lazy(() =>
   import("./Rocket3D").then((module) => ({ default: module.Rocket3D })),
 );
-const colors = { body: "#bcbcbc", fin: "#888888", internal: "#dddddd" };
 export function RocketView() {
   const w = useWorkspace();
   const [mode, setMode] = useState<"2D" | "3D">("2D");
   const [interior, setInterior] = useState(false);
+  const [tool, setTool] = useState<"orbit" | "translate" | "rotate">("orbit");
+  const index = w.design.components.findIndex((c) => c.id === w.selection);
+  const selected = w.design.components[index];
+  const cad = selected?.component_type === "cad" ? selected : null;
+  const showInternals = interior || !!cad;
   const [error, setError] = useState("");
   const preview = w.preview;
   const guide = useMemo(() => {
@@ -62,11 +71,26 @@ export function RocketView() {
         <label>
           <input
             type="checkbox"
-            checked={interior}
+            checked={showInternals}
+            disabled={!!cad}
             onChange={(e) => setInterior(e.target.checked)}
           />{" "}
           내부 표시
         </label>
+        {mode === "3D" && cad && (
+          <fieldset className="segmented" aria-label="CAD 조립 도구">
+            {(["orbit", "translate", "rotate"] as const).map((key) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={key === tool}
+                onClick={() => setTool(key)}
+              >
+                {{ orbit: "보기", translate: "축 이동", rotate: "회전" }[key]}
+              </button>
+            ))}
+          </fieldset>
+        )}
         <span className="muted" role="status">
           {w.previewState === "ready"
             ? "최신 설계"
@@ -86,7 +110,21 @@ export function RocketView() {
                 <Rocket3D
                   design={preview.design}
                   report={preview.result.mass_properties}
-                  interior={interior}
+                  interior={showInternals}
+                  tool={
+                    cad &&
+                    w.previewState === "ready" &&
+                    preview.design === w.design
+                      ? tool
+                      : "orbit"
+                  }
+                  commit={(id, change) => {
+                    if (cad?.id === id && preview.design === w.design)
+                      w.edit(["components", String(index)], {
+                        ...cad,
+                        ...change,
+                      });
+                  }}
                   selection={w.selection}
                   select={w.setSelection}
                   guide={guide}
@@ -112,7 +150,7 @@ export function RocketView() {
                   strokeDasharray={`${length / 100} ${length / 100}`}
                 />
                 {parts
-                  .filter((p) => interior || p.type !== "internal")
+                  .filter((p) => showInternals || p.type !== "internal")
                   .flatMap((part) => {
                     let outlines: { id: string; points: number[][] }[];
                     if (part.type === "fin") {
@@ -152,10 +190,10 @@ export function RocketView() {
                         fill={
                           part.id === w.selection
                             ? "#666666"
-                            : colors[part.type]
+                            : PART_COLORS[part.type]
                         }
                         fillOpacity={
-                          interior && part.type === "body" ? 0.25 : 0.85
+                          showInternals && part.type === "body" ? 0.25 : 0.85
                         }
                         stroke={part.id === w.selection ? "#111111" : "#555555"}
                         strokeWidth={length / 700}

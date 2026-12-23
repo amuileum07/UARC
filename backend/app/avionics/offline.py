@@ -20,6 +20,7 @@ from app.schemas.radio import RADIO_SETTINGS
 from app.simulation.monte_carlo import sample_inputs
 
 from .assessment import FAULTS, Criteria, assess, fault_transform
+from .firmware_sensors import SensorPair
 from .flight import WARMUP, ControlLoop, check_input, verify_flight
 from .link import connect_offline
 from .probes import run_probe, scenarios
@@ -50,10 +51,17 @@ def load_design(path, sensors):
     return design, cfg
 
 
-def radio_cases(directory, rows):
+def radio_cases(directory, rows, circuit=None):
     results = {}
-    for path in sorted(directory.glob("*.json")):
-        settings = RADIO_SETTINGS.validate_json(path.read_bytes())
+    profiles = (
+        {
+            path.stem: RADIO_SETTINGS.validate_json(path.read_bytes())
+            for path in sorted(directory.glob("*.json"))
+        }
+        if directory
+        else {r.kind: r for r in circuit.radios}
+    )
+    for identifier, settings in profiles.items():
         trace = samples(settings, rows)
         cases = {}
         for name, params in (
@@ -63,7 +71,7 @@ def radio_cases(directory, rows):
         ):
             run = simulate(settings.model_copy(update=params), trace)
             cases[name] = dict(Counter(row["status"] for row in run.rows))
-        results[path.stem] = {
+        results[identifier] = {
             "settings": settings.model_dump(),
             "samples": len(trace),
             "results": cases,
@@ -111,6 +119,12 @@ def run_flight(
     radios=None,
 ):
     design, config = design_cfg
+    manifest = json.loads((folder / "bench.json").read_bytes())
+    pair = (
+        SensorPair.from_suite(config.flight.sensors)
+        if manifest.get("virtual_drivers")
+        else None
+    )
     if draw:
         config = config.model_copy(deep=True)
         design = design.model_copy(deep=True)
@@ -120,7 +134,9 @@ def run_flight(
         np.random.seed(config.flight.sensors.seed)
         with (
             TemporaryDirectory() as tmp,
-            connect_offline(folder, Path(tmp) / "checkpoint") as bench,
+            connect_offline(
+                folder, Path(tmp) / "checkpoint", paced=pace, pair=pair
+            ) as bench,
         ):
             loop = ControlLoop(bench, pace, name != "unarmed")
             if fault:
@@ -131,6 +147,7 @@ def run_flight(
     rows = loop.rows
     record = assess(result, rows, criteria, fault=fault)
     record.update(
+        flight_sensors=vars(pair) if pair else None,
         name=name,
         kind="monte_carlo" if draw else "fault" if fault else "flight",
         fault=fault,
@@ -139,9 +156,12 @@ def run_flight(
         apogee_m=result["flight"]["apogee_agl_m"],
     )
     if result["command_time_s"] is not None:
-        record["phase_errors"] = phase_errors(rows[WARMUP:], result["command_time_s"])
-    if radios and name == "nominal":
-        record["radio"] = radio_cases(radios, rows)
+        end = len(rows) - result["diagnostics"]["post_impact_ticks"]
+        record["phase_errors"] = phase_errors(
+            rows[WARMUP:end], result["command_time_s"]
+        )
+    if (radios or (design.circuit and design.circuit.radios)) and name == "nominal":
+        record["radio"] = radio_cases(radios, rows, design.circuit)
         record["checks"]["radio_nominal"] = all(
             entry["results"]["nominal"].get("simulated_rx", 0) == entry["samples"]
             for entry in record["radio"].values()
@@ -151,7 +171,7 @@ def run_flight(
     result["passed"] = all(record["checks"].values())
     result["assessment"] = record
     result["criteria"] = criteria.model_dump()
-    result["variant"] = json.loads((folder / "bench.json").read_bytes())["variant"]
+    result["variant"] = manifest["variant"]
     write_json(dest / "report.json", result)
     (dest / "design.uarc").write_text(
         design.model_dump_json(indent=2), encoding="utf-8"
@@ -185,9 +205,15 @@ def run_suite(args):
         ):
             raise ValueError("Provide matched offline original and candidate builds.")
     audit = manifests["original"]["audit"]
+    pair = (
+        SensorPair.from_suite(inputs[1].flight.sensors)
+        if manifests["original"].get("virtual_drivers")
+        else None
+    )
     out = args.output
     out.mkdir(parents=True, exist_ok=False)
     summary = {
+        "flight_sensors": vars(pair) if pair else None,
         "physical_outputs": False,
         "platform": platform.platform(),
         "python": platform.python_version(),
@@ -225,14 +251,14 @@ def run_suite(args):
         for case in scenarios():
             dest = out / key / case.name
             dest.mkdir(parents=True)
-            save(key, *run_probe(folder, case), dest)
+            save(key, *run_probe(folder, case, pair=pair), dest)
         for index, path in enumerate(args.replay, 1):
             from .replay import replay
 
             name = f"replay_{index:02d}"
             dest = out / key / name
             dest.mkdir(parents=True)
-            record, rows = replay(folder, path, name)
+            record, rows = replay(folder, path, name, pair=pair)
             save(key, record, rows, dest)
     flights = [("nominal", inputs, None, None), ("unarmed", inputs, None, None)]
     if short:

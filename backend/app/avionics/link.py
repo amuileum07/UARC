@@ -18,6 +18,7 @@ from queue import Empty, SimpleQueue
 from threading import Thread
 
 from .boards import BOARDS, DEFAULT_BOARD, PERIOD_US, USB_PROTOCOL
+from .firmware_sensors import SensorPair
 
 RATE = 1_000_000 // PERIOD_US
 REQUEST = struct.Struct("<3I7f")
@@ -86,21 +87,61 @@ class Bench:
     offline: bool = False
 
 
+def _windows_frame_reader(stream, size: int):
+    # A dedicated reader thread and a queue cost two scheduler wakeups for
+    # each tiny reply. Poll the anonymous pipe directly on paced Windows runs.
+    import ctypes
+    import msvcrt
+
+    handle = ctypes.c_void_p(msvcrt.get_osfhandle(stream.fileno()))
+    peek = ctypes.WinDLL("kernel32", use_last_error=True).PeekNamedPipe
+    ready = ctypes.c_ulong()
+    available = ctypes.byref(ready)
+
+    def read():
+        start = time.perf_counter_ns()
+        while True:
+            if not peek(handle, None, 0, None, available, None):
+                raise RuntimeError("Native controller pipe closed.")
+            if ready.value >= size:
+                return stream.read(size)
+            elapsed = time.perf_counter_ns() - start
+            if elapsed >= 2_000_000_000:
+                raise TimeoutError("No response from the native controller.")
+            if elapsed > 500_000:
+                time.sleep(0.0001)
+
+    return read
+
+
 @contextmanager
 def _native(
-    executable: Path, hello: bytes, *, checkpoint: Path | None = None
+    executable: Path,
+    hello: bytes,
+    *,
+    checkpoint: Path | None = None,
+    paced: bool = False,
+    pair: SensorPair | None = None,
 ) -> Iterator[Callable[[bytes], bytes]]:
     size = OFFLINE_REPLY.size + CRC.size if checkpoint is not None else REPLY_SIZE
     env = os.environ.copy()
     env.pop("UARC_TEMP_NVS", None)
+    env.pop("UARC_IMU", None)
+    env.pop("UARC_BARO", None)
+    if pair:
+        env.update(UARC_IMU=pair.motion, UARC_BARO=pair.pressure)
     if checkpoint is not None:
         env["UARC_TEMP_NVS"] = str(checkpoint.resolve())
+    direct = paced and sys.platform == "win32"
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    if direct:
+        flags |= subprocess.ABOVE_NORMAL_PRIORITY_CLASS
     process = subprocess.Popen(
         [str(executable)],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         env=env,
-        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        creationflags=flags,
     )
     reader, writer = process.stdout, process.stdin
     assert reader is not None and writer is not None
@@ -108,6 +149,8 @@ def _native(
 
     def read():
         messages.put(reader.readline(128))
+        if direct:
+            return
         while data := reader.read(size):
             messages.put(data)
         messages.put(b"")
@@ -121,13 +164,14 @@ def _native(
     def exchange(data: bytes):
         writer.write(data)
         writer.flush()
-        return receive()
+        return read_frame()
 
     thread = Thread(target=read, daemon=True)
     thread.start()
     try:
         if receive() != hello:
             raise RuntimeError("The native bench and the source manifest do not match.")
+        read_frame = _windows_frame_reader(reader, size) if direct else receive
         yield exchange
     finally:
         with suppress(OSError):
@@ -238,7 +282,13 @@ def connect(
 
 
 @contextmanager
-def connect_offline(folder: Path, checkpoint: Path) -> Iterator[Bench]:
+def connect_offline(
+    folder: Path,
+    checkpoint: Path,
+    *,
+    paced: bool = False,
+    pair: SensorPair | None = None,
+) -> Iterator[Bench]:
     """Trust only an explicit local build. A temporary checkpoint can span boots."""
     folder = folder.resolve()
     manifest = json.loads((folder / "bench.json").read_text(encoding="utf-8"))
@@ -255,5 +305,9 @@ def connect_offline(folder: Path, checkpoint: Path) -> Iterator[Bench]:
         raise ValueError("Offline executable or manifest mismatch. Rebuild the bench.")
     source_id = manifest["source_id"]
     hello = f"UARC-OFFLINE/1 {PERIOD_US} {source_id}\n".encode("ascii")
-    with _native(exe, hello, checkpoint=checkpoint) as exchange:
+    if pair and not manifest.get("virtual_drivers", {}).get("sensor_selection"):
+        raise ValueError(
+            "Rebuild with --offline --virtual-drivers to select flight sensors."
+        )
+    with _native(exe, hello, checkpoint=checkpoint, paced=paced, pair=pair) as exchange:
         yield Bench(source_id, exchange, "native", offline=True)

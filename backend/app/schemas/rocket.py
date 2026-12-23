@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field, field_validator, model_validator
 
-from .aerodynamics import DragGeometry
+from .aerodynamics import DragGeometry, DragIncrements
 from .common import (
     EngineConfig,
     Inertia,
@@ -51,6 +51,9 @@ class RocketConfig(EngineConfig):
     parachutes: list[ParachuteConfig] = Field(default_factory=list)
     rail_buttons: RailButtonsConfig | None = None
     automatic_drag: DragGeometry | None = None
+    component_drag: DragIncrements = Field(
+        default_factory=list, exclude_if=lambda v: not v
+    )
 
     @model_validator(mode="after")
     def drag_reference(self):

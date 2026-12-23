@@ -1,5 +1,9 @@
 import type {
   ArduinoInstall,
+  CadPartDesign,
+  CadSolid,
+  ComponentDrag,
+  MeasurementEstimate,
   DriverInstall,
   GithubInstall,
   LibraryInventory,
@@ -52,6 +56,19 @@ interface DesktopApi {
   get_example_design(): Promise<RocketDesign>;
   get_material_catalog(): Promise<MaterialCatalog>;
   get_sensor_presets(): Promise<SensorPreset[]>;
+  import_schematic(input: string): Promise<RocketDesign | null>;
+  import_cad_part(
+    input: string,
+    unit: CadSolid["source_unit"],
+    material: string,
+  ): Promise<CadPartDesign | null>;
+  import_step_part(
+    input: string,
+    material: string,
+    index: number,
+  ): Promise<CadPartDesign | null>;
+  import_component_drag(): Promise<ComponentDrag | null>;
+  import_measurements(): Promise<MeasurementEstimate | null>;
   library_inventory(): Promise<LibraryInventory>;
   search_libraries(query: string): Promise<LibraryRelease[]>;
   install_library(payload: string): Promise<LibraryRelease[]>;

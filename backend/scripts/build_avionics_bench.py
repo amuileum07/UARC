@@ -242,11 +242,35 @@ def virtual_driver_build(
     target: Path, directory: Path | None
 ) -> tuple[list[str], dict]:
     """Always compile a fresh copy of the locked archives, never loose files."""
+    from app.avionics.firmware_sensors import EDITS, MOTION, PRESSURE, adapt_sensors
     from app.avionics.libraries import DRIVERS, LibraryStore
     from app.avionics.library_archive import unpack
 
     store = LibraryStore(directory)
     shutil.copytree(HARNESS.parent / "virtual", target / "virtual")
+    shutil.copyfile(
+        HARNESS.parent / "drivers/FlightSensors.h", target / "virtual/FlightSensors.h"
+    )
+    selection = ["static bool selectFlightSensors() {"]
+    for env, field, addr, group, models in (
+        ("UARC_IMU", "motion", "imuAddress", "Motion", MOTION),
+        ("UARC_BARO", "barometer", "baroAddress", "Pressure", PRESSURE),
+    ):
+        selection.append(f'  if (const char *model = std::getenv("{env}")) {{')
+        for key, (item, address) in models.items():
+            selection.append(
+                f'    if (!std::strcmp(model, "{key}")) {{ flightBus.{field}=uarc::{group}::{item}; flightBus.{addr}={address}; }} else'
+            )
+        selection.append("    return false;\n  }")
+    selection.append("  return true;\n}\n")
+    (target / "virtual/flight_selection.h").write_text(
+        "\n".join(selection), encoding="utf-8"
+    )
+    source = target / "flight/src/sensors.cpp"
+    if source.exists():
+        (target / "virtual/flight_sensors.inc").write_text(
+            adapt_sensors(source.read_text(encoding="utf-8")), encoding="utf-8"
+        )
     flags = ["-DUARC_VIRTUAL_DRIVERS=1", "-Ivirtual", "-include", "Arduino.h"]
     for release, folder in zip(DRIVERS, ("mpu", "bmp", "bus", "sensor"), strict=True):
         path = target / "drivers" / folder
@@ -264,9 +288,11 @@ def virtual_driver_build(
         ]
     )
     digest = hashlib.sha256()
+    digest.update(json.dumps(EDITS).encode())
     for path in sorted((target / "virtual").glob("*.h")):
         digest.update(path.name.encode() + b"\0" + path.read_bytes() + b"\0")
     return flags, {
+        "sensor_selection": 1,
         "hal_sha256": digest.hexdigest(),
         "libraries": [d.model_dump() for d in DRIVERS],
     }
@@ -284,7 +310,7 @@ def main() -> None:
     parser.add_argument(
         "--virtual-drivers",
         action="store_true",
-        help="Use real MPU9250 and Adafruit BMP5xx drivers on virtual PC buses",
+        help="Read the design's sensor pair through virtual I2C in the flight firmware",
     )
     parser.add_argument(
         "--library-dir", type=Path, help="UARC library store for --virtual-drivers"

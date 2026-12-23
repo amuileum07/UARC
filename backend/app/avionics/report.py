@@ -100,6 +100,7 @@ def render_report(result: dict, rows: list[dict]) -> str:
     negatives = " · ".join(
         issues[k] for k, passed in result["checks"].items() if not passed
     )
+    instruments = ""
     if "assessment" in result:
         record = result["assessment"]
         negatives = " · ".join(
@@ -107,6 +108,18 @@ def render_report(result: dict, rows: list[dict]) -> str:
         )
         label = "원본" if result["variant"] == "original" else "수정 후보"
         target = f"PC 전용 {label} · {escape(record['name'])} · 임시 시험 기준"
+        if pair := record.get("flight_sensors"):
+            instruments = f"<p>가상 I²C · {escape(pair['motion'])} · {escape(pair['pressure'])}</p>"
+        diag = result["diagnostics"]
+        if diag.get("post_impact_ticks"):
+            landed = next(
+                (s["time_s"] for s in result["states"] if s["state"] == "LANDED"), None
+            )
+            arrival = f"{landed:.3f} s" if landed is not None else "미도달"
+            instruments += (
+                f"<p>지면 접촉 {diag['touchdown_s']:.3f} s · 펌웨어 착륙 판정 {arrival} · "
+                f"접지 후 정지 입력 {diag['post_impact_ticks']}주기</p>"
+            )
         if record.get("draw"):
             interlock += " · 환경과 기체 표본은 검증 결과 JSON의 draw 참조"
     duration = result["command_time_s"]
@@ -135,7 +148,7 @@ svg{{width:100%}}a{{color:#126e80}}code{{overflow-wrap:anywhere}}</style>
 <header><small>UARC / AVIONICS &nbsp; · &nbsp; {target} &nbsp; · &nbsp; 200 Hz</small>
 <h1>{title} <b>{verdict}</b></h1>
 <p>{escape(flight["name"])} · 가상 입력 및 출력 · {interlock} · {timing["cycles"]:,}주기</p>
-<p>{escape(negatives)}</p></header>
+{instruments}<p>{escape(negatives)}</p></header>
 <section><h2>가상 회수 명령</h2>
 <ul><li>명령 시각<b>{command}</b></li><li>판정 근거<b>{escape(reason)}</b></li>
 <li>명령 시각 − 최고점<b>{offset}</b></li><li>명령 횟수<b>{result["commands"]}</b></li></ul>

@@ -17,6 +17,9 @@ from app.config import bundled_file
 from app.design import compile_design
 from app.desktop_runtime import open_external_url
 from app.schemas import (
+    CadPartDesign,
+    Circuit,
+    ComponentDrag,
     CsvSource,
     DesignPreview,
     DesignReport,
@@ -26,6 +29,7 @@ from app.schemas import (
     ImportedFile,
     LocationResult,
     LocationSearch,
+    MeasurementEstimate,
     MotorConfig,
     OpenRocketImport,
     OpenRocketOptions,
@@ -43,8 +47,9 @@ from app.schemas import (
     WeatherRequest,
     WeatherTable,
 )
+from app.schemas.analysis import SensorPreset
 from app.schemas.diagnostics import FrontendError
-from app.schemas.libraries import InstallRequest
+from app.schemas.libraries import InstallRequest, LibraryInventory, LibraryRelease
 from app.simulation.jobs import JobManager
 from app.storage import MAX_PAYLOAD_BYTES
 from app.terrain import check_elevation, fetch_terrain
@@ -80,6 +85,13 @@ _RESULT_MODELS = {
     "location": LocationResult,
     "weather": WeatherProfile,
     "weather_table": WeatherTable,
+    "cad_part": CadPartDesign,
+    "circuit": Circuit,
+    "component_drag": ComponentDrag,
+    "measurement_estimate": MeasurementEstimate,
+    "sensor_preset": SensorPreset,
+    "library_inventory": LibraryInventory,
+    "library_release": LibraryRelease,
 }
 
 
@@ -246,6 +258,68 @@ class DesktopBridge:
         from app.sensor_presets import PRESETS
 
         return [preset.model_dump(mode="json") for preset in PRESETS]
+
+    @staticmethod
+    def _choose_input(pattern: str) -> Path | None:
+        import webview
+
+        files = webview.windows[0].create_file_dialog(
+            webview.FileDialog.OPEN, allow_multiple=False, file_types=(pattern,)
+        )
+        return Path(files[0]) if files else None
+
+    @_logged_call
+    def import_cad_part(
+        self, payload_json: str, unit: str, material: str
+    ) -> dict | None:
+        from app.importers.stl import add_stl
+
+        self._check_payload(payload_json)
+        design = RocketDesign.model_validate_json(payload_json)
+        if path := self._choose_input("STL (*.stl)"):
+            return add_stl(design, path, unit, material).model_dump(mode="json")
+        return None
+
+    @_logged_call
+    def import_step_part(
+        self, payload_json: str, material: str, index: int
+    ) -> dict | None:
+        from app.importers.step import add_step
+
+        self._check_payload(payload_json)
+        design = RocketDesign.model_validate_json(payload_json)
+        if path := self._choose_input("STEP (*.step;*.stp)"):
+            return add_step(design, path, material, index).model_dump(mode="json")
+        return None
+
+    @_logged_call
+    def import_component_drag(self) -> dict | None:
+        from app.importers.measurements import read_component_drag
+
+        if path := self._choose_input("Drag table (*.csv)"):
+            return read_component_drag(path).model_dump(mode="json")
+        return None
+
+    @_logged_call
+    def import_measurements(self) -> dict | None:
+        from app.importers.measurements import read_measurements
+
+        if path := self._choose_input("Measurements (*.csv)"):
+            return read_measurements(path).model_dump(mode="json")
+        return None
+
+    @_logged_call
+    def import_schematic(self, payload_json: str) -> dict | None:
+        from app.avionics.schematic import apply_circuit, read_circuit
+
+        self._check_payload(payload_json)
+        design = RocketDesign.model_validate_json(payload_json)
+        path = self._choose_input("Circuit (*.tel;*.kicad_sch;*.net;*.xml;*.csv)")
+        if not path:
+            return None
+        updated = apply_circuit(design, read_circuit(path))
+        self._check_payload(updated.model_dump_json())
+        return updated.model_dump(mode="json")
 
     @_logged_call
     def library_inventory(self) -> dict:

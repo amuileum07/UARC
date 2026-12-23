@@ -19,6 +19,7 @@ position, drag curves, rail buttons, and optional assembly measurements.
 | `surface` with trapezoidal/elliptical fins | Count, root/tip chord, span, sweep, cant, position, plate thickness, material | Equally spaced, uniform extruded plates |
 | `surface` with `surface_type="tail"` | End radii, length, position, radial thickness, material | Axisymmetric conical-frustum wall |
 | `mass` | Measured mass, position, optional cylinder dimensions or intrinsic inertia | Axis-centered hardware/payload; zero dimensions represent a point mass |
+| `cad` | [STL or STEP solids](DESIGN_INPUTS_KO.md), bulk material, centroid station and XYZ rotation | Uniform-density closed mesh or rigid group. Internal offsets are retained. |
 | `line` | Line material, total length, packed CG/radius/length, optional measured mass | Line density × length; packed cylinder inertia |
 | `parachute` | Packed position/size, fabric area/thickness/material, manual line mass or line material/length, attachment station, deployment settings | Packed canopy and lines approximated as a uniform cylinder |
 
@@ -128,8 +129,9 @@ model. `subsonic_v1` retains the Mach 0–0.7 calculation. `compressible_v1` add
 Mach 0–3 for conical noses and thin sharp double-wedge trapezoidal fins within
 its documented limits. Positive Ra/legacy roughness, unsupported geometry, and
 flight outside the chosen model's speed envelope are rejected. Without it, explicit
-`power_on_drag`/`power_off_drag` curves remain authoritative. Those inputs are
-preserved while automatic mode is active. RocketPy
+`power_on_drag`/`power_off_drag` curves define the base drag. Those inputs are
+preserved while automatic mode is active. Optional `component_drag` tables add
+area-scaled increments to the selected base model. RocketPy
 surface lift/CP use shape and flow; material selection does not assign a new
 lift coefficient. No CFD or aeroelastic/flutter solver is introduced.
 

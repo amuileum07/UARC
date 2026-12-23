@@ -95,6 +95,47 @@ struct HeightHistory {
 };
 static HeightHistory trend;
 
+// Validate sustained rest after measured descent. The solver's touchdown
+// time and truth altitude never enter the controller.
+struct LandingMonitor {
+  uint32_t since = 0, previous = 0;
+  float low = 0, high = 0;
+  bool observing = false;
+
+  bool settled() {
+    if (!trend.fresh() || !(sensors.sensorStatus & SENSOR_IMU1_OK) ||
+        imu.stuck || pressure.stuck || !deployCompletedLatched ||
+        !(fabsf(sensors.accelNormG - 1.0f) < 0.12f &&
+          fabsf(sensors.gxDps) < 5 && fabsf(sensors.gyDps) < 5 &&
+          fabsf(sensors.gzDps) < 5 && fabsf(sensors.velocityMps) < 0.8f)) {
+      observing = false;
+      return false;
+    }
+    const auto index = trend.used - 1;
+    const auto now = trend.times[index];
+    // Use the flight filter's continuous height, before its ground clamp.
+    // Individual high-noise pressure samples can span the whole rest band.
+    const float h = sensors.baroHeightM;
+    if (!(fabsf(h) < 2.5f)) {
+      observing = false;
+      return false;
+    }
+    if (!observing || now - previous > 40) {
+      since = previous = now;
+      low = high = h;
+      observing = true;
+      return false;
+    }
+    if (now == previous) return false;
+    previous = now;
+    low = fminf(low, h);
+    high = fmaxf(high, h);
+    if (high - low > 0.5f) observing = false;
+    return observing && now - since >= 1200;
+  }
+};
+static LandingMonitor landing;
+
 // A separate simulated receiver accepts at most one request per test session.
 // Its durable receipt is independent of the mock controller NVS. A process
 // restart reuses the fixture directory. A new flight gets a new directory.

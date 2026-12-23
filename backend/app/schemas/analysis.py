@@ -96,15 +96,28 @@ class SensorSummary(EngineConfig):
     rows: Annotated[int, Field(ge=0)]
 
 
-class MonteCarloConfig(EngineConfig):
-    """Independent wind offsets and relative standard deviations in percent."""
-
-    samples: SampleCount
-    seed: Seed = 0
+class Dispersion(EngineConfig):
     wind_east_std_m_s: NonNegative = 0.0
     wind_north_std_m_s: NonNegative = 0.0
     mass_std_pct: Annotated[NonNegative, Field(le=100)] = 0.0
     drag_std_pct: Annotated[NonNegative, Field(le=100)] = 0.0
+
+
+class MeasurementEstimate(EngineConfig):
+    filename: Annotated[str, Field(min_length=1, max_length=255)]
+    sha256: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+    observations: Annotated[int, Field(ge=2, le=10000)]
+    dispersion: Dispersion
+
+
+class MonteCarloConfig(Dispersion):
+    """Independent wind offsets and relative standard deviations in percent."""
+
+    samples: SampleCount
+    seed: Seed = 0
+    measurements: MeasurementEstimate | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
 
 
 class MonteCarloDraw(EngineConfig):

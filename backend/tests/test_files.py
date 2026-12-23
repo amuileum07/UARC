@@ -123,6 +123,13 @@ class FileWorkflowTests(unittest.TestCase):
                     "saved_design",
                     "openrocket",
                     "imported_file",
+                    "cad_part",
+                    "circuit",
+                    "component_drag",
+                    "measurement_estimate",
+                    "sensor_preset",
+                    "library_inventory",
+                    "library_release",
                 ):
                     self.assertEqual(bridge.get_result_schema(kind)["type"], "object")
                 with self.assertRaises(ValueError):

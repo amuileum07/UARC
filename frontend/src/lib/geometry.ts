@@ -1,5 +1,12 @@
 import type { DesignReport, RocketDesign } from "./types";
 import { fieldLabels } from "./forms.ts";
+
+export const PART_COLORS = {
+  body: "#bcbcbc",
+  fin: "#888888",
+  internal: "#dddddd",
+} as const;
+
 export interface PreviewPart {
   id: string;
   name: string;
@@ -34,7 +41,9 @@ export function previewParts(
       profile: properties.outline_z_radius_m,
       type: fin
         ? "fin"
-        : "mass" in component || "packed_radius" in component
+        : "mass" in component ||
+            "packed_radius" in component ||
+            "solid" in component
           ? "internal"
           : "body",
       thickness: "thickness" in component ? component.thickness : 0,

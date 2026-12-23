@@ -3,8 +3,9 @@ import { NumberField } from "../../components/Fields";
 import type { MonteCarloConfig } from "../../lib/types";
 import { useWorkspace } from "../../workspace";
 import { SensorSettings } from "./SensorSettings";
+import { MeasurementImport } from "./DesignTables";
 
-const example: MonteCarloConfig = {
+const EXAMPLE_MONTE_CARLO: MonteCarloConfig = {
   samples: 20,
   seed: 42,
   wind_east_std_m_s: 0.5,
@@ -27,7 +28,7 @@ export function FlightAnalysis() {
             onChange={(event) =>
               edit(
                 ["flight", "monte_carlo"],
-                event.target.checked ? { ...example } : null,
+                event.target.checked ? { ...EXAMPLE_MONTE_CARLO } : null,
               )
             }
           />
@@ -44,7 +45,9 @@ export function FlightAnalysis() {
               object={settings}
               schemaName="MonteCarloConfig"
               path={["flight", "monte_carlo"]}
+              omit={["measurements"]}
             />
+            <MeasurementImport settings={settings} />
             {terminate_on_apogee && (
               <p className="notice">
                 최고점에서 계산을 종료하면 착륙 분포를 볼 수 없습니다.

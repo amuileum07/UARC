@@ -5,6 +5,12 @@ samples during a paced test and capture packets at a ground station. These
 commands carry **one-way telemetry**. No incoming radio frame can change
 flight state, control a servo or request a recovery event.
 
+For a board-free check of register transactions, UART frames and driver
+responses, use the [native protocol replay](VIRTUAL_PROTOCOLS_KO.md).
+It compiles the existing SPI bridge with RadioLib 7.4.0 and runs both
+endpoints in memory. The regular simulation still models latency and loss
+without compiling a driver.
+
 ## Choose an interface
 
 | Configuration | Equipment and host interface | Address on send |

@@ -3,18 +3,17 @@
 from collections import deque
 from itertools import pairwise
 
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import model_validator
 
-from app.schemas.common import NonNegative, Number
+from app.schemas.common import EngineConfig, NonNegative, Number
 
 from .flight import RATE, WARMUP
 from .probes import Input
 
 
-class Criteria(BaseModel):
+class Criteria(EngineConfig):
     """Explicit test hypotheses. Do not supply implicit mission tolerances."""
 
-    model_config = ConfigDict(extra="forbid", strict=True)
     earliest_offset_s: Number
     latest_offset_s: Number
     min_command_height_m: NonNegative
@@ -140,6 +139,12 @@ def assess(result, rows, criteria: Criteria, *, fault=None):
         )
         if criteria.require_firmware_landing:
             checks["firmware_landed"] = states[-1] == "LANDED"
+            touchdown = result["diagnostics"].get("touchdown_s")
+            if touchdown is not None:
+                checks["no_early_landing"] = all(
+                    r["state_name"] != "LANDED" or r["time_s"] >= touchdown
+                    for r in rows
+                )
         offset = result["command_minus_apogee_s"]
         # Record emergency timing separately. The nominal apogee window does
         # not define when emergency recovery should occur.

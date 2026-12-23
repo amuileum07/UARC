@@ -23,6 +23,53 @@ export type BodyTubeDesign = {
   thickness: number;
 };
 
+export type CadPartDesign = {
+  id: string;
+  name?: string;
+  material: string;
+  mass_override?: number | null;
+  component_type?: "cad";
+  solid: CadSolid;
+  other_solids?: Array<CadSolid>;
+  position: number;
+  rotation_deg?: [number, number, number];
+};
+
+export type CadSolid = {
+  filename: string;
+  sha256: string;
+  source_unit: "mm" | "cm" | "m" | "in";
+  step_index?: number | null;
+  step_volume_m3?: number | null;
+  vertices_m: Array<[number, number, number]>;
+  faces: Array<[number, number, number]>;
+};
+
+export type Circuit = {
+  filename: string;
+  sha256: string;
+  format: "tel" | "kicad_sch" | "net" | "xml" | "csv";
+  net_count: number;
+  parts: Array<CircuitPart>;
+  radios: Array<LoRaSPI | LoRaUART | XBee>;
+  notes: Array<string>;
+};
+
+export type CircuitPart = {
+  reference: string;
+  model: string;
+  role: "barometer" | "imu" | "radio" | "board" | "other";
+  signals: Array<string>;
+};
+
+export type ComponentDrag = {
+  filename: string;
+  sha256: string;
+  reference_area_m2: number;
+  phase?: "both" | "power_off";
+  mach_delta_cd: Array<[number, number]>;
+};
+
 export type ComponentMassProperties = {
   mass_kg: number;
   center_of_mass_m: number;
@@ -32,6 +79,8 @@ export type ComponentMassProperties = {
   mass_source: "computed" | "measured" | "provided";
   outline_z_radius_m: Array<Array<number>>;
   effective_length_m: number | null;
+  cad_centroid_m?: [number, number, number] | null;
+  cad_volume_m3?: number | null;
   fin_outline_m?: Array<Array<number>> | null;
 };
 
@@ -56,6 +105,13 @@ export type DesignReport = {
   components: Array<ComponentMassProperties>;
   notes: Array<string>;
   aerodynamics?: DragReport | null;
+};
+
+export type Dispersion = {
+  wind_east_std_m_s?: number;
+  wind_north_std_m_s?: number;
+  mass_std_pct?: number;
+  drag_std_pct?: number;
 };
 
 export type Distribution = {
@@ -106,6 +162,8 @@ export type DragSample = {
   total_on: number;
   nose_pressure?: number;
   fin_pressure?: number;
+  component_off?: number;
+  component_on?: number;
 };
 
 export type DragSurface = {
@@ -118,7 +176,7 @@ export type DragSurface = {
 };
 
 export type DriverInstall = {
-  source: "drivers";
+  source: "drivers" | "radiolib";
 };
 
 export type EllipticalFinsConfig = {
@@ -306,6 +364,8 @@ export type LibraryInventory = {
   installed: Array<LibraryRelease>;
   drivers: Array<LibraryRelease>;
   ready: boolean;
+  radio_driver: LibraryRelease;
+  radio_ready: boolean;
 };
 
 export type LibraryRelease = {
@@ -345,6 +405,29 @@ export type LiquidMotorConfig = {
   reference_pressure?: number | null;
   motor_type?: "liquid";
   center_of_dry_mass_position: number;
+};
+
+export type LoRaSPI = {
+  period_ms?: number;
+  baud?: number;
+  loss_probability?: number;
+  seed?: number;
+  link_ms?: number;
+  kind: "lora-sx1262" | "lora-sx1276";
+  bandwidth_khz?: 125 | 250 | 500;
+  spreading_factor?: number;
+  coding_rate?: number;
+  power_dbm?: number;
+  tcxo_v?: 0.0 | 1.6 | 1.7 | 1.8 | 2.2 | 2.4 | 2.7 | 3.0 | 3.3;
+};
+
+export type LoRaUART = {
+  period_ms?: number;
+  baud?: number;
+  loss_probability?: number;
+  seed?: number;
+  link_ms?: number;
+  kind: "lora-uart" | "lora-rylr998";
 };
 
 export type LocationResult = {
@@ -414,13 +497,21 @@ export type MaterialConfig = {
   catalog_id?: string | null;
 };
 
+export type MeasurementEstimate = {
+  filename: string;
+  sha256: string;
+  observations: number;
+  dispersion: Dispersion;
+};
+
 export type MonteCarloConfig = {
-  samples: number;
-  seed?: number;
   wind_east_std_m_s?: number;
   wind_north_std_m_s?: number;
   mass_std_pct?: number;
   drag_std_pct?: number;
+  samples: number;
+  seed?: number;
+  measurements?: MeasurementEstimate | null;
 };
 
 export type MonteCarloReport = {
@@ -558,10 +649,12 @@ export type RocketConfig = {
   parachutes?: Array<ParachuteConfig>;
   rail_buttons?: RailButtonsConfig | null;
   automatic_drag?: DragGeometry | null;
+  component_drag?: Array<ComponentDrag>;
 };
 
 export type RocketDesign = {
   schema_version?: 1;
+  circuit?: Circuit | null;
   name: string;
   materials?: Record<string, MaterialConfig>;
   components: Array<
@@ -570,6 +663,7 @@ export type RocketDesign = {
     | MassComponentDesign
     | ParachuteDesign
     | LineDesign
+    | CadPartDesign
   >;
   environment: EnvironmentConfig;
   flight: FlightConfig;
@@ -586,6 +680,7 @@ export type RocketDesign = {
   power_off_drag: number | string | Array<[number, number]>;
   power_on_drag: number | string | Array<[number, number]>;
   automatic_drag?: AutomaticDrag | null;
+  component_drag?: Array<ComponentDrag>;
   rail_buttons?: RailButtonsConfig | null;
   overrides?: MassOverrides;
 };
@@ -856,4 +951,14 @@ export type WeatherTable = {
   rows: Array<Array<string | null>>;
   row_count: number;
   sha256: string;
+};
+
+export type XBee = {
+  period_ms?: number;
+  baud?: number;
+  loss_probability?: number;
+  seed?: number;
+  link_ms?: number;
+  kind: "xbee3-802154" | "xbee3-zigbee";
+  api?: 1 | 2;
 };

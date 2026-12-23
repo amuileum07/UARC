@@ -1,12 +1,13 @@
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { previewParts } from "../../lib/geometry";
+import { TransformControls } from "three/addons/controls/TransformControls.js";
+import { cadAngles, cadMesh } from "../../lib/cadMesh";
+import { PART_COLORS, previewParts } from "../../lib/geometry";
 import type { GeometryGuide } from "../../lib/geometry";
 import { reportFrontendError } from "../../lib/diagnostics";
 import type { DesignReport, RocketDesign } from "../../lib/types";
 import { createWebGL2Canvas } from "../../lib/webgl";
-const colors = { body: "#bcbcbc", fin: "#888888", internal: "#dddddd" };
 function disposeGroup(group: THREE.Group) {
   group.traverse((object) => {
     if (object instanceof THREE.Mesh || object instanceof THREE.Line) {
@@ -26,6 +27,8 @@ export function Rocket3D({
   report,
   interior,
   selection,
+  tool,
+  commit,
   select,
   guide,
   fallback,
@@ -34,6 +37,11 @@ export function Rocket3D({
   report: DesignReport;
   interior: boolean;
   selection: string;
+  tool: "orbit" | "translate" | "rotate";
+  commit: (
+    id: string,
+    change: { position: number } | { rotation_deg: [number, number, number] },
+  ) => void;
   select: (id: string) => void;
   guide: GeometryGuide | null;
   fallback: (message: string) => void;
@@ -45,10 +53,11 @@ export function Rocket3D({
     guides: THREE.Group;
     canvas: HTMLCanvasElement;
     camera: THREE.PerspectiveCamera;
+    transform: TransformControls;
     render: () => void;
   } | null>(null);
-  const callbacks = useRef({ select, fallback });
-  callbacks.current = { select, fallback };
+  const callbacks = useRef({ select, fallback, commit });
+  callbacks.current = { select, fallback, commit };
   useEffect(() => {
     const element = container.current;
     if (!element) return;
@@ -78,6 +87,9 @@ export function Rocket3D({
     scene.add(guides);
     const camera = new THREE.PerspectiveCamera(35, 1, 0.001, 1000);
     camera.position.set(1.1, 0.7, 1.4);
+    const transform = new TransformControls(camera, renderer.domElement);
+    transform.setSize(0.65);
+    scene.add(transform.getHelper());
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.target.set(0, 0.4, 0);
     const render = () => {
@@ -87,6 +99,27 @@ export function Rocket3D({
       }
     };
     controls.addEventListener("change", render);
+    transform.addEventListener("change", render);
+    transform.addEventListener("dragging-changed", (event) => {
+      controls.enabled = !event.value;
+    });
+    let moved = false;
+    transform.addEventListener("mouseDown", () => {
+      moved = false;
+    });
+    transform.addEventListener("objectChange", () => {
+      moved = true;
+    });
+    transform.addEventListener("mouseUp", (event) => {
+      const object = transform.object;
+      if (!moved || !object) return;
+      callbacks.current.commit(
+        object.userData.componentId,
+        event.mode === "translate"
+          ? { position: Number(object.position.y.toFixed(8)) }
+          : { rotation_deg: cadAngles(object.quaternion) },
+      );
+    });
     scene.add(new THREE.HemisphereLight(0xffffff, 0x777777, 2.5));
     const light = new THREE.DirectionalLight(0xffffff, 2);
     light.position.set(2, 3, 4);
@@ -102,10 +135,13 @@ export function Rocket3D({
     });
     resize.observe(element);
     let down = [0, 0];
+    let handle = false;
     const pointerDown = (event: PointerEvent) => {
+      handle = transform.dragging;
       down = [event.clientX, event.clientY];
     };
     const pointerUp = (event: PointerEvent) => {
+      if (handle) return;
       if (Math.hypot(event.clientX - down[0], event.clientY - down[1]) > 4)
         return;
       const rect = element.getBoundingClientRect();
@@ -136,10 +172,14 @@ export function Rocket3D({
       guides,
       canvas: renderer.domElement,
       camera,
+      transform,
       render,
     };
     return () => {
       resize.disconnect();
+      transform.detach();
+      transform.removeEventListener("change", render);
+      transform.dispose();
       controls.dispose();
       disposeGroup(group);
       disposeGroup(guides);
@@ -155,12 +195,13 @@ export function Rocket3D({
   useEffect(() => {
     const current = engine.current;
     if (!current) return;
+    current.transform.detach();
     disposeGroup(current.group);
     const parts = previewParts(design, report);
     for (const part of parts) {
       if (part.type === "internal" && !interior) continue;
       const material = new THREE.MeshStandardMaterial({
-        color: part.id === selection ? "#666666" : colors[part.type],
+        color: part.id === selection ? "#666666" : PART_COLORS[part.type],
         roughness: 0.8,
         metalness: 0.05,
         transparent: interior && part.type === "body",
@@ -168,11 +209,33 @@ export function Rocket3D({
         side: THREE.DoubleSide,
         depthWrite: !(interior && part.type === "body"),
       });
-      if (part.type === "fin") {
+      const solid = design.components.find((c) => c.id === part.id);
+      if (solid?.component_type === "cad") {
+        const centroid = report.components.find(
+          (p) => p.id === part.id,
+        )?.cad_centroid_m;
+        if (!centroid) {
+          material.dispose();
+          continue;
+        }
+        material.color.set(part.id === selection ? "#008b91" : "#678da4");
+        const mesh = cadMesh(solid, centroid, material);
+        current.group.add(mesh);
+        if (part.id === selection && tool !== "orbit") {
+          const control = current.transform;
+          control.setMode(tool);
+          control.showX = control.showZ = tool === "rotate";
+          control.showY = true;
+          control.attach(mesh);
+        }
+      } else if (part.type === "fin") {
         const outline = report.components.find(
           (p) => p.id === part.id,
         )?.fin_outline_m;
-        if (!outline) continue;
+        if (!outline) {
+          material.dispose();
+          continue;
+        }
         const shape = new THREE.Shape(
           outline.map(([r, z]) => new THREE.Vector2(r, z)),
         );
@@ -229,7 +292,7 @@ export function Rocket3D({
     cg.position.y = report.effective.center_of_mass_m;
     current.group.add(cg);
     current.render();
-  }, [design, report, selection, interior]);
+  }, [design, report, selection, interior, tool]);
   useEffect(() => {
     const current = engine.current;
     if (!current) return;

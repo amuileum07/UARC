@@ -6,16 +6,18 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <deque>
 #include <iomanip>
 #include <sstream>
+#include <stdexcept>
 #include <type_traits>
 
 using byte = uint8_t;
 using boolean = bool;
-using std::min;
 using std::max;
+using std::min;
 constexpr int LOW = 0, HIGH = 1, INPUT = 0, OUTPUT = 3, INPUT_PULLUP = 2;
 constexpr int DEC = 10, HEX = 16, BIN = 2;
 constexpr double PI = 3.14159265358979323846;
@@ -28,7 +30,7 @@ inline std::array<uint8_t, 256> levels{};
 inline std::array<uint8_t, 256> modes{};
 using PinListener = void (*)(uint8_t, bool);
 inline PinListener onPin = nullptr;
-}  // namespace uarc
+} // namespace uarc
 
 inline uint32_t micros() { return uarc::nowUs; }
 inline uint32_t millis() { return micros() / 1000; }
@@ -52,7 +54,13 @@ class Print {
     return i;
   }
   size_t write(const char *s) { return write(reinterpret_cast<const byte *>(s), strlen(s)); }
-  template<class T> size_t print(T value, int format = std::is_floating_point_v<T> ? 2 : DEC) {
+  template <class... Args> size_t printf(const char *format, Args... args) {
+    char buf[256];
+    const int n = std::snprintf(buf, sizeof(buf), format, args...);
+    if (n < 0 || size_t(n) >= sizeof(buf)) return 0;
+    return write(reinterpret_cast<const byte *>(buf), size_t(n));
+  }
+  template <class T> size_t print(T value, int format = std::is_floating_point_v<T> ? 2 : DEC) {
     std::ostringstream out;
     if constexpr (std::is_floating_point_v<T>) {
       out << std::fixed << std::setprecision(std::clamp(format, 0, 12)) << value;
@@ -61,15 +69,18 @@ class Print {
       if (format == BIN) {
         uint64_t v = static_cast<uint64_t>(value);
         std::string bits;
-        do { bits.insert(bits.begin(), '0' + (v & 1)); } while (v >>= 1);
+        do {
+          bits.insert(bits.begin(), '0' + (v & 1));
+        } while (v >>= 1);
         return write(bits.c_str());
       }
       out << +value;
-    } else out << value;
+    } else
+      out << value;
     return write(out.str().c_str());
   }
   size_t println() { return write("\r\n"); }
-  template<class T, class... Args> size_t println(T value, Args... args) {
+  template <class T, class... Args> size_t println(T value, Args... args) {
     return print(value, args...) + println();
   }
 };
@@ -91,14 +102,20 @@ class Stream : public Print {
 class HardwareSerial : public Stream {
   static constexpr size_t capacity = 4096;
   std::deque<byte> rx, tx;
+
  public:
   uint32_t baud = 0;
   using Print::write;
   void begin(uint32_t rate, int = 0, int = -1, int = -1) { baud = rate; }
-  void end() { baud = 0; rx.clear(); tx.clear(); }
+  void end() {
+    baud = 0;
+    rx.clear();
+    tx.clear();
+  }
   explicit operator bool() const { return baud != 0; }
   int available() override { return static_cast<int>(rx.size()); }
   int availableForWrite() const { return static_cast<int>(capacity - tx.size()); }
+  bool pendingWrite() const { return !tx.empty(); }
   int peek() override { return rx.empty() ? -1 : rx.front(); }
   int read() override {
     const int b = peek();
@@ -113,8 +130,12 @@ class HardwareSerial : public Stream {
   size_t inject(const byte *buf, size_t count) {
     if (!baud) return 0;
     const size_t n = min(count, capacity - rx.size());
-    rx.insert(rx.end(), buf, buf+n);
+    rx.insert(rx.end(), buf, buf + n);
     return n;
+  }
+  bool injectFrame(const byte *buf, size_t count) {
+    if (!baud || count > capacity - rx.size()) return false;
+    return inject(buf, count) == count;
   }
   size_t drain(byte *dest, size_t count) {
     size_t i = 0;

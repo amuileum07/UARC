@@ -232,13 +232,13 @@ def exchange(bench, seq, flags, sample):
     }
 
 
-def run_probe(folder: Path, case: Probe):
+def run_probe(folder: Path, case: Probe, *, pair=None):
     from contextlib import ExitStack
 
     rows, endings, commands, seq, boot, elapsed = [], [], [], 0, 0, 0
     with TemporaryDirectory() as tmp, ExitStack() as stack:
         checkpoint = Path(tmp) / "checkpoint"
-        bench = stack.enter_context(connect_offline(folder, checkpoint))
+        bench = stack.enter_context(connect_offline(folder, checkpoint, pair=pair))
         for segment in case.steps:
             if segment.reboot:
                 stack.close()
@@ -250,7 +250,9 @@ def run_probe(folder: Path, case: Probe):
                     checkpoint.write_bytes(checkpoint.read_bytes()[:8])
                 seq = 0
                 boot += 1
-                bench = stack.enter_context(connect_offline(folder, checkpoint))
+                bench = stack.enter_context(
+                    connect_offline(folder, checkpoint, pair=pair)
+                )
             for _ in range(segment.ticks):
                 row = exchange(bench, seq, segment.flags, segment.sample)
                 elapsed += 25000 if segment.flags & Input.LATE_TICK else PERIOD_US

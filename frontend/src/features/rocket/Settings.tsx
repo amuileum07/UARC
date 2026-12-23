@@ -4,6 +4,7 @@ import { createMotor, createTank, motorLabels } from "../../lib/templates";
 import type { MotorKind } from "../../lib/templates";
 import type { RocketDesign } from "../../lib/types";
 import { useWorkspace } from "../../workspace";
+import { CircuitImport } from "./CircuitImport";
 import { DragEditor } from "./DragEditor";
 import { FlightAnalysis } from "./FlightAnalysis";
 import { LibraryManager } from "./LibraryManager";
@@ -202,6 +203,7 @@ export function FlightEditor() {
         path={["flight"]}
         only={basic}
       />
+      <CircuitImport />
       <FlightAnalysis />
       <LibraryManager />
       <details>

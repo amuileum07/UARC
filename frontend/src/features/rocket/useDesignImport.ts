@@ -1,0 +1,36 @@
+import { useRef, useState } from "react";
+import { useWorkspace } from "../../workspace";
+
+// A file picker may resolve after another project or edit has replaced the input.
+export function useDesignImport() {
+  const { design } = useWorkspace();
+  const latest = useRef(design);
+  latest.current = design;
+  const active = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function open<T>(
+    choose: () => Promise<T | null>,
+    apply: (result: T) => void,
+  ) {
+    if (active.current) return;
+    active.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await choose();
+      if (result == null) return;
+      if (latest.current !== design)
+        throw new Error(
+          "파일을 읽는 동안 설계가 바뀌었습니다. 다시 선택하세요.",
+        );
+      apply(result);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      active.current = false;
+      setBusy(false);
+    }
+  }
+  return { open, busy, error, clearError: () => setError("") };
+}

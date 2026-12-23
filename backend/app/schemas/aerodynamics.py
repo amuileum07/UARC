@@ -1,10 +1,32 @@
 """Serializable inputs and diagnostics for independent preliminary Cd0 models."""
 
+from itertools import pairwise
 from typing import Annotated, Literal
 
 from pydantic import Field, model_validator
 
 from .common import EngineConfig, NonNegative, Number, Positive
+
+
+class ComponentDrag(EngineConfig):
+    """Fixed-configuration incremental drag on the CFD reference area."""
+
+    filename: Annotated[str, Field(min_length=1, max_length=255)]
+    sha256: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+    reference_area_m2: Positive
+    phase: Literal["both", "power_off"] = "both"
+    mach_delta_cd: Annotated[
+        list[tuple[NonNegative, NonNegative]], Field(min_length=2, max_length=256)
+    ]
+
+    @model_validator(mode="after")
+    def ordered_mach(self):
+        if any(a[0] >= b[0] for a, b in pairwise(self.mach_delta_cd)):
+            raise ValueError("Component drag Mach values must strictly increase.")
+        return self
+
+
+DragIncrements = Annotated[list[ComponentDrag], Field(max_length=8)]
 
 
 class AutomaticDrag(EngineConfig):
@@ -121,6 +143,8 @@ class DragSample(EngineConfig):
     total_on: NonNegative
     nose_pressure: NonNegative = 0.0
     fin_pressure: NonNegative = 0.0
+    component_off: NonNegative = Field(default=0.0, exclude_if=lambda v: v == 0)
+    component_on: NonNegative = Field(default=0.0, exclude_if=lambda v: v == 0)
 
 
 class DragReport(EngineConfig):
