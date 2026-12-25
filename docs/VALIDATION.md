@@ -1,5 +1,107 @@
 # Backend verification — 2026-10-25
 
+## High-speed transonic and supersonic SU2 CFD upgrade and literature validation (2026-12-25)
+
+Windows x64, Python 3.13.18, RocketPy 1.13.0, `cadquery-ocp-novtk` 8.0.1.1.0,
+Gmsh 4.15.2 and SU2 8.6.0 (`SU2_v8.6.0_win64-omp`). Auditing the initial
+whole-rocket SU2 pipeline across `Mach 0.30–2.50` exposed three physical and
+numerical gaps: failed convergence at `Mach 0.60, 0.95, 2.50`, negligible
+coarse-tetrahedral laminar wall shear (`Cd_viscous = 0.00026`, underpredicting
+subsonic total drag by `−16.8%`), and blunt `square`-plate fin bow shocks
+overpredicting supersonic wave drag by `+18.8%` to `+56.6%`.
+
+`su2_rans_sa_v1` now recognizes and meshes 3D `square`, `double_wedge`, and
+`hexagonal` fin cross-sections (with nose-apex, forebody, fin, and near-wake
+grading), stabilizes transonic/supersonic Roe + Venkatakrishnan + adaptive-CFL
+solves (`ENTROPY_FIX_COEFF= 0.05`, `CONV_STARTITER= 550`, `CONV_CAUCHY_EPS= 3E-5`
+for `M ≥ 0.5`), extracts converged 3D pressure drag from `forces_breakdown.dat`,
+and combines it with NACA-793 / Barrowman compressible turbulent skin friction
+evaluated dynamically at local flight-altitude `Re_D(t)` inside `Su2Function`
+(preserving backward compatibility for legacy `.uarc` files with `surfaces=[]`).
+
+Executing [validate_su2_highspeed.py](../backend/scripts/validate_su2_highspeed.py)
+converged all **85/85** live 3D RANS-SA runs across `Mach 0.05–3.00` and saved
+[validation/su2_highspeed_audit.json](validation/su2_highspeed_audit.json):
+
+- **Canonical conical + double-wedge rocket (`examples/rocket.uarc`):** agrees
+  with `compressible_v1` within `−10.07%` to `+6.39%` from `Mach 0.30` to `3.00`
+  (`−2.30%` at `M = 0.60`, `−6.74%` at `M = 1.05`, `±2.80%` at `M = 1.50–2.00`),
+  with `standard` (`40,471` cells) vs `fine` (`89,040` cells) grid differences of
+  `+1.00%` (`M = 1.05`), `+1.54%` (`M = 1.50`), and `+2.96%` (`M = 2.50`).
+- **NACA RM A53D02 1:1 free-flight fin-stabilized rocket (`D = 6.35 mm`,
+  `L/D = 10`, tangent-ogive nose, 4 cruciform 4%-thick fins, `Mach 0.60–2.91`):**
+  end-to-end STEP import automatically detected `hexagonal` vs `square` fins;
+  transonic/supersonic `Cd0` matched free-flight measurements within `−1.63%`
+  (`M = 1.06`), `−7.39%` (`M = 1.32`), `−4.07%` (`M = 1.58`), `−11.14%`
+  (`M = 2.30`), and `−9.33%` (`M = 2.91`), while reproducing Fig. 17's blunt
+  vs beveled fin leading-edge wave-drag increment (`+0.0272` vs `+0.035` at
+  `M = 2.30`; `+0.0223` vs `+0.020` at `M = 2.91`). Subsonic differences
+  (`+10.5%` to `+14.3%`) reflect documented laminar flow (`Re_L < Re_T ≈ 1.6×10⁶`)
+  on the 2.5-inch tunnel model versus UARC's fully turbulent model.
+- **NACA RM L53K17 & RM A52H28 fineness-3 noses (`Re_L ≈ 10⁷`, `M = 0.80–1.96`):**
+  isolated forebody surface-pressure integration reproduced the transonic
+  wave-drag ordering `Von Kármán (0.1058) < LV-Haack (0.1062) < Ogive (0.1173) <
+  Parabolic (0.1190) << Conical (0.1461)` at `M = 1.05` and kept `Von Kármán`
+  lowest through `M = 1.44`; unstructured bow-tip smearing on infinite-slope
+  Haack tips at `M = 1.96` (`+0.0064` above `conical`) is disclosed in
+  [AERODYNAMICS.md](AERODYNAMICS.md).
+- **RASAero II (`LOC/Precision Caliber ISP`) & NASA TN D-4013/4014 (`ARCAS-Long`):**
+  matched RASAero II subsonic `CP` to `0.06%` (`46.28 in` vs `46.25 in`) and
+  tracked supersonic `ARCAS-Long` RASAero II Power-Off `Cd0` within `−4.01%` to
+  `−9.00%` across `M = 1.05, 1.80, 2.30, 2.96`, with explicit disclosures for
+  unmodeled rail guides, fin-anchor brackets, aft boattail, exhaust plume,
+  natural transition, and non-zero angle of attack.
+
+The Windows x64 regression suite ran 362 backend tests (`344` passed, `0`
+failed, `18` POSIX or local-firmware-bench skips), including all 18 live and
+hermetic [STEP](../backend/tests/test_step_rocket.py) and
+[SU2](../backend/tests/test_su2.py) tests with Open CASCADE, Gmsh and SU2
+enabled, plus all 90 frontend tests, Ruff lint/format, Prettier, Biome,
+TypeScript, DTO regeneration and the production Vite bundle.
+
+## Whole-rocket STEP to SU2 CFD and 6-DOF flight simulation (2026-12-24)
+
+Windows x64, Python 3.13.18, RocketPy 1.13.0, `cadquery-ocp-novtk` 8.0.1.1.0,
+Gmsh 4.15.2 and SU2 8.6.0 (`SU2_v8.6.0_win64-omp`), based on `43f95dc`.
+[STEP recognition](STEP_ROCKET_KO.md) converts closed multi-solid or fused
+airframes into editable cylindrical tubes, a fitted nose cone and radial fin
+sets; the optional local Gmsh/SU2 pipeline generates a `1/(2n)` symmetry-sector
+3D tetrahedral mesh, solves zero-incidence 3D RANS-SA whole-airframe drag across
+2–16 ascending Mach numbers (`0.05–3`), checks 60-iteration Cauchy/residual
+convergence, and serializes `su2_drag` (`su2_rans_sa_v1`) into `.uarc` and
+spawned flight workers so replaying flights requires no CAD or CFD runtime.
+
+On [examples/rocket.step](../examples/rocket.step) (`919ceda0...7ce12`) with
+[examples/design.json](../examples/design.json), `uarc-data su2-rocket` built
+the standard 1/8-sector mesh (`4,583` nodes, `17,331` cells, `min_sicn`
+`0.00202`) and converged all four default Mach points (`0.05, 0.1, 0.3, 0.5`)
+to `Cd = 0.71434, 0.51970, 0.36292, 0.33946` (`701, 701, 451, 451` iterations;
+`log10 RMS(rho)` `-7.32` to `-6.55`), retaining RocketPy `CP = 0.1678–0.1664 m`
+and `C_Lalpha = 17.473–17.853 /rad`. Running `uarc --simulate ... --design`
+(`run_id = 2855ed6836e547c0b99a760652bea258`) reached `59.1806 m` AGL apogee
+(`30.0030 m/s` peak speed) and landed at `12.5420 s` after parachute deployment
+at `3.99 s` (compared with `59.4810 m` AGL and `12.5946 s` using
+`compressible_v1`).
+
+A native Windows Edge WebView2 UI acceptance run (`--check-ui`) imported
+`examples/rocket.step`, started a preview solve, polled `su2_status()`,
+cancelled the active subprocess cleanly without submitting a run, then ran
+**SU2 해석 후 비행 실행** end to end, verified the `su2_rans_sa_v1` CP table,
+2D SVG CP marker, live WebGL 2 3D rendering (`752×592`), persistent design save
+and reload with matching `step_airframe` and `su2_drag` SHA-256 digests, and
+normal process shutdown.
+
+The backend suite ran 359 tests (`341` passed, `0` failed, `18` platform or
+local-firmware-bench skips), including all 15 [STEP](../backend/tests/test_step_rocket.py)
+and [SU2](../backend/tests/test_su2.py) tests with live Open CASCADE, Gmsh and
+SU2 enabled. Without those optional tools, the 8 live CAD/CFD cases skip
+cleanly while hermetic schema, moldline, history, geometry-hash invalidation,
+Monte Carlo drag-scaling and trajectory tests still execute. All 90 frontend
+tests, Ruff lint/format, Prettier, Biome, TypeScript, DTO synchronization,
+`workspace_check` and the production Vite build passed. Unstructured tetrahedral
+meshes without prism boundary layers, plume modeling or wind-tunnel/flight data
+remain preliminary engineering CFD rather than physical drag validation.
+
 ## Virtual hardware and library manager (2026-12-22)
 
 The [virtual hardware run](VIRTUAL_HARDWARE_KO.md) verified four Arduino

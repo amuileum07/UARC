@@ -21,9 +21,9 @@ export function CadImporter() {
     materials.find(([k]) => k === choice)?.[0] ?? materials[0]?.[0] ?? "";
   return (
     <details className="library-panel">
-      <summary>CAD 부품 가져오기 · STL / STEP</summary>
+      <summary>CAD 질량 부품 추가 · STL / STEP</summary>
       <p className="muted">
-        한 가지 재질의 닫힌 솔리드를 사용하세요. 부품당 삼각형은 최대
+        공력면을 유지하고 질량과 관성만 추가합니다. 부품당 삼각형은 최대
         20,000개입니다.
       </p>
       <label className="field">

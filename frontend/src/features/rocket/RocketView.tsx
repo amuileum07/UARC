@@ -21,6 +21,16 @@ export function RocketView() {
   const showInternals = interior || !!cad;
   const [error, setError] = useState("");
   const preview = w.preview;
+  const aeroSamples = preview?.result.mass_properties.aerodynamics?.samples;
+  const cpSample =
+    aeroSamples?.find((sample) => sample.mach === 0.3) ??
+    aeroSamples
+      ?.filter((sample) => sample.cp_m != null)
+      .reduce<
+        (typeof aeroSamples)[number] | undefined
+      >((best, row) => (!best || Math.abs(row.mach - 0.3) < Math.abs(best.mach - 0.3) ? row : best), undefined);
+  const cp = cpSample?.cp_m;
+  const cpMach = cpSample?.mach ?? 0.3;
   const guide = useMemo(() => {
     if (!preview) return null;
     const current = geometryGuide(
@@ -224,6 +234,31 @@ export function RocketView() {
                 >
                   CG · 기체만
                 </text>
+                {cp != null && !guide && (
+                  <g
+                    aria-label={`압력중심 · Mach ${cpMach}`}
+                    pointerEvents="none"
+                    fill="#006b68"
+                  >
+                    <line
+                      x1={cp}
+                      x2={cp}
+                      y1={-radius * 1.15}
+                      y2={0}
+                      stroke="#006b68"
+                      strokeWidth={length / 600}
+                    />
+                    <circle cx={cp} cy={0} r={length / 128} />
+                    <text
+                      x={cp}
+                      y={-radius * 1.28}
+                      textAnchor="middle"
+                      fontSize={length / 45}
+                    >
+                      CP · M {cpMach}
+                    </text>
+                  </g>
+                )}
                 {guide && (
                   <g
                     className="geometry-axes"
@@ -370,6 +405,12 @@ export function RocketView() {
                 kg·m²
               </strong>
             </span>
+            {cp != null && (
+              <span>
+                압력중심 · M {cpMach}
+                <strong>{cp.toFixed(4)} m</strong>
+              </span>
+            )}
           </div>
           <p className="caption">
             CG·관성은 모터 제외. 내부 형상은 배치 확인용 근사이며 구조·열 해석을

@@ -8,14 +8,14 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from app.importers.stl import make_part, read_stl
-from app.schemas.design import CadPartDesign, RocketDesign
+from app.schemas.design import CadPartDesign, CadSolid, RocketDesign
 
 LIMIT = 16 * 1024**2
 
 
-def add_step(
-    design: RocketDesign, path: Path, material: str, index: int = 0
-) -> CadPartDesign:
+def read_step(
+    path: Path, index: int = 0, *, airframe: bool = False
+) -> tuple[list[CadSolid], list]:
     if (
         path.suffix.lower() not in (".step", ".stp")
         or type(index) is not int
@@ -37,7 +37,13 @@ def add_step(
         worker = Path(__file__).resolve().with_name("step_worker.py")
         try:
             finished = subprocess.run(
-                [sys.executable, "-P", str(worker), str(index)],
+                [
+                    sys.executable,
+                    "-P",
+                    str(worker),
+                    str(index),
+                    *(["--airframe"] if airframe else []),
+                ],
                 cwd=folder,
                 input=raw,
                 stdout=subprocess.DEVNULL,
@@ -69,5 +75,12 @@ def add_step(
                     }
                 )
             )
+    return solids, result.get("cylinders", [])
+
+
+def add_step(
+    design: RocketDesign, path: Path, material: str, index: int = 0
+) -> CadPartDesign:
+    solids, _ = read_step(path, index)
     name = f"{path.stem} #{index}" if index else path.stem
     return make_part(design, name, material, solids)

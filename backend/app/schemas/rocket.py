@@ -1,11 +1,11 @@
 """Rocket runtime inputs, aerodynamic surfaces, and recovery hardware."""
 
-from math import isclose
+from math import isclose, pi
 from typing import Annotated, Literal
 
 from pydantic import Field, field_validator, model_validator
 
-from .aerodynamics import DragGeometry, DragIncrements
+from .aerodynamics import DragGeometry, DragIncrements, Su2Drag
 from .common import (
     EngineConfig,
     Inertia,
@@ -51,12 +51,23 @@ class RocketConfig(EngineConfig):
     parachutes: list[ParachuteConfig] = Field(default_factory=list)
     rail_buttons: RailButtonsConfig | None = None
     automatic_drag: DragGeometry | None = None
+    su2_drag: Su2Drag | None = Field(default=None, exclude_if=lambda v: v is None)
     component_drag: DragIncrements = Field(
         default_factory=list, exclude_if=lambda v: not v
     )
 
     @model_validator(mode="after")
     def drag_reference(self):
+        if self.su2_drag is not None and (
+            self.automatic_drag
+            or self.component_drag
+            or not isclose(
+                self.su2_drag.reference_area_m2, pi * self.radius**2, rel_tol=1e-7
+            )
+        ):
+            raise ValueError(
+                "SU2 drag must be the only drag model and match the rocket frontal area."
+            )
         if self.automatic_drag is not None and not isclose(
             self.automatic_drag.reference_radius_m, self.radius, rel_tol=1e-7
         ):

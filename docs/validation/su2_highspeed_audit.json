@@ -1,0 +1,949 @@
+{
+  "audit_date": "2026-12-25",
+  "model": "su2_rans_sa_v1",
+  "architecture": "Gmsh 3D Frontal-Delaunay symmetry-sector mesh (square, double_wedge, hexagonal fins + near-wake grading) -> SU2 8.6.0 3D RANS-SA pressure drag decomposition (forces_breakdown.dat) + NACA-793 / Barrowman recovery-wall compressible turbulent skin friction evaluated at flight Reynolds number.",
+  "baseline_before_upgrade_defects": {
+    "failed_convergence_mach_points": [
+      0.6,
+      0.95,
+      2.5
+    ],
+    "missing_turbulent_wall_shear_cd_at_mach_0_30": 0.00026,
+    "subsonic_underprediction_vs_compressible_v1_pct": -16.8,
+    "supersonic_square_fin_overprediction_at_mach_2_00_pct": 18.8
+  },
+  "pillar1_canonical_conical_wedge_rocket": {
+    "geometry": "examples/rocket.uarc (D=50 mm, L=800 mm, L/D=16, L_N/D=4 conical, 4 fins t=2 mm)",
+    "double_wedge_standard": {
+      "cells": 40471,
+      "nodes": 9704,
+      "min_sicn": 0.001866,
+      "samples": [
+        {
+          "mach": 0.05,
+          "reynolds_diameter": 58243.0,
+          "su2_cd": 0.60846,
+          "su2_cd_pressure": 0.18717,
+          "su2_skin_friction": 0.42129,
+          "compressible_v1_cd_off": 0.54992,
+          "compressible_v1_pressure": 0.1207,
+          "compressible_v1_friction_plus_form": 0.42922,
+          "diff_vs_compressible_v1_pct": 10.65,
+          "iterations": 701,
+          "log_rms_density": -7.567,
+          "cd_range": 0.000117
+        },
+        {
+          "mach": 0.3,
+          "reynolds_diameter": 349458.1,
+          "su2_cd": 0.46193,
+          "su2_cd_pressure": 0.16356,
+          "su2_skin_friction": 0.29836,
+          "compressible_v1_cd_off": 0.43609,
+          "compressible_v1_pressure": 0.13198,
+          "compressible_v1_friction_plus_form": 0.3041,
+          "diff_vs_compressible_v1_pct": 5.92,
+          "iterations": 451,
+          "log_rms_density": -5.978,
+          "cd_range": 0.000263
+        },
+        {
+          "mach": 0.6,
+          "reynolds_diameter": 698916.3,
+          "su2_cd": 0.42104,
+          "su2_cd_pressure": 0.16219,
+          "su2_skin_friction": 0.25885,
+          "compressible_v1_cd_off": 0.43097,
+          "compressible_v1_pressure": 0.16711,
+          "compressible_v1_friction_plus_form": 0.26386,
+          "diff_vs_compressible_v1_pct": -2.3,
+          "iterations": 551,
+          "log_rms_density": -7.227,
+          "cd_range": 0.000263
+        },
+        {
+          "mach": 0.8,
+          "reynolds_diameter": 931888.4,
+          "su2_cd": 0.42734,
+          "su2_cd_pressure": 0.18614,
+          "su2_skin_friction": 0.2412,
+          "compressible_v1_cd_off": 0.46436,
+          "compressible_v1_pressure": 0.21848,
+          "compressible_v1_friction_plus_form": 0.24589,
+          "diff_vs_compressible_v1_pct": -7.97,
+          "iterations": 780,
+          "log_rms_density": -7.505,
+          "cd_range": 0.000329
+        },
+        {
+          "mach": 0.95,
+          "reynolds_diameter": 1106617.5,
+          "su2_cd": 0.47398,
+          "su2_cd_pressure": 0.24424,
+          "su2_skin_friction": 0.22975,
+          "compressible_v1_cd_off": 0.52704,
+          "compressible_v1_pressure": 0.29283,
+          "compressible_v1_friction_plus_form": 0.23421,
+          "diff_vs_compressible_v1_pct": -10.07,
+          "iterations": 607,
+          "log_rms_density": -7.137,
+          "cd_range": 0.000433
+        },
+        {
+          "mach": 1.05,
+          "reynolds_diameter": 1223103.5,
+          "su2_cd": 0.55556,
+          "su2_cd_pressure": 0.33292,
+          "su2_skin_friction": 0.22264,
+          "compressible_v1_cd_off": 0.59573,
+          "compressible_v1_pressure": 0.36876,
+          "compressible_v1_friction_plus_form": 0.22698,
+          "diff_vs_compressible_v1_pct": -6.74,
+          "iterations": 632,
+          "log_rms_density": -6.749,
+          "cd_range": 0.000584
+        },
+        {
+          "mach": 1.2,
+          "reynolds_diameter": 1397832.6,
+          "su2_cd": 0.49994,
+          "su2_cd_pressure": 0.28736,
+          "su2_skin_friction": 0.21258,
+          "compressible_v1_cd_off": 0.54826,
+          "compressible_v1_pressure": 0.33153,
+          "compressible_v1_friction_plus_form": 0.21673,
+          "diff_vs_compressible_v1_pct": -8.81,
+          "iterations": 596,
+          "log_rms_density": -6.854,
+          "cd_range": 0.000502
+        },
+        {
+          "mach": 1.5,
+          "reynolds_diameter": 1747290.7,
+          "su2_cd": 0.44482,
+          "su2_cd_pressure": 0.2507,
+          "su2_skin_friction": 0.19412,
+          "compressible_v1_cd_off": 0.45765,
+          "compressible_v1_pressure": 0.25974,
+          "compressible_v1_friction_plus_form": 0.19791,
+          "diff_vs_compressible_v1_pct": -2.8,
+          "iterations": 635,
+          "log_rms_density": -6.79,
+          "cd_range": 0.000438
+        },
+        {
+          "mach": 2.0,
+          "reynolds_diameter": 2329721.0,
+          "su2_cd": 0.38035,
+          "su2_cd_pressure": 0.21313,
+          "su2_skin_friction": 0.16722,
+          "compressible_v1_cd_off": 0.37,
+          "compressible_v1_pressure": 0.1995,
+          "compressible_v1_friction_plus_form": 0.17049,
+          "diff_vs_compressible_v1_pct": 2.8,
+          "iterations": 608,
+          "log_rms_density": -6.714,
+          "cd_range": 0.000375
+        },
+        {
+          "mach": 2.5,
+          "reynolds_diameter": 2912151.2,
+          "su2_cd": 0.32962,
+          "su2_cd_pressure": 0.18505,
+          "su2_skin_friction": 0.14457,
+          "compressible_v1_cd_off": 0.31236,
+          "compressible_v1_pressure": 0.16496,
+          "compressible_v1_friction_plus_form": 0.14741,
+          "diff_vs_compressible_v1_pct": 5.53,
+          "iterations": 551,
+          "log_rms_density": -6.993,
+          "cd_range": 4.4e-05
+        },
+        {
+          "mach": 3.0,
+          "reynolds_diameter": 3494581.4,
+          "su2_cd": 0.28759,
+          "su2_cd_pressure": 0.16188,
+          "su2_skin_friction": 0.12571,
+          "compressible_v1_cd_off": 0.27032,
+          "compressible_v1_pressure": 0.14215,
+          "compressible_v1_friction_plus_form": 0.12818,
+          "diff_vs_compressible_v1_pct": 6.39,
+          "iterations": 551,
+          "log_rms_density": -7.133,
+          "cd_range": 2.6e-05
+        }
+      ]
+    },
+    "hexagonal_standard": {
+      "cells": 40764,
+      "nodes": 9765,
+      "min_sicn": 0.001866,
+      "samples": [
+        {
+          "mach": 0.3,
+          "reynolds_diameter": 349458.1,
+          "su2_cd": 0.47664,
+          "su2_cd_pressure": 0.17828,
+          "su2_skin_friction": 0.29836,
+          "compressible_v1_cd_off": 0.43609,
+          "compressible_v1_pressure": 0.13198,
+          "compressible_v1_friction_plus_form": 0.3041,
+          "diff_vs_compressible_v1_pct": 9.3,
+          "iterations": 451,
+          "log_rms_density": -5.99,
+          "cd_range": 0.000213
+        },
+        {
+          "mach": 0.8,
+          "reynolds_diameter": 931888.4,
+          "su2_cd": 0.45568,
+          "su2_cd_pressure": 0.21447,
+          "su2_skin_friction": 0.2412,
+          "compressible_v1_cd_off": 0.46436,
+          "compressible_v1_pressure": 0.21848,
+          "compressible_v1_friction_plus_form": 0.24589,
+          "diff_vs_compressible_v1_pct": -1.87,
+          "iterations": 814,
+          "log_rms_density": -7.498,
+          "cd_range": 0.000378
+        },
+        {
+          "mach": 1.05,
+          "reynolds_diameter": 1223103.5,
+          "su2_cd": 0.59772,
+          "su2_cd_pressure": 0.37508,
+          "su2_skin_friction": 0.22264,
+          "compressible_v1_cd_off": 0.59573,
+          "compressible_v1_pressure": 0.36876,
+          "compressible_v1_friction_plus_form": 0.22698,
+          "diff_vs_compressible_v1_pct": 0.33,
+          "iterations": 619,
+          "log_rms_density": -6.369,
+          "cd_range": 0.000634
+        },
+        {
+          "mach": 1.2,
+          "reynolds_diameter": 1397832.6,
+          "su2_cd": 0.53894,
+          "su2_cd_pressure": 0.32636,
+          "su2_skin_friction": 0.21258,
+          "compressible_v1_cd_off": 0.54826,
+          "compressible_v1_pressure": 0.33153,
+          "compressible_v1_friction_plus_form": 0.21673,
+          "diff_vs_compressible_v1_pct": -1.7,
+          "iterations": 551,
+          "log_rms_density": -6.546,
+          "cd_range": 0.000345
+        },
+        {
+          "mach": 1.5,
+          "reynolds_diameter": 1747290.7,
+          "su2_cd": 0.48191,
+          "su2_cd_pressure": 0.28779,
+          "su2_skin_friction": 0.19412,
+          "compressible_v1_cd_off": 0.45765,
+          "compressible_v1_pressure": 0.25974,
+          "compressible_v1_friction_plus_form": 0.19791,
+          "diff_vs_compressible_v1_pct": 5.3,
+          "iterations": 680,
+          "log_rms_density": -6.728,
+          "cd_range": 0.000502
+        },
+        {
+          "mach": 2.0,
+          "reynolds_diameter": 2329721.0,
+          "su2_cd": 0.41639,
+          "su2_cd_pressure": 0.24917,
+          "su2_skin_friction": 0.16722,
+          "compressible_v1_cd_off": 0.37,
+          "compressible_v1_pressure": 0.1995,
+          "compressible_v1_friction_plus_form": 0.17049,
+          "diff_vs_compressible_v1_pct": 12.54,
+          "iterations": 557,
+          "log_rms_density": -6.623,
+          "cd_range": 0.00044
+        },
+        {
+          "mach": 2.5,
+          "reynolds_diameter": 2912151.2,
+          "su2_cd": 0.36367,
+          "su2_cd_pressure": 0.2191,
+          "su2_skin_friction": 0.14457,
+          "compressible_v1_cd_off": 0.31236,
+          "compressible_v1_pressure": 0.16496,
+          "compressible_v1_friction_plus_form": 0.14741,
+          "diff_vs_compressible_v1_pct": 16.43,
+          "iterations": 551,
+          "log_rms_density": -6.633,
+          "cd_range": 0.000239
+        }
+      ]
+    },
+    "square_standard": {
+      "cells": 40636,
+      "nodes": 9747,
+      "min_sicn": 0.001866,
+      "samples": [
+        {
+          "mach": 0.3,
+          "reynolds_diameter": 349458.1,
+          "su2_cd": 0.61877,
+          "su2_cd_pressure": 0.32041,
+          "su2_skin_friction": 0.29836,
+          "compressible_v1_cd_off": 0.43609,
+          "compressible_v1_pressure": 0.13198,
+          "compressible_v1_friction_plus_form": 0.3041,
+          "diff_vs_compressible_v1_pct": 41.89,
+          "iterations": 451,
+          "log_rms_density": -6.165,
+          "cd_range": 0.002597
+        },
+        {
+          "mach": 0.8,
+          "reynolds_diameter": 931888.4,
+          "su2_cd": 0.5768,
+          "su2_cd_pressure": 0.33559,
+          "su2_skin_friction": 0.2412,
+          "compressible_v1_cd_off": 0.46436,
+          "compressible_v1_pressure": 0.21848,
+          "compressible_v1_friction_plus_form": 0.24589,
+          "diff_vs_compressible_v1_pct": 24.21,
+          "iterations": 596,
+          "log_rms_density": -7.441,
+          "cd_range": 0.00059
+        },
+        {
+          "mach": 1.05,
+          "reynolds_diameter": 1223103.5,
+          "su2_cd": 0.72595,
+          "su2_cd_pressure": 0.50331,
+          "su2_skin_friction": 0.22264,
+          "compressible_v1_cd_off": 0.59573,
+          "compressible_v1_pressure": 0.36876,
+          "compressible_v1_friction_plus_form": 0.22698,
+          "diff_vs_compressible_v1_pct": 21.86,
+          "iterations": 551,
+          "log_rms_density": -6.789,
+          "cd_range": 0.000518
+        },
+        {
+          "mach": 1.2,
+          "reynolds_diameter": 1397832.6,
+          "su2_cd": 0.66101,
+          "su2_cd_pressure": 0.44843,
+          "su2_skin_friction": 0.21258,
+          "compressible_v1_cd_off": 0.54826,
+          "compressible_v1_pressure": 0.33153,
+          "compressible_v1_friction_plus_form": 0.21673,
+          "diff_vs_compressible_v1_pct": 20.57,
+          "iterations": 559,
+          "log_rms_density": -6.693,
+          "cd_range": 0.000781
+        },
+        {
+          "mach": 1.5,
+          "reynolds_diameter": 1747290.7,
+          "su2_cd": 0.60308,
+          "su2_cd_pressure": 0.40896,
+          "su2_skin_friction": 0.19412,
+          "compressible_v1_cd_off": 0.45765,
+          "compressible_v1_pressure": 0.25974,
+          "compressible_v1_friction_plus_form": 0.19791,
+          "diff_vs_compressible_v1_pct": 31.78,
+          "iterations": 551,
+          "log_rms_density": -5.589,
+          "cd_range": 0.00045
+        },
+        {
+          "mach": 2.0,
+          "reynolds_diameter": 2329721.0,
+          "su2_cd": 0.541,
+          "su2_cd_pressure": 0.37378,
+          "su2_skin_friction": 0.16722,
+          "compressible_v1_cd_off": 0.37,
+          "compressible_v1_pressure": 0.1995,
+          "compressible_v1_friction_plus_form": 0.17049,
+          "diff_vs_compressible_v1_pct": 46.22,
+          "iterations": 551,
+          "log_rms_density": -5.971,
+          "cd_range": 3.9e-05
+        },
+        {
+          "mach": 2.5,
+          "reynolds_diameter": 2912151.2,
+          "su2_cd": 0.48923,
+          "su2_cd_pressure": 0.34465,
+          "su2_skin_friction": 0.14457,
+          "compressible_v1_cd_off": 0.31236,
+          "compressible_v1_pressure": 0.16496,
+          "compressible_v1_friction_plus_form": 0.14741,
+          "diff_vs_compressible_v1_pct": 56.62,
+          "iterations": 631,
+          "log_rms_density": -5.526,
+          "cd_range": 0.000143
+        }
+      ]
+    },
+    "mesh_sensitivity": {
+      "preview_cells": 22328,
+      "standard_cells": 40471,
+      "fine_cells": 89040,
+      "comparison": [
+        {
+          "mach": 0.3,
+          "preview_cd": 0.50077,
+          "standard_cd": 0.46193,
+          "fine_cd": 0.42992,
+          "standard_vs_fine_pct": 7.45,
+          "preview_vs_fine_pct": 16.48
+        },
+        {
+          "mach": 1.05,
+          "preview_cd": 0.58881,
+          "standard_cd": 0.55556,
+          "fine_cd": 0.55008,
+          "standard_vs_fine_pct": 1.0,
+          "preview_vs_fine_pct": 7.04
+        },
+        {
+          "mach": 1.5,
+          "preview_cd": 0.46997,
+          "standard_cd": 0.44482,
+          "fine_cd": 0.43807,
+          "standard_vs_fine_pct": 1.54,
+          "preview_vs_fine_pct": 7.28
+        },
+        {
+          "mach": 2.5,
+          "preview_cd": 0.35138,
+          "standard_cd": 0.32962,
+          "fine_cd": 0.32013,
+          "standard_vs_fine_pct": 2.96,
+          "preview_vs_fine_pct": 9.76
+        }
+      ]
+    }
+  },
+  "pillar2_naca_rm_a53d02_free_flight": {
+    "source": "NACA RM A53D02 (James & Carros, 1953), Ames Supersonic Free-Flight Wind Tunnel",
+    "geometry": "1:1 scale STEP (D=6.35 mm, L=63.5 mm, L_N/D=4 tangent ogive, 4 fins t/c=0.04)",
+    "step_auto_detected_bevel_section": "hexagonal",
+    "step_auto_detected_blunt_section": "square",
+    "experimental_uncertainty_pct": 3.0,
+    "transition_note": "Figs. 7 & 15 report natural boundary-layer transition at Re_T ~ 1.6e6 on the 2.5-inch model: predominantly laminar for M <= 1.32 (explaining lower measured skin friction than UARC's fully turbulent model) and >55-63% turbulent for M >= 2.30.",
+    "beveled_fin_mach_sweep": [
+      {
+        "mach": 0.6,
+        "mach_experiment": 0.598,
+        "re_length_su2_1e6": 0.89,
+        "re_length_exp_1e6": 0.86,
+        "boundary_layer_experiment": "predominantly_laminar",
+        "exp_cd": 0.36,
+        "uarc_su2_cd_fully_turbulent": 0.3977,
+        "uarc_su2_cd_pressure": 0.1765,
+        "uarc_su2_skin_friction": 0.2212,
+        "delta_cd": 0.0377,
+        "relative_diff_pct": 10.48
+      },
+      {
+        "mach": 0.9,
+        "mach_experiment": 0.901,
+        "re_length_su2_1e6": 1.33,
+        "re_length_exp_1e6": 1.28,
+        "boundary_layer_experiment": "predominantly_laminar",
+        "exp_cd": 0.365,
+        "uarc_su2_cd_fully_turbulent": 0.417,
+        "uarc_su2_cd_pressure": 0.2196,
+        "uarc_su2_skin_friction": 0.1974,
+        "delta_cd": 0.052,
+        "relative_diff_pct": 14.25
+      },
+      {
+        "mach": 1.06,
+        "mach_experiment": 1.06,
+        "re_length_su2_1e6": 1.57,
+        "re_length_exp_1e6": 1.54,
+        "boundary_layer_experiment": "transitional_ReT_1.6e6",
+        "exp_cd": 0.536,
+        "uarc_su2_cd_fully_turbulent": 0.5273,
+        "uarc_su2_cd_pressure": 0.3403,
+        "uarc_su2_skin_friction": 0.1869,
+        "delta_cd": -0.0087,
+        "relative_diff_pct": -1.63
+      },
+      {
+        "mach": 1.32,
+        "mach_experiment": 1.32,
+        "re_length_su2_1e6": 1.95,
+        "re_length_exp_1e6": 1.9,
+        "boundary_layer_experiment": "transitional_ReT_1.6e6",
+        "exp_cd": 0.514,
+        "uarc_su2_cd_fully_turbulent": 0.476,
+        "uarc_su2_cd_pressure": 0.3043,
+        "uarc_su2_skin_friction": 0.1717,
+        "delta_cd": -0.038,
+        "relative_diff_pct": -7.39
+      },
+      {
+        "mach": 1.58,
+        "mach_experiment": 1.58,
+        "re_length_su2_1e6": 2.34,
+        "re_length_exp_1e6": 2.3,
+        "boundary_layer_experiment": "transitional_30pct_turbulent",
+        "exp_cd": 0.453,
+        "uarc_su2_cd_fully_turbulent": 0.4346,
+        "uarc_su2_cd_pressure": 0.2765,
+        "uarc_su2_skin_friction": 0.1581,
+        "delta_cd": -0.0184,
+        "relative_diff_pct": -4.07
+      },
+      {
+        "mach": 1.95,
+        "mach_experiment": 1.95,
+        "re_length_su2_1e6": 2.88,
+        "re_length_exp_1e6": 2.9,
+        "boundary_layer_experiment": "mixed_45pct_turbulent",
+        "exp_cd": 0.448,
+        "uarc_su2_cd_fully_turbulent": 0.3867,
+        "uarc_su2_cd_pressure": 0.2458,
+        "uarc_su2_skin_friction": 0.1408,
+        "delta_cd": -0.0613,
+        "relative_diff_pct": -13.68
+      },
+      {
+        "mach": 2.3,
+        "mach_experiment": 2.3,
+        "re_length_su2_1e6": 3.4,
+        "re_length_exp_1e6": 3.5,
+        "boundary_layer_experiment": "mostly_turbulent_55pct",
+        "exp_cd": 0.391,
+        "uarc_su2_cd_fully_turbulent": 0.3474,
+        "uarc_su2_cd_pressure": 0.2208,
+        "uarc_su2_skin_friction": 0.1266,
+        "delta_cd": -0.0436,
+        "relative_diff_pct": -11.14
+      },
+      {
+        "mach": 2.56,
+        "mach_experiment": 2.56,
+        "re_length_su2_1e6": 3.79,
+        "re_length_exp_1e6": 3.8,
+        "boundary_layer_experiment": "mostly_turbulent_60pct",
+        "exp_cd": 0.38,
+        "uarc_su2_cd_fully_turbulent": 0.3227,
+        "uarc_su2_cd_pressure": 0.2055,
+        "uarc_su2_skin_friction": 0.1172,
+        "delta_cd": -0.0573,
+        "relative_diff_pct": -15.08
+      },
+      {
+        "mach": 2.91,
+        "mach_experiment": 2.91,
+        "re_length_su2_1e6": 4.3,
+        "re_length_exp_1e6": 4.3,
+        "boundary_layer_experiment": "mostly_turbulent_63pct",
+        "exp_cd": 0.324,
+        "uarc_su2_cd_fully_turbulent": 0.2938,
+        "uarc_su2_cd_pressure": 0.1878,
+        "uarc_su2_skin_friction": 0.106,
+        "delta_cd": -0.0302,
+        "relative_diff_pct": -9.33
+      }
+    ],
+    "fig17_blunt_vs_bevel_leading_edge": [
+      {
+        "mach": 1.32,
+        "uarc_bevel_cd": 0.476,
+        "uarc_blunt_cd": 0.5114,
+        "uarc_delta_cd_blunt_minus_bevel": 0.0354,
+        "fig17_exp_delta_cd": null
+      },
+      {
+        "mach": 1.95,
+        "uarc_bevel_cd": 0.3867,
+        "uarc_blunt_cd": 0.4171,
+        "uarc_delta_cd_blunt_minus_bevel": 0.0304,
+        "fig17_exp_delta_cd": null
+      },
+      {
+        "mach": 2.3,
+        "uarc_bevel_cd": 0.3474,
+        "uarc_blunt_cd": 0.3746,
+        "uarc_delta_cd_blunt_minus_bevel": 0.0272,
+        "fig17_exp_delta_cd": 0.035
+      },
+      {
+        "mach": 2.91,
+        "uarc_bevel_cd": 0.2938,
+        "uarc_blunt_cd": 0.3161,
+        "uarc_delta_cd_blunt_minus_bevel": 0.0223,
+        "fig17_exp_delta_cd": 0.02
+      }
+    ]
+  },
+  "pillar3_naca_fineness3_nose_wave_drag": {
+    "sources": [
+      "NACA RM L53K17 (Stoney, 1954), fineness-3 free-flight nose wave drag, Re_L = 8-15e6",
+      "NACA RM A52H28 (Perkins & Jorgensen, 1952), fineness-3 wind-tunnel forebody pressure drag"
+    ],
+    "geometry": "D=50 mm, L_nose=150 mm (L_N/D=3.0), L_tube=300 mm, identical minimal 1 mm double-wedge fins",
+    "mach_comparisons": [
+      {
+        "mach": 0.8,
+        "su2_cd_total_by_nose": {
+          "conical": 0.3063,
+          "parabolic": 0.2955,
+          "ogive": 0.2998,
+          "lvhaack": 0.2853,
+          "vonkarman": 0.2954
+        },
+        "su2_cd_pressure_by_nose": {
+          "conical": 0.1982,
+          "parabolic": 0.1815,
+          "ogive": 0.1857,
+          "lvhaack": 0.1702,
+          "vonkarman": 0.182
+        },
+        "su2_isolated_nose_pressure_cd": {
+          "conical": 0.0591,
+          "parabolic": 0.0431,
+          "ogive": 0.0428,
+          "lvhaack": 0.0383,
+          "vonkarman": 0.038
+        },
+        "su2_delta_nose_pressure_vs_conical": {
+          "parabolic": -0.016,
+          "ogive": -0.0163,
+          "lvhaack": -0.0208,
+          "vonkarman": -0.0211
+        }
+      },
+      {
+        "mach": 1.05,
+        "su2_cd_total_by_nose": {
+          "conical": 0.4511,
+          "parabolic": 0.428,
+          "ogive": 0.4263,
+          "lvhaack": 0.4116,
+          "vonkarman": 0.411
+        },
+        "su2_cd_pressure_by_nose": {
+          "conical": 0.3513,
+          "parabolic": 0.3229,
+          "ogive": 0.321,
+          "lvhaack": 0.3053,
+          "vonkarman": 0.3064
+        },
+        "su2_isolated_nose_pressure_cd": {
+          "conical": 0.1461,
+          "parabolic": 0.119,
+          "ogive": 0.1173,
+          "lvhaack": 0.1062,
+          "vonkarman": 0.1058
+        },
+        "su2_delta_nose_pressure_vs_conical": {
+          "parabolic": -0.0271,
+          "ogive": -0.0288,
+          "lvhaack": -0.0399,
+          "vonkarman": -0.0403
+        },
+        "naca_exp_nose_pressure_cd": {
+          "conical": 0.163,
+          "parabolic": 0.088,
+          "lvhaack": 0.07,
+          "vonkarman": 0.068
+        },
+        "naca_exp_delta_nose_pressure_vs_conical": {
+          "parabolic": -0.075,
+          "lvhaack": -0.093,
+          "vonkarman": -0.095
+        }
+      },
+      {
+        "mach": 1.2,
+        "su2_cd_total_by_nose": {
+          "conical": 0.419,
+          "parabolic": 0.4274,
+          "ogive": 0.428,
+          "lvhaack": 0.415,
+          "vonkarman": 0.3995
+        },
+        "su2_cd_pressure_by_nose": {
+          "conical": 0.3238,
+          "parabolic": 0.3271,
+          "ogive": 0.3275,
+          "lvhaack": 0.3136,
+          "vonkarman": 0.2996
+        },
+        "su2_isolated_nose_pressure_cd": {
+          "conical": 0.1545,
+          "parabolic": 0.1597,
+          "ogive": 0.1591,
+          "lvhaack": 0.1491,
+          "vonkarman": 0.1351
+        },
+        "su2_delta_nose_pressure_vs_conical": {
+          "parabolic": 0.0052,
+          "ogive": 0.0046,
+          "lvhaack": -0.0054,
+          "vonkarman": -0.0195
+        },
+        "naca_exp_nose_pressure_cd": {
+          "conical": 0.144,
+          "parabolic": 0.111,
+          "lvhaack": 0.106,
+          "vonkarman": 0.084
+        },
+        "naca_exp_delta_nose_pressure_vs_conical": {
+          "parabolic": -0.033,
+          "lvhaack": -0.038,
+          "vonkarman": -0.06
+        }
+      },
+      {
+        "mach": 1.44,
+        "su2_cd_total_by_nose": {
+          "conical": 0.3762,
+          "parabolic": 0.4025,
+          "ogive": 0.4039,
+          "lvhaack": 0.3954,
+          "vonkarman": 0.3749
+        },
+        "su2_cd_pressure_by_nose": {
+          "conical": 0.2877,
+          "parabolic": 0.3092,
+          "ogive": 0.3105,
+          "lvhaack": 0.3011,
+          "vonkarman": 0.2821
+        },
+        "su2_isolated_nose_pressure_cd": {
+          "conical": 0.1429,
+          "parabolic": 0.1653,
+          "ogive": 0.1659,
+          "lvhaack": 0.1603,
+          "vonkarman": 0.1393
+        },
+        "su2_delta_nose_pressure_vs_conical": {
+          "parabolic": 0.0224,
+          "ogive": 0.023,
+          "lvhaack": 0.0174,
+          "vonkarman": -0.0036
+        },
+        "naca_exp_nose_pressure_cd": {
+          "conical": 0.118,
+          "lvhaack": 0.115,
+          "vonkarman": 0.09
+        },
+        "naca_exp_delta_nose_pressure_vs_conical": {
+          "lvhaack": -0.003,
+          "vonkarman": -0.028
+        }
+      },
+      {
+        "mach": 1.96,
+        "su2_cd_total_by_nose": {
+          "conical": 0.3145,
+          "parabolic": 0.3509,
+          "ogive": 0.351,
+          "lvhaack": 0.3468,
+          "vonkarman": 0.3239
+        },
+        "su2_cd_pressure_by_nose": {
+          "conical": 0.2388,
+          "parabolic": 0.2711,
+          "ogive": 0.2711,
+          "lvhaack": 0.2661,
+          "vonkarman": 0.2444
+        },
+        "su2_isolated_nose_pressure_cd": {
+          "conical": 0.1293,
+          "parabolic": 0.1621,
+          "ogive": 0.1617,
+          "lvhaack": 0.1606,
+          "vonkarman": 0.1357
+        },
+        "su2_delta_nose_pressure_vs_conical": {
+          "parabolic": 0.0328,
+          "ogive": 0.0325,
+          "lvhaack": 0.0313,
+          "vonkarman": 0.0064
+        },
+        "naca_exp_nose_pressure_cd": {
+          "conical": 0.103,
+          "lvhaack": 0.11,
+          "vonkarman": 0.083
+        },
+        "naca_exp_delta_nose_pressure_vs_conical": {
+          "lvhaack": 0.007,
+          "vonkarman": -0.02
+        }
+      }
+    ]
+  },
+  "pillar4_rasaero_ii_and_nasa_arcas": {
+    "caliber_isp_example_1": {
+      "source": "RASAero II Users Manual pp. 117-121, Figs. 140-145 (LOC/Precision Caliber ISP)",
+      "rasaero_subsonic_cp_in": 46.25,
+      "disclosure": "RASAero II Fig. 145 includes two 0.375 x 0.3438 in rail guides (adding ~0.04-0.05 parasitic Cd); UARC models the smooth hexagonal-fin airframe.",
+      "samples": [
+        {
+          "mach": 0.2,
+          "uarc_su2_clean_cd": 0.4827,
+          "uarc_cd_pressure": 0.173,
+          "uarc_skin_friction": 0.3097,
+          "rasaero_ii_with_rail_guides_cd": 0.425,
+          "delta_cd_clean_minus_rasaero": 0.0577,
+          "uarc_cp_from_nose_tip_in": 46.28
+        },
+        {
+          "mach": 0.4,
+          "uarc_su2_clean_cd": 0.4438,
+          "uarc_cd_pressure": 0.1708,
+          "uarc_skin_friction": 0.273,
+          "rasaero_ii_with_rail_guides_cd": 0.45,
+          "delta_cd_clean_minus_rasaero": -0.0062,
+          "uarc_cp_from_nose_tip_in": 46.4
+        },
+        {
+          "mach": 0.6,
+          "uarc_su2_clean_cd": 0.4305,
+          "uarc_cd_pressure": 0.179,
+          "uarc_skin_friction": 0.2514,
+          "rasaero_ii_with_rail_guides_cd": 0.468,
+          "delta_cd_clean_minus_rasaero": -0.0375,
+          "uarc_cp_from_nose_tip_in": 46.62
+        },
+        {
+          "mach": 0.8,
+          "uarc_su2_clean_cd": 0.4342,
+          "uarc_cd_pressure": 0.1993,
+          "uarc_skin_friction": 0.2349,
+          "rasaero_ii_with_rail_guides_cd": 0.483,
+          "delta_cd_clean_minus_rasaero": -0.0488,
+          "uarc_cp_from_nose_tip_in": 46.94
+        },
+        {
+          "mach": 0.9,
+          "uarc_su2_clean_cd": 0.4516,
+          "uarc_cd_pressure": 0.2241,
+          "uarc_skin_friction": 0.2275,
+          "rasaero_ii_with_rail_guides_cd": 0.535,
+          "delta_cd_clean_minus_rasaero": -0.0834,
+          "uarc_cp_from_nose_tip_in": 46.94
+        },
+        {
+          "mach": 1.05,
+          "uarc_su2_clean_cd": 0.5514,
+          "uarc_cd_pressure": 0.3341,
+          "uarc_skin_friction": 0.2173,
+          "rasaero_ii_with_rail_guides_cd": 0.715,
+          "delta_cd_clean_minus_rasaero": -0.1636,
+          "uarc_cp_from_nose_tip_in": 46.94
+        },
+        {
+          "mach": 1.2,
+          "uarc_su2_clean_cd": 0.5271,
+          "uarc_cd_pressure": 0.3194,
+          "uarc_skin_friction": 0.2077,
+          "rasaero_ii_with_rail_guides_cd": 0.675,
+          "delta_cd_clean_minus_rasaero": -0.1479,
+          "uarc_cp_from_nose_tip_in": 46.85
+        }
+      ]
+    },
+    "arcas_long_surrogate": {
+      "sources": [
+        "NASA TN D-4013 (1967) & NASA TN D-4014 (1967) half-scale ARCAS-Long wind-tunnel data",
+        "Rogers & Cooper, RASAero II Comparisons with ARCAS CP and CD Data, Slides 7, 12, 15, 19"
+      ],
+      "disclosure": "Physical wind-tunnel model and RASAero II input include a 1.81 in (0.80 D) aft boattail (1.00 D -> 0.65 D, reducing subsonic/supersonic base area by 58%) and 8 fin-anchor brackets. UARC models a flush cylindrical base of the same total length, nose, and double-wedge fins.",
+      "samples": [
+        {
+          "mach": 0.6,
+          "uarc_su2_flush_base_cd": 0.4661,
+          "uarc_cd_pressure": 0.179,
+          "uarc_skin_friction": 0.287,
+          "rasaero_ii_boattail_cd": 0.353,
+          "nasa_tn_d4013_d4014_wt_ca": 0.35,
+          "diff_vs_rasaero_pct": 32.03,
+          "diff_vs_nasa_wt_pct": 33.16,
+          "uarc_rocketpy_cp_pct_body": 79.8,
+          "rasaero_ii_cp_pct_body": 78.0
+        },
+        {
+          "mach": 0.8,
+          "uarc_su2_flush_base_cd": 0.4638,
+          "uarc_cd_pressure": 0.1957,
+          "uarc_skin_friction": 0.2681,
+          "rasaero_ii_boattail_cd": 0.362,
+          "nasa_tn_d4013_d4014_wt_ca": 0.375,
+          "diff_vs_rasaero_pct": 28.12,
+          "diff_vs_nasa_wt_pct": 23.68,
+          "uarc_rocketpy_cp_pct_body": 80.4,
+          "rasaero_ii_cp_pct_body": 78.0
+        },
+        {
+          "mach": 1.05,
+          "uarc_su2_flush_base_cd": 0.5524,
+          "uarc_cd_pressure": 0.3044,
+          "uarc_skin_friction": 0.248,
+          "rasaero_ii_boattail_cd": 0.607,
+          "nasa_tn_d4013_d4014_wt_ca": 0.74,
+          "diff_vs_rasaero_pct": -9.0,
+          "diff_vs_nasa_wt_pct": -25.36,
+          "uarc_rocketpy_cp_pct_body": 80.4,
+          "rasaero_ii_cp_pct_body": 80.2
+        },
+        {
+          "mach": 1.2,
+          "uarc_su2_flush_base_cd": 0.5147,
+          "uarc_cd_pressure": 0.2776,
+          "uarc_skin_friction": 0.237,
+          "rasaero_ii_boattail_cd": 0.607,
+          "nasa_tn_d4013_d4014_wt_ca": 0.606,
+          "diff_vs_rasaero_pct": -15.21,
+          "diff_vs_nasa_wt_pct": -15.07,
+          "uarc_rocketpy_cp_pct_body": 80.2,
+          "rasaero_ii_cp_pct_body": 80.8
+        },
+        {
+          "mach": 1.8,
+          "uarc_su2_flush_base_cd": 0.4218,
+          "uarc_cd_pressure": 0.2234,
+          "uarc_skin_friction": 0.1984,
+          "rasaero_ii_boattail_cd": 0.45,
+          "nasa_tn_d4013_d4014_wt_ca": 0.508,
+          "diff_vs_rasaero_pct": -6.26,
+          "diff_vs_nasa_wt_pct": -16.96,
+          "uarc_rocketpy_cp_pct_body": 77.4,
+          "rasaero_ii_cp_pct_body": 77.0
+        },
+        {
+          "mach": 2.3,
+          "uarc_su2_flush_base_cd": 0.3628,
+          "uarc_cd_pressure": 0.1913,
+          "uarc_skin_friction": 0.1716,
+          "rasaero_ii_boattail_cd": 0.378,
+          "nasa_tn_d4013_d4014_wt_ca": 0.41,
+          "diff_vs_rasaero_pct": -4.01,
+          "diff_vs_nasa_wt_pct": -11.51,
+          "uarc_rocketpy_cp_pct_body": 75.1,
+          "rasaero_ii_cp_pct_body": 73.2
+        },
+        {
+          "mach": 2.96,
+          "uarc_su2_flush_base_cd": 0.3037,
+          "uarc_cd_pressure": 0.1611,
+          "uarc_skin_friction": 0.1426,
+          "rasaero_ii_boattail_cd": 0.326,
+          "nasa_tn_d4013_d4014_wt_ca": 0.335,
+          "diff_vs_rasaero_pct": -6.84,
+          "diff_vs_nasa_wt_pct": -9.35,
+          "uarc_rocketpy_cp_pct_body": 72.3,
+          "rasaero_ii_cp_pct_body": 68.8
+        }
+      ]
+    }
+  }
+}

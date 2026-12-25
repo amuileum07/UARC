@@ -110,15 +110,17 @@ def main() -> None:
                 ),
             )
             stop_history_events = None
+            bridge = None
             try:
+                bridge = DesktopBridge(
+                    jobs,
+                    initial_design=initial_design,
+                    library_dir=data_dir / "libraries",
+                )
                 window = webview.create_window(
                     "UARC",
                     url=entry,
-                    js_api=DesktopBridge(
-                        jobs,
-                        initial_design=initial_design,
-                        library_dir=data_dir / "libraries",
-                    ),
+                    js_api=bridge,
                     width=1280,
                     height=800,
                 )
@@ -137,6 +139,8 @@ def main() -> None:
                 webview.start(gui=renderer)
                 logging.getLogger(__name__).info("Native webview event loop stopped")
             finally:
+                if bridge is not None:
+                    bridge.cancel_su2()
                 if stop_history_events is not None:
                     stop_history_events()
                 jobs.close()

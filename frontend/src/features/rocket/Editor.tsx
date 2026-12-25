@@ -16,6 +16,7 @@ import { geometryGuide } from "../../lib/geometry";
 import { AssemblyEditor, FlightEditor, MotorEditor } from "./Settings";
 import { OpenRocketImporter } from "./OpenRocket";
 import { CadImporter, CadPlacement } from "./CadAssembly";
+import { StepRocket } from "./StepRocket";
 import { MaterialsEditor, SurfaceFinishEditor } from "./Materials";
 
 function DeleteComponent() {
@@ -162,6 +163,7 @@ export function Explorer() {
           </button>
         ))}
       </div>
+      <StepRocket />
       <CadImporter />
       <OpenRocketImporter />
       <h3>저장한 설계</h3>

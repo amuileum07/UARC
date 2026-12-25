@@ -267,6 +267,25 @@ p {
   cursor: pointer;
   font-weight: 600;
 }
+.step-rocket .step-part {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  font-variant-numeric: tabular-nums;
+}
+.step-rocket ul {
+  padding-inline-start: 18px;
+}
+.step-rocket li + li {
+  margin-top: 6px;
+}
+.su2-controls input {
+  min-width: 0;
+  width: 100%;
+}
+.su2-table {
+  overflow-x: auto;
+  font-variant-numeric: tabular-nums;
+}
 .library-panel details {
   padding: 8px 0;
   border-top: 1px solid var(--border);
@@ -561,6 +580,8 @@ th {
   color: var(--muted);
   font-weight: 500;
 }
+.su2-table th,
+.su2-table td,
 .weather-table th,
 .weather-table td {
   padding: 5px;

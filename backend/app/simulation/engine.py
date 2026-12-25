@@ -199,10 +199,16 @@ def build_rocket(
             "parachutes",
             "rail_buttons",
             "automatic_drag",
+            "su2_drag",
             "component_drag",
         }
     )
-    if config.automatic_drag is not None:
+    if config.su2_drag is not None:
+        from app.su2_drag import Su2Function
+
+        options["power_off_drag"] = Su2Function(config.su2_drag)
+        options["power_on_drag"] = Su2Function(config.su2_drag)
+    elif config.automatic_drag is not None:
         from app.aerodynamics import DragFunction
 
         options["power_off_drag"] = DragFunction(config.automatic_drag, powered=False)

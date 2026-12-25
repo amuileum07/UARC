@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field, field_validator, model_validator
 
-from .aerodynamics import AutomaticDrag, DragIncrements, DragReport
+from .aerodynamics import AutomaticDrag, DragIncrements, DragReport, FinSection, Su2Drag
 from .circuit import Circuit
 from .common import (
     EngineConfig,
@@ -28,6 +28,7 @@ from .rocket import (
     RailButtonsConfig,
     SurfaceConfig,
     TailConfig,
+    TrapezoidalFinsConfig,
 )
 from .simulation import FlightConfig, SimulationConfig
 
@@ -82,6 +83,7 @@ class SurfaceDesign(MaterialComponent):
     thickness: Positive = Field(
         description="Fin plate thickness or radial nose/tail wall thickness, m."
     )
+    fin_section: FinSection | None = Field(default=None, exclude_if=lambda v: v is None)
 
     @model_validator(mode="after")
     def valid_geometry(self):
@@ -89,6 +91,15 @@ class SurfaceDesign(MaterialComponent):
             raise ValueError(
                 "Parametric designs currently use axial surface positions."
             )
+        if self.fin_section is not None:
+            if not self.surface.surface_type.endswith("_fins"):
+                raise ValueError("fin_section applies only to fin surfaces.")
+            if self.fin_section != "square" and not isinstance(
+                self.surface, TrapezoidalFinsConfig
+            ):
+                raise ValueError(
+                    "쐐기·육각 핀 단면은 사다리꼴 또는 삼각 핀에서만 지원합니다."
+                )
         if isinstance(self.surface, NoseConeConfig):
             radius = self.surface.base_radius or self.surface.rocket_radius
             if self.thickness > radius:
@@ -224,10 +235,26 @@ class MassOverrides(EngineConfig):
         return _inertia(value) if value is not None else None
 
 
+class StepAirframe(EngineConfig):
+    """Import provenance. The editable component parameters drive future runs."""
+
+    filename: Annotated[str, Field(min_length=1, max_length=255)]
+    sha256: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+    axis: tuple[Number, Number, Number]
+    origin_m: tuple[Number, Number, Number]
+    component_solids: dict[str, list[int]]
+    excluded_solids: list[int]
+    nose_error_fraction: NonNegative
+    notes: list[str]
+
+
 class RocketDesign(EngineConfig):
     """SI units; axis-centered components, body stations increase tail to nose."""
 
     schema_version: Literal[1] = 1
+    step_airframe: StepAirframe | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
     circuit: Circuit | None = Field(default=None, exclude_if=lambda v: v is None)
     name: Annotated[str, Field(min_length=1, max_length=128)]
     materials: Annotated[dict[str, MaterialConfig], Field(max_length=64)] = Field(
@@ -242,6 +269,7 @@ class RocketDesign(EngineConfig):
     power_off_drag: NonNegativeCurve
     power_on_drag: NonNegativeCurve
     automatic_drag: AutomaticDrag | None = None
+    su2_drag: Su2Drag | None = Field(default=None, exclude_if=lambda v: v is None)
     component_drag: DragIncrements = Field(
         default_factory=list, exclude_if=lambda v: not v
     )
@@ -250,6 +278,10 @@ class RocketDesign(EngineConfig):
 
     @model_validator(mode="after")
     def consistent_design(self):
+        if self.su2_drag is not None and (
+            self.automatic_drag or self.component_drag or not self.step_airframe
+        ):
+            raise ValueError("SU2 전체 항력은 STEP 설계에서 단독으로 사용하세요.")
         ids = [component.id for component in self.components]
         if len(set(ids)) != len(ids):
             raise ValueError("Component IDs must be unique.")
@@ -338,6 +370,11 @@ class DesignReport(EngineConfig):
 
 class DesignPreview(EngineConfig):
     simulation: SimulationConfig
+    mass_properties: DesignReport
+
+
+class StepRocketImport(EngineConfig):
+    design: RocketDesign
     mass_properties: DesignReport
 
 

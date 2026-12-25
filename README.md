@@ -29,6 +29,14 @@ PyPI; it updates after publication without editing this README.
 - [Import a schematic or pin map](./docs/FLIGHT_SENSOR_INTEGRATION_KO.md)
   to select sensor presets and offline radio profiles for the current rocket.
   Try the [example pin map](./examples/avionics-pinmap.csv).
+- [Convert a complete rocket STEP](./docs/STEP_ROCKET_KO.md) into editable
+  tubes, a nose cone and fin sets (including automatic `square`, `double_wedge`
+  and `hexagonal` fin cross-section recognition), mesh and solve whole-airframe
+  3D RANS-SA pressure drag with local Gmsh and SU2 combined with flight-altitude
+  compressible turbulent skin friction up to Mach 3, and launch a flight
+  simulation with the current motor and site. Try the
+  [sample STEP](./examples/rocket.step) or open the
+  [converted design](./examples/rocket.uarc) without CAD or CFD dependencies.
 - [Import STL parts and rigid STEP assemblies](./docs/DESIGN_INPUTS_KO.md),
   position and rotate them in 3D, and include their mass and inertia in flight.
   STEP conversion requires the optional Python CAD dependency.
@@ -144,27 +152,91 @@ uarc-data --help
 
 ## Model scope
 
-UARC is under active development. Automatic drag estimates have restricted
-geometry and Mach ranges; whole-vehicle accuracy is not established by the
-component checks. Terrain resolution, height reference and weather coverage
-affect flight and landing predictions. See the
-[aerodynamic model](./docs/AERODYNAMICS.md),
-[design conventions](./docs/DESIGN.md) and
-[recorded validation](./docs/VALIDATION.md) for the supported ranges and evidence.
+UARC is an engineering preliminary-design tool under active development. Terrain
+resolution, vertical datum and weather coverage affect trajectory and landing
+predictions, and aerodynamic models must only be trusted inside their verified
+physical envelopes. Full equations, comparison tables and raw audit data are in
+[docs/AERODYNAMICS.md](./docs/AERODYNAMICS.md),
+[docs/STEP_ROCKET_KO.md](./docs/STEP_ROCKET_KO.md),
+[docs/VALIDATION.md](./docs/VALIDATION.md) and
+[docs/validation/su2_highspeed_audit.json](./docs/validation/su2_highspeed_audit.json).
+
+### Verified / reliable aerodynamic scope
+
+- **Whole-rocket SU2 CFD (`su2_rans_sa_v1`, Mach 0.05–3.0, coasting, `α = 0°`):**
+  reliable to roughly **5–12%** for zero-incidence coasting axial drag (`Cd0`)
+  on smooth single-diameter cylindrical airframes (`L/D ≥ 5`) with any supported
+  sharp nose (`conical`, `ogive`, `parabolic`, `elliptical`, `lvhaack`,
+  `vonkarman`) and one equal-spaced radial fin set (3–16 uncanted fins) **when
+  the actual machined fin cross-section (`double_wedge` or `hexagonal`) is
+  selected or recognized from STEP**. Across 85 converged 3D RANS-SA benchmark
+  runs with zero tuned constants, UARC matched 1:1 NACA RM A53D02 free-flight
+  measurements within `−1.6%` to `−11.1%` (`Mach 1.06–2.91`, plus Fig. 17's
+  blunt-vs-beveled fin leading-edge `ΔCd0`), supersonic RASAero II `ARCAS-Long`
+  power-off `Cd0` within `−4.0%` to `−9.0%` (`Mach 1.05–2.96`), RASAero II
+  `Caliber ISP` subsonic `CP` to `0.06%`, and NACA RM L53K17's transonic nose
+  wave-drag hierarchy (`Von Kármán < LV-Haack < Ogive < Parabolic << Conical`
+  at `Mach 1.05`), with `1.0–3.0%` `standard`-vs-`fine` mesh sensitivity in
+  transonic/supersonic flow. Flight callbacks adjust compressible turbulent skin
+  friction dynamically for local altitude Reynolds number `Re_D(t)` and
+  equivalent sand-grain roughness `ks`.
+- **Compressible analytical/semi-empirical model (`compressible_v1`, Mach 0–3.0):**
+  restricted to sharp `conical` noses (`L_N/D = 3–10`), contiguous equal-radius
+  tubes and 3/4 thin sharp `double_wedge` trapezoidal fins (`t/c ≤ 0.05`,
+  midchord sweep within `±10°`). Component building blocks are verified against
+  NASA SP-3004 Taylor–Maccoll cone tables (`≤ 0.055%`), NACA TN 1371 2D double
+  wedges (`≤ 0.68%`) and Herrin & Dutton `Mach 2.46` cylindrical base drag
+  (`−0.37%`); transonic joins and 2D strip fins remain preliminary estimates
+  without 3D fin-body interference.
+- **Subsonic preliminary model (`subsonic_v1`, Mach 0–0.7):** pointed-nose,
+  equal-radius cylindrical bodies with thin streamlined trapezoidal or
+  elliptical fins (`−0.8%` to `−1.5%` finless and `±6.6–10.0%` finned vs
+  OpenRocket 24.12); flights exceeding Mach 0.7 halt explicitly.
+
+### Out-of-scope / unreliable regimes (use measured curves or external CFD)
+
+- **Square-edged CAD fins used in transonic/supersonic flight:** leaving
+  unbeveled `square` fin sections in `su2_rans_sa_v1` when the physical rocket
+  has wedge or beveled edges creates detached leading-edge bow shocks that
+  overpredict supersonic total drag by **`+42%` to `+57%`**.
+- **Powered exhaust-plume / base interaction (`power-on` drag):** `su2_rans_sa_v1`
+  applies closed-base pressure drag to both thrust phases, and `compressible_v1`
+  / `subsonic_v1` only exclude nozzle exit area geometrically without jet
+  pressure ratio, temperature or plume-wake coupling.
+- **Non-zero angle of attack (`α > 0°`), fin cant and separated flow:**
+  automatic and SU2 drag models compute `α = 0°` axial `Cd0` only; induced
+  drag, roll/cant aerodynamics, high-incidence vortex separation, aeroheating
+  and aeroelasticity are unmodeled.
+- **Boattails, diameter steps and external protuberances:** transitions, aft
+  boattails (for example, ARCAS's `58%` base-area reduction in subsonic flow),
+  rail buttons/guides, launch lugs, camera shrouds, fin brackets and deployed
+  airbrakes are excluded from the smooth cylindrical baseline (add paired CFD
+  increments via [`component_drag`](./docs/DESIGN_INPUTS_KO.md) or supply manual
+  drag curves).
+- **Laminar boundary-layer regimes (`Re_L < 1.6×10⁶`) and `Mach ≥ 2` Haack-tip
+  bow-shock smearing:** skin friction assumes fully turbulent flow from the nose
+  tip (overpredicting subsonic drag on small laminar tunnel models by
+  `+10–14%`), and unstructured tetrahedral grids without shock-aligned tip
+  adaptation smear infinite-slope (`r ∝ x^(3/4)`) Haack/Von Kármán nose tips by
+  `ΔCd ≈ +0.02–0.03` at `Mach ≥ 2`.
+- **Mach > 3.0 (or exceeding the solved SU2 table limit):** not extrapolated;
+  flight integration stops with an explicit error.
 
 ## Development roadmap
 
-- **Aerodynamic validation.** Compare the transonic, finite-fin and powered
-  drag predictions with independent measurements on matched geometries.
-  Run paired [SU2](https://su2code.github.io/) studies on actual components,
-  check mesh convergence and validate drag across airbrake deployment angles.
+- **Aerodynamic extensions.** Model powered exhaust-plume base interaction,
+  aft boattails and diameter transitions, angle-of-attack induced drag, shock-
+  adapted nose-tip meshing above Mach 2, and validate paired
+  [SU2](https://su2code.github.io/) drag increments across airbrake deployment
+  angles.
 - **Hardware verification.** Measure sensor and 200 Hz loop timing on the
   target boards, review the simultaneous sensor outage response and check
   isolation of test inputs from physical outputs in the original firmware.
 - **Flight data validation.** Compare Monte Carlo predictions with independent
   flight records and quantify correlations between measured inputs.
 - **CAD assembly.** Support off-axis mass placement, per-solid materials in
-  rigid groups, joint constraints and interference checks.
+  rigid groups, joint constraints and interference checks. Extend whole-rocket
+  recognition to transitions, boattails and nonuniform fin sections.
 
 ## Documentation and development
 

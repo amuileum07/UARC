@@ -24,7 +24,9 @@ from app.schemas import (
     WeatherRequest,
     WeatherTable,
 )
+from app.schemas.aerodynamics import Su2Options
 from app.schemas.analysis import SensorPreset
+from app.schemas.design import StepRocketImport
 from app.schemas.diagnostics import FrontendError
 from app.schemas.libraries import (
     ArduinoInstall,
@@ -91,6 +93,8 @@ def main():
         OpenRocketImport,
         OpenRocketOptions,
         DesignPreview,
+        StepRocketImport,
+        Su2Options,
         DesignReport,
         RunRecord,
         SavedDesignRecord,

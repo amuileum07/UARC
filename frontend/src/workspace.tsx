@@ -101,6 +101,7 @@ export function WorkspaceProvider({
   const [mapMode, setMapMode] = useState<"design" | "result">("design");
   const [pickingSite, setPickingSite] = useState(false);
   const pendingRun = useRef(false);
+  const importedRun = useRef<RocketDesign | null>(null);
   const fieldIssue = useCallback(
     (key: string, message: string) =>
       setProblems((old) => {
@@ -365,21 +366,26 @@ export function WorkspaceProvider({
     autoWeather.push(JSON.parse(weatherQuery));
   }, [autoWeather, weatherQuery, fieldIssue]);
   useEffect(() => () => autoWeather.dispose(), [autoWeather]);
-  const replace = useCallback(
-    (value: RocketDesign, saved = false) => {
+  const replace: Workspace["replace"] = useCallback(
+    (value: RocketDesign, saved = false, stepAction?: "apply" | "run") => {
       if (dirty && !window.confirm("저장하지 않은 편집 내용을 바꿀까요?"))
         return;
-      autoTerrain.push(null);
-      autoWeather.push(null);
-      setTerrainSource(
-        value.environment.terrain?.provider === "unknown"
-          ? "local"
-          : value.environment.terrain?.provider || "aws",
-      );
+      // A STEP conversion keeps the current site and pending weather requests.
+      if (!stepAction) {
+        autoTerrain.push(null);
+        autoWeather.push(null);
+        setTerrainSource(
+          value.environment.terrain?.provider === "unknown"
+            ? "local"
+            : value.environment.terrain?.provider || "aws",
+        );
+      }
       const normalized = editDesign(value, ["environment"], value.environment);
+      importedRun.current = stepAction === "run" ? normalized : null;
+      setPreviewState("pending");
       setDesign(normalized);
       setDirty(!saved || normalized.environment !== value.environment);
-      setSelection(value.components[0].id);
+      setSelection(stepAction ? "assembly" : value.components[0].id);
       setMapMode("design");
       setPickingSite(false);
     },
@@ -448,6 +454,18 @@ export function WorkspaceProvider({
       selectRun,
     ],
   );
+  useEffect(() => {
+    // Run only the exact design the user reviewed, once its own preview is ready.
+    if (!importedRun.current) return;
+    if (importedRun.current !== design || previewState === "invalid") {
+      importedRun.current = null;
+      return;
+    }
+    if (previewState === "ready" && preview?.design === design) {
+      importedRun.current = null;
+      void run();
+    }
+  }, [design, preview, previewState, run]);
   const loadTerrain: Workspace["loadTerrain"] = useCallback(
     (options, local) =>
       act(async () => {

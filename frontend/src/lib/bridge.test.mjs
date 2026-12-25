@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import {
+  desktopApi,
   getDesign,
   getDesignReport,
   installLibrary,
@@ -135,4 +136,51 @@ test("waits when pywebview has created its API object but not registered methods
   window.pywebview.api.validate_config = async () => ({ elevation: 120 });
   window.dispatchEvent(new Event("pywebviewready"));
   assert.deepEqual(await result, { elevation: 120 });
+});
+
+test("exposes whole-rocket STEP import and SU2 CFD lifecycle methods over JSON", async () => {
+  const calls = [];
+  globalThis.window = {
+    pywebview: {
+      api: {
+        import_step_rocket: async (payload) => {
+          calls.push(["import_step_rocket", JSON.parse(payload)]);
+          return { design: { name: "rocket" }, mass_properties: {} };
+        },
+        solve_su2: async (payload, options) => {
+          calls.push(["solve_su2", JSON.parse(payload), JSON.parse(options)]);
+          return { design: { name: "rocket" }, mass_properties: {} };
+        },
+        su2_status: async () => "SU2 · Mach 0.3 (3/4)",
+        cancel_su2: async () => {
+          calls.push(["cancel_su2"]);
+        },
+      },
+    },
+  };
+  const api = await desktopApi();
+  assert.equal(
+    (await api.import_step_rocket('{"name":"tpl"}')).design.name,
+    "rocket",
+  );
+  assert.equal(
+    (
+      await api.solve_su2(
+        '{"name":"rocket"}',
+        '{"mach":[0.05,0.1,0.3,0.5],"level":"standard","iterations":1500}',
+      )
+    ).design.name,
+    "rocket",
+  );
+  assert.equal(await api.su2_status(), "SU2 · Mach 0.3 (3/4)");
+  await api.cancel_su2();
+  assert.deepEqual(calls, [
+    ["import_step_rocket", { name: "tpl" }],
+    [
+      "solve_su2",
+      { name: "rocket" },
+      { mach: [0.05, 0.1, 0.3, 0.5], level: "standard", iterations: 1500 },
+    ],
+    ["cancel_su2"],
+  ]);
 });

@@ -1,0 +1,260 @@
+{
+  "schema_version": 1,
+  "step_airframe": {
+    "filename": "rocket.step",
+    "sha256": "919ceda0558ba547206199d99e7a4390b7e255d7d8d33c1dfd62c4158917ce12",
+    "axis": [
+      0.0,
+      0.0,
+      1.0
+    ],
+    "origin_m": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "component_solids": {
+      "body-1": [
+        6
+      ],
+      "nose": [
+        5
+      ],
+      "fins-1": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    "excluded_solids": [],
+    "nose_error_fraction": 6.126274827642893e-8,
+    "notes": [
+      "외형·벽 두께는 단면 근사값입니다. 재질은 기존 설계에서 가져왔습니다. 각 부품의 밀도와 두께를 확인하세요.",
+      "기존 동체·공력면·CAD 부품, 질량 보정값과 추가 항력표를 교체합니다. 탑재물·회수계·회로·발사 조건은 기존 값을 유지합니다.",
+      "기존 모터의 노즐 출구를 동체 후단에 맞췄습니다. 추력 곡선과 장착 위치를 확인하세요.",
+      "압축성 모델은 핀 단면을 대칭 이중 쐐기로 근사합니다. 적용 범위는 Mach 0~3입니다.",
+      "인식한 STEP 솔리드와 변환한 부품의 재료 부피 차이는 0.01% 미만입니다."
+    ]
+  },
+  "name": "rocket",
+  "materials": {
+    "body_stock": {
+      "name": "Synthetic polymer",
+      "density": 1200.0,
+      "density_type": "bulk",
+      "catalog_id": null
+    },
+    "fin_stock": {
+      "name": "Synthetic fin stock",
+      "density": 600.0,
+      "density_type": "bulk",
+      "catalog_id": null
+    },
+    "fabric": {
+      "name": "Synthetic canopy fabric",
+      "density": 1000.0,
+      "density_type": "bulk",
+      "catalog_id": null
+    }
+  },
+  "components": [
+    {
+      "id": "payload",
+      "name": "Payload and electronics",
+      "component_type": "mass",
+      "position": 0.4,
+      "mass": 1.0,
+      "radius": 0.015,
+      "length": 0.15,
+      "inertia": null
+    },
+    {
+      "id": "recovery",
+      "name": "Packed recovery system",
+      "material": "fabric",
+      "mass_override": null,
+      "component_type": "parachute",
+      "position": 0.5,
+      "attachment_position": 0.55,
+      "canopy_area": 0.3,
+      "thickness": 0.0001,
+      "line_mass": 0.01,
+      "line_material": null,
+      "line_length": 0.0,
+      "packed_radius": 0.02,
+      "packed_length": 0.08,
+      "deployment": {
+        "name": "recovery",
+        "cd_s": null,
+        "trigger": "apogee",
+        "sampling_rate": 100.0,
+        "lag": 0.1,
+        "noise": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "radius": 0.3,
+        "height": null,
+        "porosity": 0.0432,
+        "drag_coefficient": 1.4
+      }
+    },
+    {
+      "id": "body-1",
+      "name": "동체 1",
+      "material": "body_stock",
+      "mass_override": null,
+      "component_type": "body_tube",
+      "surface_finish": null,
+      "position": 0.0,
+      "length": 0.6,
+      "outer_radius": 0.025,
+      "thickness": 0.0010000000000000009
+    },
+    {
+      "id": "nose",
+      "name": "노즈콘",
+      "material": "body_stock",
+      "mass_override": null,
+      "component_type": "surface",
+      "surface_finish": null,
+      "surface": {
+        "position": 0.8,
+        "rocket_radius": 0.025,
+        "surface_type": "nose",
+        "length": 0.20000000000000007,
+        "kind": "conical",
+        "base_radius": 0.025,
+        "bluffness": null,
+        "power": null,
+        "haack_c": null
+      },
+      "thickness": 0.000999999283101037
+    },
+    {
+      "id": "fins-1",
+      "name": "핀 세트 1",
+      "material": "fin_stock",
+      "mass_override": null,
+      "component_type": "surface",
+      "surface_finish": null,
+      "surface": {
+        "position": 0.1400000000000001,
+        "rocket_radius": 0.025,
+        "surface_type": "trapezoidal_fins",
+        "n": 4,
+        "root_chord": 0.1200000000000001,
+        "tip_chord": 0.06000000000000007,
+        "span": 0.065,
+        "cant_angle": 0.0,
+        "sweep_length": 0.030000000000000044,
+        "sweep_angle": null
+      },
+      "thickness": 0.002
+    }
+  ],
+  "environment": {
+    "latitude": 0.0,
+    "longitude": 0.0,
+    "elevation": 120.0,
+    "elevation_mode": "manual",
+    "elevation_reference": "EGM96",
+    "geoid_undulation_m": null,
+    "pad_height_m": 0.0,
+    "elevation_tolerance_m": 15.0,
+    "terrain": null,
+    "terrain_mode": "flat",
+    "date": null,
+    "timezone": "UTC",
+    "gravity": null,
+    "datum": "WGS84",
+    "max_expected_height": 80000.0,
+    "pressure": null,
+    "temperature": null,
+    "wind_u": 0.0,
+    "wind_v": 0.0,
+    "atmosphere_type": "standard_atmosphere",
+    "atmosphere_file": null,
+    "atmosphere_dictionary": null,
+    "pressure_conversion_factor": null,
+    "ensemble_member": 0,
+    "weather_profile": null
+  },
+  "flight": {
+    "rail_length": 1.5,
+    "inclination": 85.0,
+    "heading": 0.0,
+    "initial_solution": null,
+    "terminate_on_apogee": false,
+    "max_time": 60.0,
+    "max_time_step": 0.05,
+    "min_time_step": 0.0,
+    "rtol": 1e-6,
+    "atol": null,
+    "time_overshoot": true,
+    "verbose": false,
+    "name": "Flight",
+    "equations_of_motion": "standard",
+    "ode_solver": "LSODA",
+    "simulation_mode": "6 DOF"
+  },
+  "motor": {
+    "thrust_source": [
+      [
+        0.0,
+        0.0
+      ],
+      [
+        0.05,
+        60.0
+      ],
+      [
+        0.9,
+        60.0
+      ],
+      [
+        1.0,
+        0.0
+      ]
+    ],
+    "nozzle_radius": 0.01,
+    "dry_mass": 0.15,
+    "dry_inertia": [
+      0.001,
+      0.001,
+      0.0001
+    ],
+    "burn_time": 1.0,
+    "nozzle_position": 0.0,
+    "reshape_thrust_curve": false,
+    "interpolation_method": "linear",
+    "coordinate_system_orientation": "nozzle_to_combustion_chamber",
+    "reference_pressure": null,
+    "motor_type": "generic",
+    "chamber_radius": 0.018,
+    "chamber_height": 0.12,
+    "chamber_position": 0.07,
+    "propellant_initial_mass": 0.1,
+    "center_of_dry_mass_position": null
+  },
+  "motor_position": -0.0,
+  "tanks": [],
+  "power_off_drag": 0.5,
+  "power_on_drag": 0.4,
+  "automatic_drag": {
+    "model": "compressible_v1"
+  },
+  "rail_buttons": {
+    "upper_button_position": 0.2,
+    "lower_button_position": 0.05,
+    "angular_position": 45.0,
+    "radius": null
+  },
+  "overrides": {
+    "mass": null,
+    "center_of_mass": null,
+    "inertia": null
+  }
+}

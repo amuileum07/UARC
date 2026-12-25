@@ -142,7 +142,7 @@ export type DragGeometry = {
 };
 
 export type DragReport = {
-  model?: "subsonic_v1" | "compressible_v1";
+  model?: "subsonic_v1" | "compressible_v1" | "su2_rans_sa_v1";
   reference_area_m2: number;
   reference_temperature_k: number;
   reference_pressure_pa: number;
@@ -153,11 +153,13 @@ export type DragReport = {
 
 export type DragSample = {
   mach: number;
+  cp_m?: number | null;
+  lift_slope_per_rad?: number | null;
   reynolds_diameter: number;
-  skin_friction: number;
-  form: number;
-  base_off: number;
-  base_on: number;
+  skin_friction?: number | null;
+  form?: number | null;
+  base_off?: number | null;
+  base_on?: number | null;
   total_off: number;
   total_on: number;
   nose_pressure?: number;
@@ -649,11 +651,13 @@ export type RocketConfig = {
   parachutes?: Array<ParachuteConfig>;
   rail_buttons?: RailButtonsConfig | null;
   automatic_drag?: DragGeometry | null;
+  su2_drag?: Su2Drag | null;
   component_drag?: Array<ComponentDrag>;
 };
 
 export type RocketDesign = {
   schema_version?: 1;
+  step_airframe?: StepAirframe | null;
   circuit?: Circuit | null;
   name: string;
   materials?: Record<string, MaterialConfig>;
@@ -680,6 +684,7 @@ export type RocketDesign = {
   power_off_drag: number | string | Array<[number, number]>;
   power_on_drag: number | string | Array<[number, number]>;
   automatic_drag?: AutomaticDrag | null;
+  su2_drag?: Su2Drag | null;
   component_drag?: Array<ComponentDrag>;
   rail_buttons?: RailButtonsConfig | null;
   overrides?: MassOverrides;
@@ -790,6 +795,59 @@ export type SolidMotorConfig = {
   motor_type?: "solid";
 };
 
+export type StepAirframe = {
+  filename: string;
+  sha256: string;
+  axis: [number, number, number];
+  origin_m: [number, number, number];
+  component_solids: Record<string, Array<number>>;
+  excluded_solids: Array<number>;
+  nose_error_fraction: number;
+  notes: Array<string>;
+};
+
+export type StepRocketImport = {
+  design: RocketDesign;
+  mass_properties: DesignReport;
+};
+
+export type Su2Drag = {
+  model?: "su2_rans_sa_v1";
+  step_sha256: string;
+  geometry_sha256: string;
+  mesh_sha256: string;
+  solver_version: string;
+  gmsh_version: string;
+  min_sicn: number;
+  level: "preview" | "standard" | "fine";
+  fin_section?: "square" | "double_wedge" | "hexagonal";
+  reference_area_m2: number;
+  sectors: number;
+  nodes: number;
+  cells: number;
+  surfaces?: Array<DragSurface>;
+  samples: Array<Su2Sample>;
+};
+
+export type Su2Options = {
+  mach?: Array<number>;
+  level?: "preview" | "standard" | "fine";
+  iterations?: number;
+  fin_section?: "square" | "double_wedge" | "hexagonal" | null;
+};
+
+export type Su2Sample = {
+  mach: number;
+  reynolds_diameter: number;
+  cd: number;
+  cd_pressure?: number | null;
+  skin_friction?: number | null;
+  iterations: number;
+  cd_range: number;
+  log_rms_density: number;
+  residual_drop: number;
+};
+
 export type SupersonicPressure = {
   mach: number;
   nose: number;
@@ -809,6 +867,7 @@ export type SurfaceDesign = {
     | EllipticalFinsConfig
     | TailConfig;
   thickness: number;
+  fin_section?: "square" | "double_wedge" | "hexagonal" | null;
 };
 
 export type SurfaceFinishConfig = {

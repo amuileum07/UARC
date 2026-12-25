@@ -47,7 +47,9 @@ from app.schemas import (
     WeatherRequest,
     WeatherTable,
 )
+from app.schemas.aerodynamics import Su2Options
 from app.schemas.analysis import SensorPreset
+from app.schemas.design import StepRocketImport
 from app.schemas.diagnostics import FrontendError
 from app.schemas.libraries import InstallRequest, LibraryInventory, LibraryRelease
 from app.simulation.jobs import JobManager
@@ -86,6 +88,7 @@ _RESULT_MODELS = {
     "weather": WeatherProfile,
     "weather_table": WeatherTable,
     "cad_part": CadPartDesign,
+    "step_rocket": StepRocketImport,
     "circuit": Circuit,
     "component_drag": ComponentDrag,
     "measurement_estimate": MeasurementEstimate,
@@ -164,6 +167,13 @@ class DesktopBridge:
         if library_dir is None and jobs is not None:
             library_dir = jobs.data_directory / "libraries"
         self._libraries = LibraryStore(library_dir)
+        self._su2_root = (
+            jobs.data_directory / "su2"
+            if jobs
+            else (library_dir / "su2" if library_dir else None)
+        )
+        self._su2_lock = Lock()
+        self._su2_job = None
         self._library_slot = BoundedSemaphore(1)
         self._preview_slots = BoundedSemaphore(1)
         self._site_slots = BoundedSemaphore(2)
@@ -291,6 +301,49 @@ class DesktopBridge:
         if path := self._choose_input("STEP (*.step;*.stp)"):
             return add_step(design, path, material, index).model_dump(mode="json")
         return None
+
+    @_logged_call
+    def import_step_rocket(self, payload_json: str) -> dict | None:
+        from app.importers.step_rocket import import_step_rocket
+
+        self._check_payload(payload_json)
+        template = RocketDesign.model_validate_json(payload_json)
+        if path := self._choose_input("STEP (*.step;*.stp)"):
+            return import_step_rocket(template, path).model_dump(mode="json")
+        return None
+
+    @_logged_call
+    def solve_su2(self, payload_json: str, options_json: str) -> dict:
+        """The WebView dispatches calls on worker threads. The two native
+        executables run separately and can be stopped during this request.
+        """
+        from app.su2 import Su2Job
+
+        self._check_payload(payload_json)
+        self._check_payload(options_json)
+        design = RocketDesign.model_validate_json(payload_json)
+        options = Su2Options.model_validate_json(options_json)
+        if self._su2_root is None:
+            raise ValueError("SU2 작업 폴더가 없습니다.")
+        job = Su2Job(self._su2_root / uuid4().hex)
+        with self._su2_lock:
+            if self._su2_job is not None:
+                raise ValueError("다른 SU2 해석이 진행 중입니다.")
+            self._su2_job = job
+        try:
+            return job.solve(design, options).model_dump(mode="json")
+        finally:
+            with self._su2_lock:
+                self._su2_job = None
+
+    def su2_status(self) -> str:
+        with self._su2_lock:
+            return self._su2_job.status if self._su2_job else ""
+
+    def cancel_su2(self) -> None:
+        with self._su2_lock:
+            if self._su2_job:
+                self._su2_job.cancel.set()
 
     @_logged_call
     def import_component_drag(self) -> dict | None:

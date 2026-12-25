@@ -82,7 +82,8 @@ controls; Python remains responsible for physical validation.
 
 | Location | Editable settings |
 | --- | --- |
-| Project → **로켓 전체 · 항력 · 실측값** | Design name, manual Mach/Cd inputs or independent Cd0 estimates (Mach ≤ 0.7 / Mach 0–3) with component breakdown, rail buttons, measured airframe mass/CG/inertia overrides |
+| Project → **전체 로켓 STEP 가져오기** | [Recognize tubes, nose and fin sets](../docs/STEP_ROCKET_KO.md), optionally run local Gmsh/SU2 whole-airframe CFD with live progress/cancellation, and apply or run the design |
+| Project → **로켓 전체 · 항력 · 실측값** | Design name, manual Mach/Cd inputs, independent Cd0 estimates (Mach ≤ 0.7 / Mach 0–3), or solved SU2 whole-airframe drag table (`SU2 항력 해제`), rail buttons, measured airframe mass/CG/inertia overrides |
 | Component properties | Material, measured mass, dimensions, intrinsic inertia, all four aerodynamic surface types and nose shapes |
 | Parachute → **낙하산 전개** | Apogee/descending AGL trigger, Cd·A override, sampling, lag, noise, canopy radius/height/porosity/Cd |
 | **모터 · 추진제** | No motor or generic/solid/liquid/hybrid; thrust, burn interval, reshape, dry mass/inertia, orientation, grains/chamber/nozzle/reference pressure |

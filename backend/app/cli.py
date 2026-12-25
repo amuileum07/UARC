@@ -42,6 +42,35 @@ def main() -> None:
     command.add_argument("source", type=Path)
     command = commands.add_parser("import-file")
     command.add_argument("source", type=Path)
+    command = commands.add_parser("import-step-rocket")
+    command.add_argument("source", type=Path)
+    command.add_argument("--template", required=True, type=Path)
+    command.add_argument("--output", required=True, type=Path, help="New .uarc design")
+    command = commands.add_parser(
+        "su2-rocket", help="Solve whole-airframe drag for a STEP or converted .uarc"
+    )
+    command.add_argument("source", type=Path)
+    command.add_argument(
+        "--template",
+        type=Path,
+        help="Design with motor, materials and launch site for STEP input",
+    )
+    command.add_argument("--output", type=Path, required=True)
+    command.add_argument(
+        "--work-dir",
+        type=Path,
+        help="New directory for mesh, SU2 configurations, histories and surface solutions",
+    )
+    command.add_argument("--mach", type=float, nargs="+")
+    command.add_argument(
+        "--level", choices=["preview", "standard", "fine"], default="standard"
+    )
+    command.add_argument("--iterations", type=int, default=1500)
+    command.add_argument(
+        "--fin-section",
+        choices=["square", "double_wedge", "hexagonal"],
+        help="Override 3D fin airfoil cross-section for high-speed CFD",
+    )
     command = commands.add_parser("import-ork")
     command.add_argument("source", type=Path)
     command.add_argument("--options", required=True, type=Path)
@@ -56,6 +85,61 @@ def main() -> None:
     command.add_argument("--source", choices=get_args(CsvSource), default="telemetry")
     args = parser.parse_args()
     try:
+        if args.command in {"import-step-rocket", "su2-rocket"}:
+            from app.design_files import validate_design_file, write_design_file
+            from app.importers.step_rocket import import_step_rocket
+
+            if args.command == "import-step-rocket" or args.source.suffix.lower() in {
+                ".stp",
+                ".step",
+            }:
+                if not args.template:
+                    parser.error("--template is required for STEP input")
+                template = validate_design_file(read_payload(args.template))
+                converted = import_step_rocket(template, args.source)
+                design = converted.design
+            else:
+                if args.template:
+                    parser.error("--template applies only to STEP input")
+                design = validate_design_file(read_payload(args.source))
+            extra = {}
+            if args.command == "su2-rocket":
+                from app.su2 import Su2Job, Su2Options
+
+                target = (
+                    args.output
+                    if args.output.suffix.lower() == ".uarc"
+                    else args.output.with_suffix(".uarc")
+                )
+                if target.exists():
+                    raise FileExistsError("Choose a new .uarc output file.")
+                options = Su2Options(
+                    mach=args.mach or Su2Options().mach,
+                    level=args.level,
+                    iterations=args.iterations,
+                    fin_section=args.fin_section,
+                )
+                folder = args.work_dir or target.with_suffix(".su2-run")
+                converted = Su2Job(folder).solve(design, options)
+                extra["work_dir"] = str(folder)
+            path = write_design_file(args.output, converted.design.model_dump_json())
+            print(
+                json.dumps(
+                    {
+                        "path": str(path),
+                        **extra,
+                        "airframe": converted.design.step_airframe.model_dump(
+                            mode="json"
+                        ),
+                        "mass_properties": converted.mass_properties.model_dump(
+                            mode="json"
+                        ),
+                    },
+                    ensure_ascii=False,
+                    allow_nan=False,
+                )
+            )
+            return
         # These commands use the same single-owner data store as the desktop host.
         with (
             application_logging(args.data_dir, "data"),

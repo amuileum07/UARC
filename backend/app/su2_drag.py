@@ -1,0 +1,127 @@
+"""Portable full-airframe Cd lookup. Replaying an analysis needs no CAD or CFD tools."""
+
+import json
+from bisect import bisect_left
+from dataclasses import dataclass
+from hashlib import sha256
+from math import isfinite, pi, sqrt
+
+from app.aerodynamics import _compressible_friction
+from app.schemas.aerodynamics import DragReport, DragSample, DragSurface, Su2Drag
+from app.schemas.design import BodyTubeDesign, RocketDesign, SurfaceDesign
+
+TEMPERATURE = 288.15
+PRESSURE = 101325.0
+
+
+def geometry_hash(design: RocketDesign) -> str:
+    """Only dimensions that define the external envelope invalidate the CFD."""
+    shapes = []
+    for c in design.components:
+        if isinstance(c, BodyTubeDesign):
+            shapes.append([c.position, c.length, c.outer_radius])
+        elif isinstance(c, SurfaceDesign):
+            entry = [
+                c.surface.model_dump(mode="json"),
+                c.thickness if c.surface.surface_type.endswith("_fins") else None,
+            ]
+            if c.fin_section not in (None, "square"):
+                entry.append(c.fin_section)
+            shapes.append(entry)
+    return sha256(
+        json.dumps(shapes, sort_keys=True, allow_nan=False).encode()
+    ).hexdigest()
+
+
+def friction_drag(
+    surfaces: list[DragSurface],
+    reference_area_m2: float,
+    mach: float,
+    reynolds_diameter: float,
+) -> float:
+    """Compressible turbulent wall shear on body and fin wetted areas (NACA-793 / Barrowman)."""
+    diameter = 2 * sqrt(reference_area_m2 / pi)
+    total = 0.0
+    for surface in surfaces:
+        local_re = reynolds_diameter * surface.length_m / diameter
+        cf = _compressible_friction(
+            local_re, surface.length_m, surface.roughness_m, mach
+        )
+        total += cf * surface.wetted_area_m2 * surface.form_factor / reference_area_m2
+    return total
+
+
+@dataclass(frozen=True)
+class Su2Function:
+    table: Su2Drag
+
+    def __call__(self, alpha, beta, mach, reynolds, pitch_rate, yaw_rate, roll_rate):
+        if not isfinite(mach) or mach < 0:
+            raise ValueError("Invalid Mach number.")
+        if not isfinite(reynolds) or reynolds < 0:
+            raise ValueError("Invalid Reynolds number.")
+        rows = self.table.samples
+        if mach > rows[-1].mach:
+            raise ValueError(
+                f"Mach {mach:g} exceeds the SU2 drag table limit {rows[-1].mach:g}."
+            )
+        i = bisect_left(rows, mach, key=lambda s: s.mach)
+        if self.table.surfaces:
+            if i == 0:
+                pressure = rows[0].cd_pressure
+            else:
+                a, b = rows[i - 1 : i + 1]
+                frac = (mach - a.mach) / (b.mach - a.mach)
+                pressure = a.cd_pressure + (b.cd_pressure - a.cd_pressure) * frac
+            return pressure + friction_drag(
+                self.table.surfaces, self.table.reference_area_m2, mach, reynolds
+            )
+        if i == 0:
+            return rows[0].cd
+        a, b = rows[i - 1 : i + 1]
+        return a.cd + (b.cd - a.cd) * (mach - a.mach) / (b.mach - a.mach)
+
+
+def su2_report(design: RocketDesign) -> DragReport:
+    table = design.su2_drag
+    if (
+        not design.step_airframe
+        or table.step_sha256 != design.step_airframe.sha256
+        or table.geometry_sha256 != geometry_hash(design)
+    ):
+        raise ValueError(
+            "STEP 형상이 변경되었습니다. 기존 SU2 항력을 해제하거나 새로 해석하세요."
+        )
+    section_label = {
+        "square": "square-edged plate",
+        "double_wedge": "symmetric double-wedge",
+        "hexagonal": "symmetric hexagonal-bevel",
+    }[table.fin_section]
+    return DragReport(
+        model=table.model,
+        reference_area_m2=table.reference_area_m2,
+        reference_temperature_k=TEMPERATURE,
+        reference_pressure_pa=PRESSURE,
+        max_mach=table.samples[-1].mach,
+        samples=[
+            DragSample(
+                mach=s.mach,
+                reynolds_diameter=s.reynolds_diameter,
+                skin_friction=s.skin_friction,
+                total_off=s.cd,
+                total_on=s.cd,
+            )
+            for s in table.samples
+        ],
+        notes=[
+            f"SU2 3D RANS-SA pressure drag ({section_label} fins, zero incidence, closed base) "
+            "combined with NACA-793 / Barrowman compressible turbulent skin friction."
+            if table.surfaces
+            else "SU2 3D RANS-SA, zero incidence, closed base. Both thrust phases use the same whole-vehicle Cd.",
+            "Flight callbacks adjust turbulent skin friction for local atmospheric Reynolds number; "
+            "both thrust phases share the closed-base pressure Cd (no exhaust plume model)."
+            if table.surfaces
+            else "Fixed reference atmosphere. No jet, boundary layer refinement or independent validation. Check mesh sensitivity.",
+            "The first pressure Cd is held below the first Mach. Exceeding the final Mach stops the flight.",
+        ],
+    )

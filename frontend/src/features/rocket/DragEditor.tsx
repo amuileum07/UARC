@@ -1,6 +1,7 @@
 import { ConfigFields } from "../../components/ConfigFields";
 import { useWorkspace } from "../../workspace";
 import { ComponentDragEditor } from "./DesignTables";
+import { Su2Results } from "./Su2Controls";
 
 export function DragEditor() {
   const w = useWorkspace();
@@ -10,6 +11,25 @@ export function DragEditor() {
     w.previewState === "ready" && w.preview?.design === w.design
       ? w.preview.result.mass_properties.aerodynamics
       : null;
+  if (w.design.su2_drag)
+    return (
+      <fieldset>
+        <legend>기체 항력 · SU2</legend>
+        {w.previewState === "invalid" && w.problems.preview && (
+          <p className="notice warning" role="alert">
+            {w.problems.preview}
+          </p>
+        )}
+        <Su2Results table={w.design.su2_drag} report={report} />
+        <p className="muted">
+          새 해석은 프로젝트의 전체 로켓 STEP 가져오기에서 실행합니다. 해제하면
+          기존 수동 항력 곡선을 사용합니다.
+        </p>
+        <button type="button" onClick={() => w.edit(["su2_drag"], null)}>
+          SU2 항력 해제
+        </button>
+      </fieldset>
+    );
   return (
     <fieldset>
       <legend>기체 항력</legend>
@@ -75,6 +95,12 @@ export function DragEditor() {
                     <th scope="col">Mach</th>
                     <th scope="col">연소 후 C_D</th>
                     <th scope="col">연소 중 C_D</th>
+                    {report.samples[0]?.cp_m != null && (
+                      <>
+                        <th scope="col">CP (m)</th>
+                        <th scope="col">C_Lα (/rad)</th>
+                      </>
+                    )}
                   </tr>
                 </thead>
                 <tbody>
@@ -83,10 +109,22 @@ export function DragEditor() {
                       <th scope="row">{sample.mach.toFixed(1)}</th>
                       <td>{sample.total_off.toFixed(4)}</td>
                       <td>{sample.total_on.toFixed(4)}</td>
+                      {sample.cp_m != null && (
+                        <>
+                          <td>{sample.cp_m.toFixed(4)}</td>
+                          <td>{sample.lift_slope_per_rad?.toFixed(3)}</td>
+                        </>
+                      )}
                     </tr>
                   ))}
                 </tbody>
               </table>
+              {report.samples[0]?.cp_m != null && (
+                <p className="muted">
+                  CP는 동체 후단에서 노즈 방향으로 잰 압력중심입니다. C_Lα는
+                  받음각에 따른 양력계수 기울기입니다.
+                </p>
+              )}
               <details>
                 <summary>항력 성분 · 모델 가정</summary>
                 <table>
@@ -107,8 +145,8 @@ export function DragEditor() {
                     {report.samples.map((sample) => (
                       <tr key={sample.mach}>
                         <th scope="row">{sample.mach.toFixed(1)}</th>
-                        <td>{sample.skin_friction.toFixed(4)}</td>
-                        <td>{sample.form.toFixed(4)}</td>
+                        <td>{sample.skin_friction?.toFixed(4)}</td>
+                        <td>{sample.form?.toFixed(4)}</td>
                         {highSpeed && (
                           <td>{sample.nose_pressure?.toFixed(4)}</td>
                         )}
@@ -118,7 +156,7 @@ export function DragEditor() {
                         {!!w.design.component_drag?.length && (
                           <td>{(sample.component_off ?? 0).toFixed(4)}</td>
                         )}
-                        <td>{sample.base_off.toFixed(4)}</td>
+                        <td>{sample.base_off?.toFixed(4)}</td>
                       </tr>
                     ))}
                   </tbody>

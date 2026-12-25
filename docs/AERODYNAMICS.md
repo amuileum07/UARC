@@ -7,6 +7,7 @@ Select the model in **로켓 전체 → 기체 항력 → 항력 계산 방식**
 | Manual (`automatic_drag: null`) | Defined by the input curve | Existing design capabilities |
 | `subsonic_v1` | Mach 0–0.7 | Existing pointed-nose / streamlined-fin estimate |
 | `compressible_v1` | Mach 0–3 | Conical nose; optional thin sharp double-wedge trapezoidal fins |
+| `su2_rans_sa_v1` (`su2_drag`) | Mach 0.05–3 (up to solved table `max_mach`) | Converted [whole-rocket STEP](./STEP_ROCKET_KO.md) exterior (all supported pointed nose shapes; 3–16 radial fins with `square`, `double_wedge`, or `hexagonal` section), closed base, zero incidence |
 
 Old designs and imports retain their
 manual `power_off_drag` / `power_on_drag` inputs. Switching modes preserves those
@@ -21,6 +22,202 @@ An optional [component drag import](DESIGN_INPUTS_KO.md) adds the difference
 between paired CFD cases on a common reference area, independently of the baseline.
 Material density changes mass and inertia. The boundary layer is assumed fully
 turbulent from the leading edge.
+
+## Whole-rocket SU2 3D RANS-SA model (`su2_rans_sa_v1`)
+
+`su2_rans_sa_v1` solves zero-incidence axial drag on `A_ref = πR²` across user-selected
+ascending Mach numbers in `[0.05, 3.0]` for any airframe converted from a
+[whole-rocket STEP](./STEP_ROCKET_KO.md) (contiguous equal-radius tubes, any
+supported sharp nose cone—`conical`, `ogive`, `parabolic`, `elliptical`,
+`lvhaack`, `vonkarman`—and one equal-spaced radial fin set of 3–16 uncanted
+fins):
+
+`Cd0(M, Re_D) = Cd_pressure_SU2(M) + Cd_friction_turbulent(M, Re_D, ks)`.
+
+### 3D fin sections, meshing, and pressure–friction stress decomposition
+
+1. **Fin cross-section geometry (`square`, `double_wedge`, `hexagonal`):**
+   during STEP import, `app/importers/airframe.py` slices each projecting fin at
+   15 spanwise stations and classifies its chordwise thickness distribution into
+   a square-edged plate (`square`), symmetric 50%-chord diamond (`double_wedge`),
+   or symmetric 25%-chord leading/trailing-edge bevel (`hexagonal`), supporting
+   both uniform physical thickness `t` and uniform thickness-to-chord `t/c`
+   taper. Users can also select or override `fin_section` in the SU2 panel or via
+   `uarc-data su2-rocket --fin-section` when a CAD assembly omitted machined fin
+   bevels. `app/su2_mesh.py` lofts the corresponding 3D solid (`occ.addThruSections`)
+   into the `1/(2n)` symmetry-sector domain and refines tetrahedral sizing around
+   the nose apex (`0.26 h + 0.14 r_apex`), forebody shock layer, fin surfaces,
+   and closed-base recirculation wake (`2.5 R` downstream).
+2. **Transonic and supersonic SU2 numerics:** `app/su2.py` runs SU2 8.x
+   (`SOLVER= RANS`, `KIND_TURB_MODEL= SA`, `CONV_NUM_METHOD_FLOW= ROE`,
+   `ENTROPY_FIX_COEFF= 0.05`, `MUSCL_FLOW= YES`, `VENKATAKRISHNAN` slope limiter,
+   adaptive CFL ramping for `M ≥ 0.5`, `FGMRES + LU_SGS`, and
+   `WRT_FORCES_BREAKDOWN= YES`). Every Mach point must run at least 300
+   iterations (`CONV_STARTITER = 700` for `M < 0.2`, `450` for `0.2 ≤ M < 0.5`,
+   `550` for `M ≥ 0.5`) and satisfy SU2's internal convergence criteria plus
+   UARC's 60-iteration tail checks (`max log10 RMS(ρ) ≤ -4.5`, residual drop
+   `≥ 1.5`, and peak-to-peak `Cd` range `≤ 0.5%` of total `Cd`).
+3. **Why pressure and turbulent wall shear are decomposed:** on unstructured
+   tetrahedral grids without `y+ ≈ 1` anisotropic prism layers, raw Navier–Stokes
+   wall velocity gradients underpredict turbulent skin friction by two orders of
+   magnitude (`Cd_viscous ≈ 0.00026`), while SU2 8.6.0's adiabatic
+   `STANDARD_WALL_FUNCTION` diverges on compressible heat-flux walls and fails
+   Newton `y+` convergence on sharp tetrahedral corners; post-hoc prism or
+   simplicial boundary-layer inflation across `< 2°` wedge fin edges on symmetry
+   planes introduces high control-volume skewness in vertex-centered median-dual
+   FVM. Conversely, clean 3D RANS-SA tetrahedral solves capture 3D wave, form,
+   fin-body interference, and closed-base wake pressure drag accurately. UARC
+   therefore extracts only the converged 3D pressure drag
+   `Cd_pressure = max(0, mean(CD_tail) - CD_viscous_raw)` from SU2's
+   `forces_breakdown.dat` (preventing double-counting) and evaluates compressible
+   turbulent skin friction on the exact body and fin wetted areas via NACA
+   Report 793 + Barrowman Eqs. 4-12/13 (`friction_drag` in `app/su2_drag.py`).
+   Zero empirical tuning constants are introduced, and `Su2Function` updates
+   turbulent skin friction dynamically for local flight-altitude `Re_D(t)` and
+   equivalent sand-grain roughness `ks` during 6-DOF trajectory integration
+   (falling back to legacy `Cd(M)` linear interpolation for older saved tables
+   with `surfaces = []`).
+
+### Transonic and supersonic validation audit (2026-12-25)
+
+Reproduce all 85 live 3D RANS-SA benchmark runs offline (with Open CASCADE,
+Gmsh, and `SU2_RUN` configured) from `backend/`:
+
+```powershell
+python scripts/validate_su2_highspeed.py --output ../docs/validation/su2_highspeed_audit.json
+```
+
+The retained output is [validation/su2_highspeed_audit.json](validation/su2_highspeed_audit.json).
+All **85/85** SU2 runs across `Mach 0.05–3.00` converged without failure (versus
+failed convergence at `Mach 0.60, 0.95, 2.50` and `-16.8%` subsonic / `+18.8%`
+supersonic bias in the pre-upgrade square-fin pure-tet baseline).
+
+#### 1. Canonical conical + finned rocket (`examples/rocket.uarc`), fin sections, and mesh convergence
+
+Geometry: `D = 50 mm`, `L = 800 mm` (`L/D = 16`), `L_N/D = 4` conical nose, four
+trapezoidal fins (`c_root = 120 mm`, `c_tip = 60 mm`, `span = 65 mm`, `t = 2 mm`).
+Comparing `su2_rans_sa_v1` (`standard` 1/8-sector mesh, `40,471` cells) against
+`compressible_v1` (Taylor–Maccoll cone + Busemann 2D double-wedge + Fleeman base):
+
+| Mach | `compressible_v1` coast Cd0 | SU2 `double_wedge` Cd0 (`Cd_p` + `Cd_f`) | Diff vs `compressible_v1` | SU2 `hexagonal` Cd0 | SU2 `square` Cd0 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0.05 | 0.54992 | 0.60846 (0.18717 + 0.42129) | +10.65% | — | — |
+| 0.30 | 0.43609 | 0.46193 (0.16356 + 0.29836) | +5.92% | 0.47664 | 0.61877 |
+| 0.60 | 0.43097 | 0.42104 (0.16219 + 0.25885) | −2.30% | — | — |
+| 0.80 | 0.46436 | 0.42734 (0.18614 + 0.24120) | −7.97% | 0.45568 | 0.57680 |
+| 0.95 | 0.52704 | 0.47398 (0.24424 + 0.22975) | −10.07% | — | — |
+| 1.05 | 0.59573 | 0.55556 (0.33292 + 0.22264) | −6.74% | 0.59772 | 0.72595 |
+| 1.20 | 0.54826 | 0.49994 (0.28736 + 0.21258) | −8.81% | 0.53894 | 0.66101 |
+| 1.50 | 0.45765 | 0.44482 (0.25070 + 0.19412) | −2.80% | 0.48191 | 0.60308 |
+| 2.00 | 0.37000 | 0.38035 (0.21313 + 0.16722) | +2.80% | 0.41639 | 0.54100 |
+| 2.50 | 0.31236 | 0.32962 (0.18505 + 0.14457) | +5.53% | 0.36367 | 0.48923 |
+| 3.00 | 0.27032 | 0.28759 (0.16188 + 0.12571) | +6.39% | — | — |
+
+3-level mesh sensitivity on `double_wedge` (`preview`: `22,328` cells, `standard`:
+`40,471` cells, `fine`: `89,040` cells): `standard` differs from `fine` by
+**`+1.00%` at `M = 1.05`**, **`+1.54%` at `M = 1.50`**, **`+2.96%` at `M = 2.50`**,
+and `+7.45%` at subsonic `M = 0.30` (where base recirculation pressure is most
+grid-sensitive). Modeling unmachined `square` fins increases supersonic total
+drag by `+42%` to `+57%` over `double_wedge` due to detached leading-edge bow
+shocks.
+
+#### 2. Free-flight fin-stabilized rocket experiment — [NACA RM A53D02 (James & Carros, 1953)](https://ntrs.nasa.gov/citations/19930087498)
+
+1:1 B-Rep STEP assemblies of the Ames Supersonic Free-Flight Wind Tunnel model
+(`D = 6.35 mm`, `L = 63.5 mm`, `L/D = 10`, `L_N/D = 4` tangent-ogive nose, four
+cruciform `t/c = 0.04` trapezoidal fins with unswept trailing edges) were
+generated for both beveled hexagonal fins (Fig. 1b) and blunt rectangular-LE
+fins (Fig. 1c) and imported end-to-end via `import_step_rocket`, which
+automatically classified `fin_section = "hexagonal"` and `"square"`. Sea-level
+air reproduces the report's Table I free-flight Reynolds numbers (`Re_L =
+0.86×10⁶` at `M = 0.60` to `4.30×10⁶` at `M = 2.91`, stated measurement
+accuracy `±3%`):
+
+| Mach (exp) | `Re_L` (`10⁶`) | Measured free-flight Cd0 | UARC SU2 Cd0 (`Cd_p` + `Cd_f`) | Difference | Documented model boundary-layer state (Figs. 7 & 15) |
+| --- | ---: | ---: | ---: | ---: | --- |
+| 0.598 | 0.86 | 0.360 | 0.3977 (0.1765 + 0.2212) | +10.48% | Predominantly laminar (`Re_L < Re_T ≈ 1.6×10⁶`) |
+| 0.901 | 1.28 | 0.365 | 0.4170 (0.2196 + 0.1974) | +14.25% | Predominantly laminar (`ΔCd_f,turb−lam ≈ 0.05`) |
+| 1.060 | 1.54 | 0.536 | 0.5273 (0.3403 + 0.1869) | −1.63% | Transitional (`Re_L ≈ Re_T`) |
+| 1.320 | 1.90 | 0.514 | 0.4760 (0.3043 + 0.1717) | −7.39% | Transitional |
+| 1.580 | 2.30 | 0.453 | 0.4346 (0.2765 + 0.1581) | −4.07% | ~30% turbulent aft body |
+| 1.950 | 2.90 | 0.448 | 0.3867 (0.2458 + 0.1408) | −13.68% | ~45% turbulent |
+| 2.300 | 3.50 | 0.391 | 0.3474 (0.2208 + 0.1266) | −11.14% | ~55% turbulent |
+| 2.560 | 3.80 | 0.380 | 0.3227 (0.2055 + 0.1172) | −15.08% | ~60% turbulent |
+| 2.910 | 4.30 | 0.324 | 0.2938 (0.1878 + 0.1060) | −9.33% | ~63% turbulent |
+
+- Subsonic overprediction (`+0.038` to `+0.052` Cd) is physically explained by
+  Figs. 7 and 15 of NACA RM A53D02: natural transition on the 2.5-inch model
+  occurred at `Re_T ≈ 1.6×10⁶`, keeping the model laminar below `M ≈ 1.1`,
+  whereas UARC models flight-scale rockets as fully turbulent.
+- In Fig. 17's fin leading-edge study, replacing beveled fins with blunt
+  rectangular leading edges increased measured total `Cd0` by **`+0.035` at
+  `M = 2.30`** and **`+0.020` at `M = 2.91`**; UARC SU2 predicts **`+0.0272` at
+  `M = 2.30`** (`0.3746` vs `0.3474`) and **`+0.0223` at `M = 2.91`** (`0.3161`
+  vs `0.2938`).
+
+#### 3. Fineness-3 nose transonic/supersonic wave-drag hierarchy — [NACA RM L53K17](https://ntrs.nasa.gov/citations/19930087953) & [NACA RM A52H28](https://ntrs.nasa.gov/citations/19930087249)
+
+Evaluating `conical`, `parabolic`, `ogive`, `lvhaack`, and `vonkarman` noses of
+fineness `L_N/D = 3.0` (`D = 50 mm`, `L_N = 150 mm`, `Re_L ≈ 0.9–2.2×10⁷`) on an
+identical cylindrical afterbody with minimal `1 mm` double-wedge fins, isolated
+forebody surface-pressure integration (`x ≤ L_N`) yields:
+
+| Mach | Conical `Cd_nose,p` (SU2 / NACA) | Parabolic `Cd_nose,p` (SU2 / NACA) | Tangent Ogive `Cd_nose,p` (SU2) | LV-Haack `Cd_nose,p` (SU2 / NACA) | Von Kármán `Cd_nose,p` (SU2 / NACA) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0.80 | 0.0591 / — | 0.0431 / — | 0.0428 | 0.0383 / — | 0.0380 / — |
+| 1.05 | 0.1461 / 0.163 | 0.1190 / 0.088 | 0.1173 | 0.1062 / 0.070 | 0.1058 / 0.068 |
+| 1.20 | 0.1545 / 0.144 | 0.1597 / 0.111 | 0.1591 | 0.1491 / 0.106 | 0.1351 / 0.084 |
+| 1.44 | 0.1429 / 0.118 | 0.1653 / — | 0.1659 | 0.1603 / 0.115 | 0.1393 / 0.090 |
+| 1.96 | 0.1293 / 0.103 | 0.1621 / — | 0.1617 | 0.1606 / 0.110 | 0.1357 / 0.083 |
+
+SU2 reproduces the experimental transonic wave-drag ordering
+`Von Kármán < LV-Haack < Ogive < Parabolic << Conical` at `M = 0.80–1.05` and
+keeps `Von Kármán` lowest through `M = 1.44`. At `M = 1.96`, unstructured
+tetrahedral cells without shock-aligned bow-tip adaptation smear the infinite
+tip slope (`r ∝ x^(3/4)`) of Haack-series noses by `+0.03–0.05` Cd relative to
+wind-tunnel forebody taps, causing `conical` (`0.1293`) to fall `0.0064` below
+`vonkarman` (`0.1357`). Note also that RocketPy's `parabolic` profile is a full
+tangent parabola (`K' = 1`), closer to a tangent ogive than Stoney's `K' = 3/4`
+parabolic series.
+
+#### 4. RASAero II & NASA sounding-rocket comparisons (`LOC/Precision Caliber ISP` and `ARCAS-Long`)
+
+- **RASAero II Users Manual Example Rocket 1 (`LOC/Precision Caliber ISP`, pp. 117–121, `hexagonal` fins):**
+  subsonic center of pressure from nose tip is **`46.28 in`** in UARC versus
+  **`46.25 in`** in RASAero II (`0.06%` difference). Clean-airframe UARC SU2
+  `Cd0` at `M = 0.40, 0.60, 0.80, 0.90, 1.05, 1.20` is
+  `0.4438, 0.4305, 0.4342, 0.4516, 0.5514, 0.5271`, compared with RASAero II's
+  Fig. 145 curve (`0.450, 0.468, 0.483, 0.535, 0.715, 0.675`), which includes two
+  `0.375 × 0.3438 in` rail guides (adding `~0.04–0.05` subsonic and higher
+  transonic parasitic wave drag).
+- **Flush-base cylindrical `ARCAS-Long` surrogate vs [NASA TN D-4013](https://ntrs.nasa.gov/citations/19670017607), [NASA TN D-4014](https://ntrs.nasa.gov/citations/19670018307), and RASAero II (`double_wedge` fins, `M = 0.60–2.96`):**
+  in supersonic flow (`M = 1.05, 1.80, 2.30, 2.96`), UARC SU2 `Cd0`
+  (`0.5524, 0.4218, 0.3628, 0.3037`) agrees with RASAero II Power-Off `Cd0`
+  (`0.607, 0.450, 0.378, 0.326`) within **`−4.0%` to `−9.0%`**, and lies
+  `−9.4%` to `−17.0%` below the half-scale wind-tunnel `C_A` (`0.508, 0.410, 0.335`
+  at `M = 1.80–2.96`), where the physical tunnel model carried eight external
+  fin-anchor brackets. At subsonic `M = 0.60–0.80`, UARC's flush cylindrical
+  base predicts higher drag (`0.4661, 0.4638`) than the boattailed ARCAS
+  (`0.353, 0.362`) because the real vehicle's `1.81 in` (`1.00 D → 0.65 D`) aft
+  boattail reduces base area by `58%`. RocketPy `CP` tracks RASAero II and NASA
+  TN D-4014 within `0.2–3.5%` body length from `M = 0.60` (`79.8%` vs `78.0%`)
+  to `M = 2.96` (`72.3%` vs `68.8%`).
+
+### Remaining limitations of `su2_rans_sa_v1`
+
+- **Closed base (no exhaust plume):** both `power_on` and `power_off` callbacks
+  use the closed-base 3D pressure `Cd(M)`. Motor jet plume expansion, base
+  pressurization, and nozzle-lip suction are not modeled.
+- **Zero incidence (`α = 0°`):** induced axial drag at angle of attack, roll
+  cant, body-vortex separation, and aeroheating are omitted.
+- **Fully turbulent friction without natural transition:** low-Reynolds subsonic
+  flights or miniature wind-tunnel models with extended laminar forebodies
+  (`Re_L < 1.6×10⁶`) will experience lower skin friction than UARC's fully
+  turbulent envelope.
+- **Single-diameter cylindrical body without boattails or protuberances:** rail
+  buttons, launch lugs, camera shrouds, fin brackets, and aft boattails must be
+  accounted for separately (for example via paired `component_drag` increments
+  or measured curves).
 
 ## Compressible conical model (`compressible_v1`)
 

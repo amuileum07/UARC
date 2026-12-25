@@ -25,7 +25,11 @@ export interface Workspace {
   setSelection: (id: string) => void;
   edit: (path: string[], value: unknown) => void;
   removeComponent: (id: string) => void;
-  replace: (design: RocketDesign, saved?: boolean) => void;
+  replace: (
+    design: RocketDesign,
+    saved?: boolean,
+    stepAction?: "apply" | "run",
+  ) => void;
   dirty: boolean;
   problems: Record<string, string>;
   fieldIssue: (id: string, message: string) => void;

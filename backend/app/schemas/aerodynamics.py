@@ -1,6 +1,7 @@
 """Serializable inputs and diagnostics for independent preliminary Cd0 models."""
 
 from itertools import pairwise
+from math import isclose
 from typing import Annotated, Literal
 
 from pydantic import Field, model_validator
@@ -31,6 +32,114 @@ DragIncrements = Annotated[list[ComponentDrag], Field(max_length=8)]
 
 class AutomaticDrag(EngineConfig):
     model: Literal["subsonic_v1", "compressible_v1"] = "subsonic_v1"
+
+
+MeshLevel = Literal["preview", "standard", "fine"]
+FinSection = Literal["square", "double_wedge", "hexagonal"]
+MachPoint = Annotated[Number, Field(ge=0.05, le=3)]
+Digest = Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
+
+
+class DragSurface(EngineConfig):
+    component_id: str
+    kind: Literal["body", "fin"]
+    length_m: Positive
+    wetted_area_m2: Positive
+    form_factor: Annotated[Number, Field(ge=1)]
+    roughness_m: NonNegative = 0.0
+
+    @model_validator(mode="after")
+    def small_roughness(self):
+        if self.roughness_m >= self.length_m / 100:
+            raise ValueError("Equivalent sand-grain roughness must be below L/100.")
+        return self
+
+
+class Su2Options(EngineConfig):
+    mach: Annotated[list[MachPoint], Field(min_length=2, max_length=16)] = Field(
+        default_factory=lambda: [0.05, 0.1, 0.3, 0.5]
+    )
+    level: MeshLevel = "standard"
+    iterations: Annotated[int, Field(ge=400, le=10000)] = 1500
+    fin_section: FinSection | None = Field(default=None, exclude_if=lambda v: v is None)
+
+    @model_validator(mode="after")
+    def valid_points(self):
+        if any(a >= b for a, b in pairwise(self.mach)):
+            raise ValueError("마하수는 중복 없이 오름차순으로 입력하세요.")
+        return self
+
+
+class Su2Sample(EngineConfig):
+    mach: MachPoint
+    reynolds_diameter: Positive
+    cd: Positive
+    cd_pressure: NonNegative | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+    skin_friction: NonNegative | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+    iterations: Annotated[int, Field(ge=300, le=10000)]
+    cd_range: NonNegative
+    log_rms_density: Number
+    residual_drop: Number
+
+    @model_validator(mode="after")
+    def stable(self):
+        if (self.cd_pressure is None) != (self.skin_friction is None) or (
+            self.cd_pressure is not None
+            and not isclose(
+                self.cd,
+                self.cd_pressure + self.skin_friction,
+                rel_tol=1e-6,
+                abs_tol=1e-6,
+            )
+        ):
+            raise ValueError(
+                f"Mach {self.mach:g}에서 SU2 압력·마찰 항력 합이 전체 Cd와 일치하지 않습니다."
+            )
+        if (
+            self.log_rms_density > -4.5
+            or self.residual_drop < 1.5
+            or self.cd_range > 0.005 * self.cd
+        ):
+            raise ValueError(
+                f"Mach {self.mach:g}에서 SU2 수렴 기준 미달입니다. 격자나 반복 한도를 조정하세요."
+            )
+        return self
+
+
+class Su2Drag(EngineConfig):
+    """Absolute zero-incidence drag, common to both thrust phases (no jet)."""
+
+    model: Literal["su2_rans_sa_v1"] = "su2_rans_sa_v1"
+    step_sha256: Digest
+    geometry_sha256: Digest
+    mesh_sha256: Digest
+    solver_version: Annotated[str, Field(min_length=1, max_length=64)]
+    gmsh_version: Annotated[str, Field(min_length=1, max_length=64)]
+    min_sicn: Positive
+    level: MeshLevel
+    fin_section: FinSection = Field(
+        default="square", exclude_if=lambda v: v == "square"
+    )
+    reference_area_m2: Positive
+    sectors: Annotated[int, Field(ge=6, le=32)]
+    nodes: Annotated[int, Field(gt=0)]
+    cells: Annotated[int, Field(gt=0)]
+    surfaces: Annotated[list[DragSurface], Field(max_length=64)] = Field(
+        default_factory=list, exclude_if=lambda v: not v
+    )
+    samples: Annotated[list[Su2Sample], Field(min_length=2, max_length=16)]
+
+    @model_validator(mode="after")
+    def valid_points(self):
+        if any(a.mach >= b.mach for a, b in pairwise(self.samples)):
+            raise ValueError("SU2 마하수 표가 올바르지 않습니다.")
+        if self.surfaces and any(s.cd_pressure is None for s in self.samples):
+            raise ValueError("SU2 표면 마찰 보정에는 압력 항력 분해값이 필요합니다.")
+        return self
 
 
 class DragFin(EngineConfig):
@@ -87,21 +196,6 @@ class CompressibleGeometry(EngineConfig):
         return self
 
 
-class DragSurface(EngineConfig):
-    component_id: str
-    kind: Literal["body", "fin"]
-    length_m: Positive
-    wetted_area_m2: Positive
-    form_factor: Annotated[Number, Field(ge=1)]
-    roughness_m: NonNegative = 0.0
-
-    @model_validator(mode="after")
-    def small_roughness(self):
-        if self.roughness_m >= self.length_m / 100:
-            raise ValueError("Equivalent sand-grain roughness must be below L/100.")
-        return self
-
-
 class DragGeometry(EngineConfig):
     model: Literal["subsonic_v1", "compressible_v1"] = "subsonic_v1"
     reference_radius_m: Positive
@@ -134,11 +228,17 @@ class DragGeometry(EngineConfig):
 
 class DragSample(EngineConfig):
     mach: NonNegative
+    cp_m: Number | None = Field(default=None, exclude_if=lambda v: v is None)
+    lift_slope_per_rad: Number | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
     reynolds_diameter: NonNegative
-    skin_friction: NonNegative
-    form: NonNegative
-    base_off: NonNegative
-    base_on: NonNegative
+    skin_friction: NonNegative | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+    form: NonNegative | None = Field(default=None, exclude_if=lambda v: v is None)
+    base_off: NonNegative | None = Field(default=None, exclude_if=lambda v: v is None)
+    base_on: NonNegative | None = Field(default=None, exclude_if=lambda v: v is None)
     total_off: NonNegative
     total_on: NonNegative
     nose_pressure: NonNegative = 0.0
@@ -148,7 +248,7 @@ class DragSample(EngineConfig):
 
 
 class DragReport(EngineConfig):
-    model: Literal["subsonic_v1", "compressible_v1"] = "subsonic_v1"
+    model: Literal["subsonic_v1", "compressible_v1", "su2_rans_sa_v1"] = "subsonic_v1"
     reference_area_m2: Positive
     reference_temperature_k: Positive
     reference_pressure_pa: Positive

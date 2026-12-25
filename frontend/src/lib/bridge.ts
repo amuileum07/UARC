@@ -23,6 +23,7 @@ import type {
   WeatherTable,
   ImportedFile,
   OpenRocketImport,
+  StepRocketImport,
 } from "./types";
 import type { InputSchema } from "./forms";
 import type { MaterialCatalog } from "./materials";
@@ -67,6 +68,10 @@ interface DesktopApi {
     material: string,
     index: number,
   ): Promise<CadPartDesign | null>;
+  import_step_rocket(input: string): Promise<StepRocketImport | null>;
+  solve_su2(input: string, options: string): Promise<StepRocketImport>;
+  su2_status(): Promise<string>;
+  cancel_su2(): Promise<void>;
   import_component_drag(): Promise<ComponentDrag | null>;
   import_measurements(): Promise<MeasurementEstimate | null>;
   library_inventory(): Promise<LibraryInventory>;

@@ -156,6 +156,10 @@ inside the worker process. The GUI loop stays on the main thread.
 | `export_design_file(payload_json)` | Native save dialog for portable `.uarc` export without overwriting existing files |
 | `import_cad_part(payload_json, unit, material)` | Native open dialog for bounded closed `.stl` solid import |
 | `import_step_part(payload_json, material, index)` | Native open dialog for optional Open CASCADE `.step`/`.stp` solid import |
+| `import_step_rocket(payload_json)` | Pick a [whole STEP rocket](../docs/STEP_ROCKET_KO.md) and return an editable design plus its mass and aerodynamic report. Cancel returns null. |
+| `solve_su2(payload_json, options_json)` | Mesh the converted STEP airframe with Gmsh, solve 3D RANS-SA drag across requested Mach points with local SU2 8.x, and return the updated design and report |
+| `su2_status()` | Live progress text for the active Gmsh/SU2 job, or `""` when idle |
+| `cancel_su2()` | Request cancellation and terminate the active Gmsh/SU2 subprocess |
 | `import_component_drag()` | Native open dialog for paired CFD incremental drag CSV import |
 | `import_measurements()` | Native open dialog for repeated-observation dispersion CSV import |
 | `import_schematic(payload_json)` | Native open dialog for KiCad/TEL/pin-map circuit recognition |
@@ -430,7 +434,7 @@ Schema modules are grouped by responsibility:
 | Module in `app/schemas/` | Responsibility |
 | --- | --- |
 | `common.py` | Base model, numeric/curve types, inertia and launch-time validation |
-| `aerodynamics.py` | Preliminary Cd0 settings, diagnostic reports and CFD drag increments |
+| `aerodynamics.py` | Preliminary Cd0 settings, diagnostic reports, whole-airframe SU2 drag tables and CFD drag increments |
 | `analysis.py` | Sensor presets/suites, Monte Carlo dispersion and measured estimates |
 | `circuit.py` | Recognized schematic/pin-map components and radio candidates |
 | `diagnostics.py` | Bounded frontend diagnostic error reports |

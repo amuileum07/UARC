@@ -322,6 +322,10 @@ def compile_design(design: RocketDesign) -> tuple[SimulationConfig, dict]:
                 drag_geometry, drag_report = compile_drag(
                     design, components, max(radii)
                 )
+            if design.su2_drag is not None:
+                from app.su2_drag import su2_report
+
+                drag_report = su2_report(design)
             config = SimulationConfig(
                 environment=design.environment,
                 flight=design.flight,
@@ -338,6 +342,7 @@ def compile_design(design: RocketDesign) -> tuple[SimulationConfig, dict]:
                     power_off_drag=design.power_off_drag,
                     power_on_drag=design.power_on_drag,
                     automatic_drag=drag_geometry,
+                    su2_drag=design.su2_drag,
                     component_drag=design.component_drag,
                     motor_position=design.motor_position,
                     rail_buttons=design.rail_buttons,
@@ -361,6 +366,19 @@ def compile_design(design: RocketDesign) -> tuple[SimulationConfig, dict]:
         raise ValueError(
             "Design dimensions exceed the supported numerical range."
         ) from error
+    if drag_report is not None and design.step_airframe is not None:
+        # Use precisely the same positioned RocketPy surfaces as the flight.
+        # A CP preview does not require a motor, weather or a trajectory.
+        from app.simulation.engine import build_rocket, build_surface
+
+        rocket = build_rocket(
+            None,
+            config.rocket,
+            surfaces=[(build_surface(s), s.position) for s in config.surfaces],
+        )
+        for sample in drag_report.samples:
+            sample.cp_m = float(rocket.cp_position(sample.mach))
+            sample.lift_slope_per_rad = float(rocket.total_lift_coeff_der(sample.mach))
     report = {
         "schema_version": 1,
         "scope": "airframe_without_motor",
@@ -394,7 +412,9 @@ def compile_design(design: RocketDesign) -> tuple[SimulationConfig, dict]:
                 if any(isinstance(c, CadPartDesign) for c in design.components)
                 else []
             ),
-            f"Automatic Cd0 ({drag_geometry.model}) uses geometry and local Reynolds number."
+            "SU2 absolute Cd replaces other drag models for both thrust phases."
+            if design.su2_drag is not None
+            else f"Automatic Cd0 ({drag_geometry.model}) uses geometry and local Reynolds number."
             if drag_geometry is not None
             else "Drag curves are user inputs; geometry/material changes do not estimate drag.",
             "Parachute attachment_position is design metadata; attachment torque is not modeled.",
