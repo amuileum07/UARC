@@ -250,8 +250,21 @@ class StepRocketTests(unittest.TestCase):
         self.assertEqual(
             validate_design_file(d.model_dump_json()).model_dump(), d.model_dump()
         )
-        with self.assertRaisesRegex(ValueError, "일정한 직경"):
-            exterior(d)
+        # The SU2 mesher follows both cones, fore to aft from the nose tip.
+        shape = exterior(d)
+        self.assertAlmostEqual(shape["fin_radius"], 0.025, places=6)
+        nose_end = shape["nose"][-1][0]
+        np.testing.assert_allclose(
+            shape["body"],
+            [
+                [nose_end, 0.032],
+                [nose_end + 0.2, 0.032],
+                [nose_end + 0.25, 0.025],
+                [nose_end + 0.85, 0.025],
+                [nose_end + 0.9, 0.018],
+            ],
+            atol=1e-6,
+        )
 
     def test_solid_transition_inside_a_fused_airframe(self):
         fused = self.convert(boattail=True, transition=True, fused=True).design

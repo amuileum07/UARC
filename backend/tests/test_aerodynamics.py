@@ -15,6 +15,7 @@ from test_jobs import wait_for
 from app.aerodynamics import DragFunction, drag_coefficients, skin_friction
 from app.design_files import read_design_file, write_design_file
 from app.schemas import RocketDesign, SimulationConfig
+from app.schemas.aerodynamics import DragGeometry, DragSurface
 from app.simulation.engine import build_simulation, run_simulation
 from app.simulation.jobs import JobManager
 from app.storage import read_json
@@ -201,6 +202,56 @@ class AerodynamicsTests(unittest.TestCase):
         payload["motor"]["nozzle_radius"] = 0.02
         with self.assertRaises(ValueError):
             compile_payload(payload)
+
+    def test_boattail_estimate_matches_naca_free_flight_totals(self):
+        """NACA RM L53I01 Figs. 3-4: total Cd near Mach 0.9, where it is still flat."""
+        # afterbody length/diameter, base/maximum radius, half-angle, measured Cd
+        for fineness, ratio, half_angle, measured in (
+            (1.78, 1.0, 0.0, 0.250),
+            (1.78, 0.7, 4.8, 0.167),
+            (1.78, 0.438, 9.0, 0.137),
+            (5.0, 1.0, 0.0, 0.277),
+            (5.0, 0.7, 1.7, 0.205),
+            (5.0, 0.438, 3.2, 0.155),
+        ):
+            radius, nose, aft = 0.01905, 7.13, fineness
+            length = (nose + aft) * 2 * radius
+            steps = [i / 200 for i in range(201)]
+            line = [(nose * 2 * radius * s, radius * (2 * s - s * s)) for s in steps]
+            line.append((length, radius * ratio))
+            wetted = sum(
+                math.pi * (r0 + r1) * math.hypot(x1 - x0, r1 - r0)
+                for (x0, r0), (x1, r1) in zip(line, line[1:], strict=False)
+            )
+            slope = math.degrees(math.atan((1 - ratio) / (2 * aft)))
+            self.assertAlmostEqual(slope, half_angle, delta=0.1)
+            total = nose + aft
+            chord, span = 0.04572, 0.04572
+            geometry = DragGeometry(
+                reference_radius_m=radius,
+                body_length_m=length,
+                base_radius_m=radius * ratio,
+                surfaces=[
+                    DragSurface(
+                        component_id="body",
+                        kind="body",
+                        length_m=length,
+                        wetted_area_m2=wetted,
+                        form_factor=1 + 60 / total**3 + 0.0025 * aft,
+                    ),
+                    DragSurface(
+                        component_id="fins",
+                        kind="fin",
+                        length_m=chord,
+                        wetted_area_m2=6 * chord * span,
+                        form_factor=1.0,
+                    ),
+                ],
+            )
+            reynolds = 1.225 * 0.7 * 340.3 * 2 * radius / 1.789e-5
+            cd = drag_coefficients(geometry, 0.7, reynolds).total_off
+            with self.subTest(fineness=fineness, ratio=ratio):
+                self.assertAlmostEqual(cd, measured, delta=0.018)
 
     def test_flare_adds_shoulder_drag_and_reference_uses_the_largest_radius(self):
         payload = self.tailed(0.03)

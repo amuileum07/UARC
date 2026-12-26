@@ -2,15 +2,28 @@
 
 import json
 import math
+from itertools import pairwise
 from pathlib import Path
 
 
+def _body_radius(shape, x):
+    """Closed body radius at a station aft of the nose, following the cones."""
+    for (x0, r0), (x1, r1) in pairwise(shape["body"]):
+        if x0 <= x <= x1:
+            return r0 + (r1 - r0) * (x - x0) / (x1 - x0)
+    return math.inf
+
+
 def _fin_tool(occ, shape, points, lines):
-    radius = shape["radius"]
+    radius = shape["fin_radius"]
+    # Over a boattail the hidden root must reach below the narrowest covered body.
+    chord = (shape["fin"][0][0], shape["fin"][-1][0])
+    covered = [x for x, _ in shape["body"] if chord[0] < x < chord[1]]
+    depth = radius - min(radius, *(_body_radius(shape, x) for x in [*chord, *covered]))
     half = shape["thickness"] / 2
     fin = shape["fin"]
     section = shape.get("fin_section", "square")
-    root = radius * 0.9
+    root = radius * 0.9 - depth
     if section == "square":
         polygon = points([*fin, (fin[-1][0], root), (fin[0][0], root)], -half)
         edges = lines([*polygon, polygon[0]])
@@ -24,13 +37,18 @@ def _fin_tool(occ, shape, points, lines):
     x_le0, x_te0 = fin[0][0], fin[-1][0]
     x_le1, x_te1 = fin[1][0], fin[-2][0]
     c0, c1 = x_te0 - x_le0, x_te1 - x_le1
-    dy = 0.15 * radius
+    dy = 0.15 * radius + depth
     if c1 > c0:
         dy = min(dy, 0.4 * c0 * span / (c1 - c0))
     y_in = radius - dy
     t_in = (y_in - radius) / span
     x_le_in = x_le0 + t_in * (x_le1 - x_le0)
     x_te_in = x_te0 + t_in * (x_te1 - x_te0)
+    # The hidden root must not reappear through a cone next to the fin.
+    if min(_body_radius(shape, x) for x in (x_le_in, x_te_in)) < y_in:
+        raise ValueError(
+            "핀 뿌리가 급한 직경 변화 구간과 겹쳐 격자를 만들 수 없습니다."
+        )
 
     def wire(x_le, x_te, y, z_half):
         chord = x_te - x_le
@@ -83,8 +101,17 @@ def build_mesh(gmsh, shape, level):
         return [occ.addLine(a, b) for a, b in zip(tags, tags[1:], strict=False)]
 
     nose = points(shape["nose"])
+    body_line = shape["body"]
+    base_radius = body_line[-1][1]
     outer = points(
-        [(length, radius), (length, 0), (xmax, 0), (xmax, far), (xmin, far), (xmin, 0)]
+        [
+            *body_line[1:],
+            (length, 0),
+            (xmax, 0),
+            (xmax, far),
+            (xmin, far),
+            (xmin, 0),
+        ]
     )
     profile = occ.addLine(*nose) if len(nose) == 2 else occ.addSpline(nose)
     loop = occ.addCurveLoop([profile, *lines([nose[-1], *outer, nose[0]])])
@@ -142,16 +169,22 @@ def build_mesh(gmsh, shape, level):
     nose_x = shape["nose"][-1][0]
     wake_len = 2.5 * radius
     body = f"Max(0, -x, x-{length}, Sqrt(y*y+z*z)-{radius})"
-    blade = f"Max(0, {a}-x, x-{length}, y-{y}, z-{half})"
+    b = max(length, *(x for x, _ in fin))
+    blade = f"Max(0, {a}-x, x-{b}, y-{y}, z-{half})"
     wake = f"Max(0, {length}-x, x-{length + wake_len}, Sqrt(y*y+z*z)-{1.15 * radius})"
     apex = "Sqrt(x*x+y*y+z*z)"
     forebody = f"Max(0, -x, x-{nose_x}, Sqrt(y*y+z*z)-{1.05 * radius})"
-    field.setString(
-        size,
-        "F",
-        f"Min({h}+0.28*Min({body},{blade}), {1.25 * h}+0.30*{wake}, "
-        f"Min({0.26 * h}+0.14*{apex}, {0.65 * h}+0.25*{forebody}))",
+    # A smaller base sheds a smaller wake: keep the same cells per base radius.
+    aft_h = h * min(1, base_radius / radius)
+    sizes = (
+        f"Min({h}+0.28*Min({body},{blade}), {1.25 * aft_h}+0.30*{wake}, "
+        f"Min({0.26 * h}+0.14*{apex}, {0.65 * h}+0.25*{forebody}))"
     )
+    for (x0, r0), (x1, r1) in pairwise(body_line):
+        if r0 != r1:
+            cone = f"Max(0, {x0}-x, x-{x1}, Sqrt(y*y+z*z)-{1.05 * max(r0, r1)})"
+            sizes = f"Min({sizes}, {0.65 * h * min(r0, r1) / radius}+0.25*{cone})"
+    field.setString(size, "F", sizes)
     field.setAsBackgroundMesh(size)
     gmsh.model.mesh.generate(3)
     _, ids, _ = gmsh.model.mesh.getElements(dim=3)
