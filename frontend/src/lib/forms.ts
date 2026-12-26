@@ -119,10 +119,18 @@ export function parseNumericTable(text: string): [number, number][] {
     throw new Error("첫 번째 열은 중복 없이 증가해야 합니다.");
   return points;
 }
+export const finSectionLabels = {
+  square: "평판 사각 단면",
+  double_wedge: "대칭 이중 쐐기 (다이아몬드)",
+  hexagonal: "대칭 육각 베벨 (앞·뒤 모따기)",
+  airfoil: "대칭 에어포일·곡면",
+  beveled: "복합 베벨",
+} as const;
 export const fieldLabels: Record<string, string> = {
   surface: "공력면",
   name: "이름",
   position: "위치",
+  offset_m: "축 외 위치",
   length: "길이",
   outer_radius: "바깥 반경",
   thickness: "두께",
@@ -250,6 +258,7 @@ export function fieldUnit(key: string) {
   if (/angle|inclination|heading/.test(key)) return "°";
   if (/time|lag/.test(key)) return "s";
   if (
+    key === "offset_m" ||
     /radius|position|length|thickness|chord|span|height|separation|center_of_mass/.test(
       key,
     )

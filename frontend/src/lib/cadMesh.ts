@@ -46,7 +46,8 @@ export function cadMesh(
   geometry.setAttribute("position", new THREE.BufferAttribute(values, 3));
   geometry.computeVertexNormals();
   const mesh = new THREE.Mesh(geometry, material);
-  mesh.position.y = part.position;
+  const [x, y] = part.offset_m ?? [0, 0];
+  mesh.position.set(x, part.position, -y);
   mesh.quaternion.copy(cadOrientation(part.rotation_deg ?? [0, 0, 0]));
   mesh.userData.componentId = part.id;
   return mesh;

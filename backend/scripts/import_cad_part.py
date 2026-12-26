@@ -17,7 +17,14 @@ def main():
         "--material", required=True, help="Bulk material ID in the design"
     )
     parser.add_argument(
-        "--position-m", required=True, type=float, help="Axial centroid position"
+        "--position-m", required=True, type=float, help="Axial volume-centroid position"
+    )
+    parser.add_argument(
+        "--offset-m",
+        type=float,
+        nargs=2,
+        metavar=("X", "Y"),
+        help="Volume-centroid offset from the body axis",
     )
     parser.add_argument("--rotate-deg", type=float, nargs=3, metavar=("X", "Y", "Z"))
     parser.add_argument("--output", type=Path, required=True)
@@ -40,6 +47,8 @@ def main():
         else:
             parser.error("Select an .stl, .step or .stp file.")
         updates = {"position": args.position_m}
+        if args.offset_m:
+            updates["offset_m"] = tuple(args.offset_m)
         if args.rotate_deg:
             updates["rotation_deg"] = tuple(args.rotate_deg)
         item = CadPartDesign.model_validate({**item.model_dump(), **updates})

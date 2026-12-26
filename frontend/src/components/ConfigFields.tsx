@@ -383,6 +383,7 @@ export function ConfigField({
       let names = value.map((_, i) => `${i + 1}`);
       if (key.includes("inertia"))
         names = ["I11", "I22", "I33", "I12", "I13", "I23"];
+      if (key === "offset_m") names = ["X", "Y"];
       if (key === "noise") names = ["평균 (Pa)", "표준편차 (Pa)", "상관계수"];
       if (key === "initial_solution") names = ["t", ...stateLabels];
       if (key === "rtol" || key === "atol") names = stateLabels;

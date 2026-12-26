@@ -98,9 +98,9 @@ sequenceDiagram
 
 1. **Import (`importers/step_rocket.py` → `step_worker.py` → `airframe.py`):**
    Open CASCADE triangulates closed solids in a child process; `airframe.py`
-   aligns the body axis, extracts contiguous cylindrical tubes, fits the nose
-   meridian, and classifies fin planforms and cross-sections (`square`,
-   `double_wedge`, `hexagonal`).
+   aligns the body axis, chains cylindrical tubes with conical transitions and
+   boattails, fits the nose meridian, and measures fin planforms and symmetric
+   cross-sections (`square`, `double_wedge`, `hexagonal`, `airfoil`, `beveled`).
 2. **Mesh & Solve (`su2.py` → `su2_mesh.py` → `SU2_CFD`):**
    `exterior()` converts the editable `RocketDesign` moldline into a `1/(2n)`
    symmetry-sector geometry JSON; `su2_mesh.py` runs Gmsh in a clean child
@@ -135,7 +135,7 @@ sequenceDiagram
 | Group / Path | Files | Responsibility |
 | --- | --- | --- |
 | **DTO Schemas** (`app/schemas/`) | `common.py`, `aerodynamics.py`, `analysis.py`, `circuit.py`, `design.py`, `diagnostics.py`, `environment.py`, `libraries.py`, `propulsion.py`, `radio.py`, `rocket.py`, `simulation.py`, `terrain.py`, `weather.py` | Authoritative Pydantic V2 models (`EngineConfig`), strict validation, JSON Schema & TypeScript DTO source |
-| **Design & Materials** | `design.py`, `design_files.py`, `cad.py`, `materials.py`, `sensor_presets.py` | Editable component design → mass/CG/inertia compilation, `.uarc` validation/export, STL/CAD mass properties, offline material & sensor catalogues |
+| **Design & Materials** | `design.py`, `design_files.py`, `cad.py`, `interference.py`, `materials.py`, `sensor_presets.py` | Editable component design → joint placement and mass/CG/inertia compilation, on-demand overlap check, `.uarc` validation/export, STL/CAD mass properties, offline material & sensor catalogues |
 | **Aerodynamics & SU2 CFD** | `aerodynamics.py`, `compressible_drag.py`, `component_drag.py`, `su2_drag.py`, `su2.py`, `su2_mesh.py` | `subsonic_v1`, `compressible_v1`, paired CFD increments, portable `su2_rans_sa_v1` lookup, local Gmsh/SU2 job runner |
 | **Importers** (`app/importers/`) | `openrocket.py`, `stl.py`, `step.py`, `step_worker.py`, `airframe.py`, `step_rocket.py`, `weather.py`, `measurements.py` | Bounded offline importers for `.ork`, `.stl`, `.step`/`.stp` parts and whole rockets, CSV/XLSX weather and Monte Carlo measurement CSVs |
 | **Simulation Engine & Jobs** (`app/simulation/`) | `engine.py`, `terrain_flight.py`, `monte_carlo.py`, `worker.py`, `jobs.py`, `__main__.py` | RocketPy assembly, terrain-contact adapter, sequential Monte Carlo & sensor simulation, `spawn` worker entry point, bounded host queue |

@@ -17,7 +17,7 @@ from app.schemas.design import (
     StepRocketImport,
     SurfaceDesign,
 )
-from app.schemas.rocket import NoseConeConfig
+from app.schemas.rocket import NoseConeConfig, TailConfig
 from app.storage import MAX_PAYLOAD_BYTES
 
 
@@ -31,6 +31,8 @@ def _convert(
         for c in design.components
         if not isinstance(c, (BodyTubeDesign, SurfaceDesign, CadPartDesign))
     ]
+    kept = {c.id for c in design.components}
+    design.joints = [j for j in design.joints if {j.component_id, j.target_id} <= kept]
     design.component_drag = []
     design.su2_drag = None
     design.overrides = MassOverrides()
@@ -90,9 +92,32 @@ def _convert(
                 material=fallback,
                 position=tube.start,
                 length=tube.end - tube.start,
-                outer_radius=airframe.radius,
+                outer_radius=tube.radius,
                 thickness=tube.wall,
             )
+        )
+    i = 0
+    for cone in airframe.frusta:
+        boattail = cone.start == 0 and cone.aft_radius < cone.fore_radius
+        i += not boattail
+        design.components.append(
+            SurfaceDesign(
+                id=assign("boattail" if boattail else f"transition-{i}", [cone.solid]),
+                name="보트테일" if boattail else f"트랜지션 {i}",
+                material=fallback,
+                thickness=cone.wall,
+                surface=TailConfig(
+                    position=cone.end,
+                    length=cone.end - cone.start,
+                    top_radius=cone.fore_radius,
+                    bottom_radius=cone.aft_radius,
+                    rocket_radius=max(cone.fore_radius, cone.aft_radius),
+                ),
+            )
+        )
+    if airframe.frusta:
+        notes.append(
+            "직경 변화 구간을 원뿔대로 변환했습니다. 압력 항력은 간이 추정이며 풍동·CFD로 검증하지 않았습니다."
         )
     nose = airframe.nose
     design.components.append(
@@ -104,8 +129,10 @@ def _convert(
             surface=nose.config,
         )
     )
-    if nose.wall == airframe.radius or any(
-        t.wall == airframe.radius for t in airframe.tubes
+    if (
+        nose.wall == nose.config.base_radius
+        or any(t.wall == t.radius for t in airframe.tubes)
+        or any(c.wall == max(c.aft_radius, c.fore_radius) for c in airframe.frusta)
     ):
         notes.append(
             "내벽을 찾지 못한 노즈콘 또는 동체는 속이 찬 부품으로 계산했습니다."
@@ -118,15 +145,23 @@ def _convert(
                 material=stock.get("fins", fallback),
                 thickness=fin.wall,
                 fin_section=None if fin.section == "square" else fin.section,
+                fin_profile=fin.profile,
                 surface=fin.config,
             )
         )
         if fin.section != "square":
-            label = (
-                "대칭 이중 쐐기" if fin.section == "double_wedge" else "대칭 육각 베벨"
-            )
+            label = {
+                "double_wedge": "대칭 이중 쐐기",
+                "hexagonal": "대칭 육각 베벨",
+                "airfoil": "대칭 에어포일·곡면",
+                "beveled": "복합 베벨",
+            }[fin.section]
             notes.append(
-                f"핀 세트 {i}의 STEP 단면을 {label}({fin.section}) 형상으로 인식했습니다. 질량은 평판 근사이므로 필요 시 실측 질량을 입력하세요."
+                f"핀 세트 {i}의 STEP 단면을 {label}({fin.section}) 형상으로 인식했습니다. 질량은 측정한 단면 두께 분포로 계산합니다."
+            )
+        if fin.profile is not None and fin.profile.tip_ratio != 1:
+            notes.append(
+                f"핀 세트 {i}의 끝단 두께는 뿌리의 {fin.profile.tip_ratio:.0%}입니다. 표시한 두께는 스팬 중앙값입니다."
             )
     design.step_airframe = StepAirframe(
         filename=filename,
@@ -142,8 +177,8 @@ def _convert(
 
 
 def import_step_rocket(template: RocketDesign, path: Path) -> StepRocketImport:
-    solids, cylinders = read_step(path, airframe=True)
-    frame = recognize(solids, cylinders)
+    solids, faces = read_step(path, airframe=True)
+    frame = recognize(solids, faces["cylinders"], faces["curved"])
     design = _convert(template, frame, path.name, solids[0].sha256)
     # Let the existing aerodynamic model enforce its full validity envelope.
     # Never revert to the template's unrelated manual curves on import failure.

@@ -43,6 +43,14 @@ class CadCfdBridgeMixin:
         return None
 
     @bridge_method
+    def check_assembly(self, payload_json: str) -> dict:
+        from app.interference import check_assembly
+
+        self._check_payload(payload_json)
+        design = RocketDesign.model_validate_json(payload_json)
+        return check_assembly(design).model_dump(mode="json")
+
+    @bridge_method
     def solve_su2(self, payload_json: str, options_json: str) -> dict:
         """The WebView dispatches calls on worker threads. The two native
         executables run separately and can be stopped during this request.

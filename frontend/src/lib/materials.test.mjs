@@ -60,4 +60,11 @@ test("bulk/surface/line materials cannot be silently interchanged or deleted whi
   assert.equal(materialInUse(design, "cord"), true);
   assert.equal(materialInUse(design, "fabric"), true);
   assert.equal(materialInUse(design, "unused"), false);
+  design.components.push({
+    component_type: "cad",
+    material: "fabric",
+    solid: {},
+    other_solids: [{ material: "steel" }],
+  });
+  assert.equal(materialInUse(design, "steel"), true);
 });

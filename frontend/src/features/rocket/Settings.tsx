@@ -5,6 +5,7 @@ import type { MotorKind } from "../../lib/templates";
 import type { RocketDesign } from "../../lib/types";
 import { useWorkspace } from "../../workspace";
 import { CircuitImport } from "./CircuitImport";
+import { InterferenceCheck } from "./Joints";
 import { DragEditor } from "./DragEditor";
 import { FlightAnalysis } from "./FlightAnalysis";
 import { LibraryManager } from "./LibraryManager";
@@ -179,8 +180,10 @@ export function AssemblyEditor() {
         only={["rail_buttons", "overrides"]}
       />
       <p className="muted">
-        실측 질량·CG·관성은 모터를 제외한 기체 전체 값입니다.
+        실측 질량·CG·관성은 모터를 제외한 기체 전체 값입니다. 실측 CG는 축 방향
+        위치이며 축 외 위치는 부품 배치에서 계산합니다.
       </p>
+      <InterferenceCheck />
     </>
   );
 }

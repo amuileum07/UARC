@@ -141,6 +141,80 @@ class AerodynamicsTests(unittest.TestCase):
             fin.pop(key)
         self.assertIsNotNone(compile_payload(elliptical)[0].rocket.automatic_drag)
 
+    def tailed(self, bottom, length=0.05):
+        """The example on a boattail that ends at the original base station."""
+        payload = automatic_payload()
+        payload["motor"] = None
+        for part in payload["components"]:
+            (part.get("surface") or part)["position"] += length
+        payload["components"].append(
+            {
+                "component_type": "surface",
+                "id": "boattail",
+                "name": "Boattail",
+                "material": payload["components"][0]["material"],
+                "thickness": 0.001,
+                "surface_finish": payload["components"][0].get("surface_finish"),
+                "surface": {
+                    "surface_type": "tail",
+                    "position": length,
+                    "length": length,
+                    "top_radius": 0.025,
+                    "bottom_radius": bottom,
+                    "rocket_radius": 0.025,
+                },
+            }
+        )
+        return payload
+
+    def test_boattail_scales_base_drag_and_steep_cones_count_as_base(self):
+        # Without fins the body terms alone form the TR-11 forebody drag.
+        payload = self.tailed(0.018)
+        payload["components"] = [
+            c
+            for c in payload["components"]
+            if c.get("surface", {}).get("surface_type") != "trapezoidal_fins"
+        ]
+        config, _ = compile_payload(payload)
+        geometry = config.rocket.automatic_drag
+        self.assertAlmostEqual(geometry.base_radius_m, 0.018)
+        self.assertEqual(geometry.shoulder_cd, 0)
+        values = drag_coefficients(geometry, 0.3, 1e6)
+        self.assertAlmostEqual(
+            values.base_off,
+            0.029 / math.sqrt(values.skin_friction + values.form) * (18 / 25) ** 3,
+        )
+        slant = math.hypot(0.05, 0.007)
+        area = next(
+            s.wetted_area_m2 for s in geometry.surfaces if s.component_id == "boattail"
+        )
+        self.assertAlmostEqual(area, math.pi * 0.043 * slant)
+        # 7 mm over 30 mm is 13°: treated as fully separated, never as a benefit.
+        steep, _ = compile_payload(self.tailed(0.018, length=0.03))
+        self.assertIsNone(steep.rocket.automatic_drag.base_radius_m)
+        payload = self.tailed(0.018)
+        payload["automatic_drag"]["model"] = "compressible_v1"
+        with self.assertRaisesRegex(ValueError, "constant body diameter"):
+            compile_payload(payload)
+        payload = self.tailed(0.018)
+        payload["motor"] = design_payload()["motor"]
+        payload["motor"]["nozzle_radius"] = 0.02
+        with self.assertRaises(ValueError):
+            compile_payload(payload)
+
+    def test_flare_adds_shoulder_drag_and_reference_uses_the_largest_radius(self):
+        payload = self.tailed(0.03)
+        payload["components"][-1]["surface"]["rocket_radius"] = 0.03
+        config, _ = compile_payload(payload)
+        geometry = config.rocket.automatic_drag
+        self.assertEqual(config.rocket.radius, 0.03)
+        self.assertIsNone(geometry.base_radius_m)
+        # A flare widens toward the tail: Newtonian 2 sin² on the added area.
+        angle = math.atan(0.005 / 0.05)
+        self.assertAlmostEqual(
+            geometry.shoulder_cd, 2 * math.sin(angle) ** 2 * (1 - (25 / 30) ** 2)
+        )
+
     def test_rocketpy_uses_diameter_reynolds_and_rejects_outside_mach_range(self):
         config, _ = compile_payload(automatic_payload())
         encoded = config.model_dump_json()

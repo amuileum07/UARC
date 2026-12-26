@@ -10,11 +10,14 @@ import {
   surfaceLabels,
 } from "../../lib/templates";
 import type { ComponentKind } from "../../lib/templates";
+import type { SurfaceDesign } from "../../lib/types";
+import { finSectionLabels } from "../../lib/forms";
 import { compatibleMaterial, densityUnits } from "../../lib/materials";
 import { useWorkspace } from "../../workspace";
 import { geometryGuide } from "../../lib/geometry";
 import { AssemblyEditor, FlightEditor, MotorEditor } from "./Settings";
 import { OpenRocketImporter } from "./OpenRocket";
+import { JointEditor } from "./Joints";
 import { CadImporter, CadPlacement } from "./CadAssembly";
 import { StepRocket } from "./StepRocket";
 import { MaterialsEditor, SurfaceFinishEditor } from "./Materials";
@@ -191,6 +194,53 @@ export function Explorer() {
     </div>
   );
 }
+function FinSection({ part, path }: { part: SurfaceDesign; path: string[] }) {
+  const w = useWorkspace();
+  const profile = part.fin_profile;
+  return (
+    <fieldset>
+      <legend>핀 단면</legend>
+      <label className="field">
+        형상
+        <select
+          value={part.fin_section ?? "square"}
+          onChange={(event) =>
+            w.edit(
+              [...path, "fin_section"],
+              event.target.value === "square" ? null : event.target.value,
+            )
+          }
+        >
+          {Object.entries(finSectionLabels).map(([key, label]) => (
+            <option key={key} value={key}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+      {profile ? (
+        <>
+          <p className="muted">
+            STEP에서 측정한 단면으로 질량을 계산합니다. 측정점{" "}
+            {profile.stations.length}개 · 끝단/뿌리 두께 비{" "}
+            {Number((profile.tip_ratio ?? 1).toFixed(3))}. 두께는 스팬 중앙의
+            최댓값입니다. 형상을 바꾸면 측정 단면이 지워집니다.
+          </p>
+          <button
+            type="button"
+            onClick={() => w.edit([...path, "fin_profile"], null)}
+          >
+            측정 단면 지우고 평판 질량 사용
+          </button>
+        </>
+      ) : (
+        <p className="muted">
+          측정 단면이 없으면 질량은 일정한 두께의 평판으로 계산합니다.
+        </p>
+      )}
+    </fieldset>
+  );
+}
 export function Properties() {
   const w = useWorkspace();
   const guideField = (target: EventTarget) => {
@@ -286,6 +336,12 @@ export function Properties() {
             "rotation_deg",
             "surface_finish",
             "line_material",
+            "fin_section",
+            "fin_profile",
+            // A joint computes these; its editor shows the result.
+            ...(w.design.joints?.some((j) => j.component_id === component.id)
+              ? ["position", "offset_m"]
+              : []),
             ...(component.component_type === "parachute"
               ? ["line_length", "line_mass"]
               : []),
@@ -294,6 +350,15 @@ export function Properties() {
               ? ["thickness"]
               : []),
           ]}
+        />
+        {component.component_type === "surface" &&
+          component.surface.surface_type === "trapezoidal_fins" && (
+            <FinSection part={component} path={base} />
+          )}
+        <JointEditor
+          key={`joint:${component.id}`}
+          part={component}
+          index={index}
         />
         {component.component_type === "cad" && (
           <CadPlacement key={component.id} part={component} path={base} />
@@ -355,8 +420,8 @@ export function Properties() {
           </fieldset>
         )}
         <p className="muted">
-          위치 기준: 동체 뒤끝 / 노즈 끝 / 핀 루트 앞전 / 수납 부품 CG. 단위 m.
-          실측 관성은 부품 자체 CG 기준입니다.
+          위치 기준: 동체 뒤끝 / 노즈 끝 / 트랜지션 앞끝 / 핀 루트 앞전 / 수납
+          부품 CG / CAD 부피 중심. 단위 m. 실측 관성은 부품 자체 CG 기준입니다.
         </p>
       </>
     );

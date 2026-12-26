@@ -13,10 +13,12 @@ import numpy as np
 from app.bridge import DesktopBridge
 from app.design import compile_design
 from app.design_files import validate_design_file
-from app.importers.airframe import _body
+from app.importers.airframe import Mesh, _axis, _body
 from app.importers.step_rocket import import_step_rocket
+from app.schemas import JointConfig
 from app.schemas.design import StepRocketImport
 from app.simulation.engine import build_simulation, run_simulation, summarize_flight
+from app.su2 import exterior
 from scripts.create_step_example import sample_step
 
 EXAMPLES = Path(__file__).resolve().parents[2] / "examples"
@@ -52,17 +54,35 @@ class PortableStepRocketTests(unittest.TestCase):
             )
 
     def test_body_gaps_or_missing_axis_are_not_filled(self):
-        p = np.array([[0, 0, 0], [0, 0, 0.8]])
         with self.assertRaisesRegex(ValueError, "원통면"):
-            _body(p, [])
-        with self.assertRaisesRegex(ValueError, "간격"):
-            _body(
-                p,
-                [
-                    [1, [0, 0, 0], [0, 0, 0.28], 0.025, 6.28],
-                    [2, [0, 0, 0.6], [0, 0, 0.3], 0.025, 6.28],
-                ],
+            _axis([])
+        # The second cylinder runs toward the tail; both must still be sorted.
+        _, axis, sections = _axis(
+            [
+                [1, [0, 0, 0], [0, 0, 0.28], 0.025, 6.28],
+                [2, [0, 0, 0.6], [0, 0, 0.3], 0.025, 6.28],
+            ]
+        )
+        angle = np.arange(48) * 2 * np.pi / 48
+        ring = 0.025 * np.column_stack((np.cos(angle), np.sin(angle)))
+        k = np.arange(48)
+        wall = np.concatenate(
+            (
+                np.column_stack((k, (k + 1) % 48, k + 48)),
+                np.column_stack(((k + 1) % 48, (k + 1) % 48 + 48, k + 48)),
             )
+        )
+        meshes = [
+            Mesh(
+                number,
+                np.column_stack((np.tile(ring, (2, 1)), np.repeat([lo, hi], 48))),
+                wall,
+            )
+            for lo, hi, number, _ in sections
+        ]
+        self.assertEqual(abs(axis[2]), 1)
+        with self.assertRaisesRegex(ValueError, "간격"):
+            _body(meshes, sections)
 
     def test_cancel_does_not_read_step(self):
         bridge = DesktopBridge()
@@ -194,11 +214,104 @@ class StepRocketTests(unittest.TestCase):
             any("대칭 육각 베벨" in n for n in hex_fused.design.step_airframe.notes)
         )
 
+    def test_transition_and_boattail_become_tail_surfaces(self):
+        joined = JointConfig(component_id="payload", target_id="body")
+        kept = JointConfig(component_id="recovery", target_id="payload")
+        self.template.joints = [joined, kept]
+        result = self.convert(boattail=True, transition=True, rotated=True)
+        d = result.design
+        parts = {c.id: c for c in d.components}
+        # Dimensions of the generated solids, base of the boattail at z = 0.
+        for name, position, top, bottom in [
+            ("boattail", 0.05, 0.025, 0.018),
+            ("transition-1", 0.7, 0.032, 0.025),
+        ]:
+            with self.subTest(name=name):
+                surface = parts[name].surface
+                self.assertEqual(surface.surface_type, "tail")
+                self.assertAlmostEqual(surface.position, position, places=6)
+                self.assertAlmostEqual(surface.length, 0.05, places=6)
+                self.assertAlmostEqual(surface.top_radius, top, places=6)
+                self.assertAlmostEqual(surface.bottom_radius, bottom, places=6)
+                self.assertAlmostEqual(parts[name].thickness, 0.001, places=5)
+        tubes = [c for c in d.components if c.component_type == "body_tube"]
+        np.testing.assert_allclose(
+            [(t.position, t.length, t.outer_radius) for t in tubes],
+            [(0.05, 0.6, 0.025), (0.7, 0.2, 0.032)],
+            atol=1e-6,
+        )
+        self.assertAlmostEqual(parts["nose"].surface.base_radius, 0.032)
+        self.assertAlmostEqual(parts["fins-1"].surface.rocket_radius, 0.025)
+        self.assertEqual(result.mass_properties.aerodynamics.model, "subsonic_v1")
+        self.assertTrue(any("0.7" in n for n in d.step_airframe.notes))
+        self.assertTrue(any("0.01% 미만" in n for n in d.step_airframe.notes))
+        # The body tube was replaced, so only the independent joint survives.
+        self.assertEqual(d.joints, [kept])
+        self.assertEqual(
+            validate_design_file(d.model_dump_json()).model_dump(), d.model_dump()
+        )
+        with self.assertRaisesRegex(ValueError, "일정한 직경"):
+            exterior(d)
+
+    def test_solid_transition_inside_a_fused_airframe(self):
+        fused = self.convert(boattail=True, transition=True, fused=True).design
+        ids = {c.id for c in fused.components}
+        self.assertLessEqual({"boattail", "transition-1", "fins-1"}, ids)
+        self.assertEqual(
+            {tuple(v) for v in fused.step_airframe.component_solids.values()}, {(1,)}
+        )
+        solid = self.convert(transition=True, hollow=False).design
+        part = next(c for c in solid.components if c.id == "transition-1")
+        self.assertAlmostEqual(part.thickness, 0.032)
+        self.assertTrue(any("0.01% 미만" in n for n in solid.step_airframe.notes))
+
+    def test_airfoil_and_compound_bevel_sections_are_measured(self):
+        for fused in (False, True):
+            with self.subTest(fused=fused):
+                result = self.convert(fin_section="airfoil", fused=fused)
+                fin = result.design.components[-1]
+                self.assertEqual(fin.fin_section, "airfoil")
+                x = np.array(fin.fin_profile.stations)
+                grid = np.linspace(0.05, 0.95, 19)
+                naca = 10 * (
+                    0.2969 * np.sqrt(grid)
+                    - 0.1260 * grid
+                    - 0.3516 * grid**2
+                    + 0.2843 * grid**3
+                    - 0.1036 * grid**4
+                )
+                np.testing.assert_allclose(
+                    np.interp(grid, x[:, 0], x[:, 1]), naca, atol=0.02
+                )
+                self.assertEqual(
+                    result.mass_properties.aerodynamics.model, "subsonic_v1"
+                )
+        with self.assertRaisesRegex(ValueError, "근사 단면"):
+            exterior(result.design)
+        self.assertEqual(
+            exterior(result.design, "hexagonal")["fin_section"], "hexagonal"
+        )
+        fin = self.convert(fin_section="beveled").design.components[-1]
+        self.assertEqual(fin.fin_section, "beveled")
+        np.testing.assert_allclose(
+            fin.fin_profile.stations,
+            [(0, 0), (0.1, 0.6), (0.3, 1), (0.85, 1), (1, 0.3)],
+            atol=0.005,
+        )
+
+    def test_spanwise_thickness_taper_is_kept(self):
+        fin = self.convert(tip_thickness=1.0).design.components[-1]
+        self.assertIsNone(fin.fin_section)
+        self.assertAlmostEqual(fin.thickness, 0.0015, places=5)
+        self.assertAlmostEqual(fin.fin_profile.tip_ratio, 0.5, places=2)
+
     def test_partial_and_asymmetric_models_are_rejected(self):
         for options, reason in [
             ({"nose": False}, "노즈콘"),
             ({"skew": True}, "등간격"),
             ({"count": 0}, "핀"),
+            ({"step": True}, "단차"),
+            ({"fin_section": "one_sided"}, "비대칭"),
         ]:
             with (
                 self.subTest(options=options),

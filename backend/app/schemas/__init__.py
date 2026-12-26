@@ -47,6 +47,7 @@ from .common import (
     launch_time,
 )
 from .design import (
+    AssemblyCheck,
     BodyTubeDesign,
     CadPartDesign,
     CadSolid,
@@ -56,6 +57,7 @@ from .design import (
     DesignPreview,
     DesignReport,
     ImportedFile,
+    JointConfig,
     LineDesign,
     MassComponentDesign,
     MassOverrides,
@@ -67,6 +69,7 @@ from .design import (
     OpenRocketOptions,
     ParachuteDeployment,
     ParachuteDesign,
+    ResolvedPose,
     RocketDesign,
     SavedDesignRecord,
     StepAirframe,
@@ -128,6 +131,7 @@ from .weather import (
 )
 
 __all__ = [
+    "AssemblyCheck",
     "AutomaticDrag",
     "BodyTubeDesign",
     "BurnTime",
@@ -162,6 +166,7 @@ __all__ = [
     "HeightReference",
     "HybridMotorConfig",
     "ImportedFile",
+    "JointConfig",
     "Inertia",
     "LineDesign",
     "LiquidMotorConfig",
@@ -191,6 +196,7 @@ __all__ = [
     "ParachuteConfig",
     "ParachuteDeployment",
     "ParachuteDesign",
+    "ResolvedPose",
     "ParachuteEvent",
     "Position",
     "Positive",

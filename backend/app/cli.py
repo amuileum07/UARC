@@ -71,6 +71,11 @@ def main() -> None:
         choices=["square", "double_wedge", "hexagonal"],
         help="Override 3D fin airfoil cross-section for high-speed CFD",
     )
+    command = commands.add_parser(
+        "check-assembly", help="Report overlapping solids in a design file"
+    )
+    command.add_argument("source", type=Path)
+    command.add_argument("--tolerance-mm", type=float, default=0.1)
     command = commands.add_parser("import-ork")
     command.add_argument("source", type=Path)
     command.add_argument("--options", required=True, type=Path)
@@ -85,6 +90,14 @@ def main() -> None:
     command.add_argument("--source", choices=get_args(CsvSource), default="telemetry")
     args = parser.parse_args()
     try:
+        if args.command == "check-assembly":
+            from app.design_files import validate_design_file
+            from app.interference import check_assembly
+
+            design = validate_design_file(read_payload(args.source))
+            checked = check_assembly(design, tolerance_m=args.tolerance_mm / 1000)
+            print(json.dumps(checked.model_dump(mode="json"), ensure_ascii=False))
+            return
         if args.command in {"import-step-rocket", "su2-rocket"}:
             from app.design_files import validate_design_file, write_design_file
             from app.importers.step_rocket import import_step_rocket

@@ -15,7 +15,8 @@ LIMIT = 16 * 1024**2
 
 def read_step(
     path: Path, index: int = 0, *, airframe: bool = False
-) -> tuple[list[CadSolid], list]:
+) -> tuple[list[CadSolid], dict[str, list]]:
+    """Return solids and, for an airframe, its cylinder and curved-face records."""
     if (
         path.suffix.lower() not in (".step", ".stp")
         or type(index) is not int
@@ -75,7 +76,7 @@ def read_step(
                     }
                 )
             )
-    return solids, result.get("cylinders", [])
+    return solids, {key: result.get(key, []) for key in ("cylinders", "curved")}
 
 
 def add_step(

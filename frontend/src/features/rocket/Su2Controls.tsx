@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { desktopApi } from "../../lib/bridge";
+import { finSectionLabels } from "../../lib/forms";
 import type {
   DragReport,
   RocketDesign,
@@ -11,19 +12,17 @@ import { useWorkspace } from "../../workspace";
 
 type FinSection = NonNullable<Su2Drag["fin_section"]>;
 
-const FIN_SECTION_LABELS: Record<FinSection, string> = {
-  square: "평판 사각 단면",
-  double_wedge: "대칭 이중 쐐기 (다이아몬드)",
-  hexagonal: "대칭 육각 베벨 (앞·뒤 모따기)",
-};
+const FIN_SECTION_LABELS: Record<FinSection, string> = finSectionLabels;
 
-function designFinSection(design: RocketDesign): FinSection {
+/** Empty when the mesher cannot reproduce the section and the user must choose. */
+function designFinSection(design: RocketDesign): FinSection | "" {
   for (const part of design.components) {
     if (
       part.component_type === "surface" &&
       part.surface.surface_type?.endsWith("_fins")
     ) {
-      return part.fin_section ?? "square";
+      const section = part.fin_section ?? "square";
+      return section === "airfoil" || section === "beveled" ? "" : section;
     }
   }
   return "square";
@@ -45,7 +44,7 @@ export function Su2Controls({
   const w = useWorkspace();
   const [points, setPoints] = useState("0.05, 0.1, 0.3, 0.5");
   const [level, setLevel] = useState<Su2Drag["level"]>("standard");
-  const [finSection, setFinSection] = useState<FinSection>(() =>
+  const [finSection, setFinSection] = useState<FinSection | "">(() =>
     designFinSection(design),
   );
   const [iterations, setIterations] = useState("1500");
@@ -111,6 +110,8 @@ export function Su2Controls({
       const limit = Number(iterations);
       if (!Number.isInteger(limit) || limit < 400 || limit > 10000)
         throw new Error("반복 한도는 400~10,000 사이 정수로 입력하세요.");
+      if (!finSection)
+        throw new Error("이 핀 단면을 대신할 근사 단면을 선택하세요.");
       const options: Su2Options = {
         mach,
         level,
@@ -139,7 +140,8 @@ export function Su2Controls({
       <summary>SU2 · 전체 기체 CFD 해석</summary>
       <p>
         STEP에서 변환한 외형을 사용합니다. 등간격 핀 한 세트와 닫힌 후단을
-        가정합니다. SU2 8.x와 Gmsh가 필요합니다.
+        가정합니다. 트랜지션·보트테일이 있는 기체는 지원하지 않습니다. SU2 8.x와
+        Gmsh가 필요합니다.
       </p>
       <label>
         마하수 (쉼표로 구분)
@@ -156,6 +158,7 @@ export function Su2Controls({
           value={finSection}
           onChange={(e) => setFinSection(e.target.value as FinSection)}
         >
+          {!finSection && <option value="">근사 단면 선택</option>}
           <option value="square">{FIN_SECTION_LABELS.square}</option>
           <option value="double_wedge">
             {FIN_SECTION_LABELS.double_wedge}

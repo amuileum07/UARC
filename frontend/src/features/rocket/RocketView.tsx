@@ -5,6 +5,7 @@ import {
   geometryGuide,
   previewParts,
 } from "../../lib/geometry";
+import { applyPoses } from "../../lib/assembly";
 import { useWorkspace } from "../../workspace";
 
 const Rocket3D = lazy(() =>
@@ -21,6 +22,13 @@ export function RocketView() {
   const showInternals = interior || !!cad;
   const [error, setError] = useState("");
   const preview = w.preview;
+  const shown = useMemo(
+    () => preview && applyPoses(preview.design, preview.result.mass_properties),
+    [preview],
+  );
+  const driven = !!w.design.joints?.some(
+    (joint) => joint.component_id === w.selection,
+  );
   const aeroSamples = preview?.result.mass_properties.aerodynamics?.samples;
   const cpSample =
     aeroSamples?.find((sample) => sample.mach === 0.3) ??
@@ -32,20 +40,21 @@ export function RocketView() {
   const cp = cpSample?.cp_m;
   const cpMach = cpSample?.mach ?? 0.3;
   const guide = useMemo(() => {
-    if (!preview) return null;
+    if (!preview || !shown) return null;
     const current = geometryGuide(
-      preview.design,
+      shown,
       w.geometryField,
       preview.result.mass_properties,
     );
     return current?.componentId && current.componentId !== w.selection
       ? null
       : current;
-  }, [preview, w.geometryField, w.selection]);
+  }, [preview, shown, w.geometryField, w.selection]);
   const marker = useId().replaceAll(":", "");
-  const parts = preview
-    ? previewParts(preview.design, preview.result.mass_properties)
-    : [];
+  const parts =
+    preview && shown ? previewParts(shown, preview.result.mass_properties) : [];
+  const lateral = preview?.result.mass_properties.effective
+    .center_of_mass_lateral_m ?? [0, 0];
   const guidePoints = guide ? [guide.origin, guide.from, guide.to] : [];
   const positions = [
     ...parts.flatMap((part) => part.profile.map(([z]) => z)),
@@ -57,7 +66,9 @@ export function RocketView() {
   const radius = Math.max(
     0.08,
     guide ? length * 0.08 : 0,
-    ...parts.flatMap((part) => part.profile.map(([, r]) => Math.abs(r))),
+    ...parts.flatMap((part) =>
+      part.profile.map(([, r]) => Math.abs(r) + Math.abs(part.offset[0])),
+    ),
     ...guidePoints.map((point) => Math.abs(point[0])),
   );
   return (
@@ -87,7 +98,7 @@ export function RocketView() {
           />{" "}
           내부 표시
         </label>
-        {mode === "3D" && cad && (
+        {mode === "3D" && cad && !driven && (
           <fieldset className="segmented" aria-label="CAD 조립 도구">
             {(["orbit", "translate", "rotate"] as const).map((key) => (
               <button
@@ -96,7 +107,7 @@ export function RocketView() {
                 aria-pressed={key === tool}
                 onClick={() => setTool(key)}
               >
-                {{ orbit: "보기", translate: "축 이동", rotate: "회전" }[key]}
+                {{ orbit: "보기", translate: "이동", rotate: "회전" }[key]}
               </button>
             ))}
           </fieldset>
@@ -110,7 +121,7 @@ export function RocketView() {
         </span>
       </div>
       {error && <p className="notice">{error}</p>}
-      {preview ? (
+      {preview && shown ? (
         <>
           <div className="viewport">
             {mode === "3D" ? (
@@ -118,11 +129,12 @@ export function RocketView() {
                 fallback={<p className="empty">3D 엔진을 불러오는 중…</p>}
               >
                 <Rocket3D
-                  design={preview.design}
+                  design={shown}
                   report={preview.result.mass_properties}
                   interior={showInternals}
                   tool={
                     cad &&
+                    !driven &&
                     w.previewState === "ready" &&
                     preview.design === w.design
                       ? tool
@@ -185,7 +197,7 @@ export function RocketView() {
                               .slice()
                               .reverse()
                               .map(([z, r]) => [z, -r]),
-                          ],
+                          ].map(([z, r]) => [z, r + part.offset[0]]),
                         },
                       ];
                     return outlines.map(({ id, points }) => (
@@ -221,7 +233,7 @@ export function RocketView() {
                   })}
                 <circle
                   cx={preview.result.mass_properties.effective.center_of_mass_m}
-                  cy="0"
+                  cy={-lateral[0]}
                   r={length / 150}
                   fill="#666666"
                 />
@@ -396,6 +408,15 @@ export function RocketView() {
                 m
               </strong>
             </span>
+            {(lateral[0] !== 0 || lateral[1] !== 0) && (
+              <span>
+                CG 축 외 X · Y{" "}
+                <strong>
+                  {(lateral[0] * 1000).toFixed(2)} ·{" "}
+                  {(lateral[1] * 1000).toFixed(2)} mm
+                </strong>
+              </span>
+            )}
             <span>
               관성 I₁₁{" "}
               <strong>

@@ -16,6 +16,9 @@ PRESSURE = 101325.0
 
 def geometry_hash(design: RocketDesign) -> str:
     """Only dimensions that define the external envelope invalidate the CFD."""
+    from app.design import resolve_joints
+
+    design, _ = resolve_joints(design)
     shapes = []
     for c in design.components:
         if isinstance(c, BodyTubeDesign):
@@ -27,6 +30,8 @@ def geometry_hash(design: RocketDesign) -> str:
             ]
             if c.fin_section not in (None, "square"):
                 entry.append(c.fin_section)
+            if c.fin_profile is not None:
+                entry.append(c.fin_profile.model_dump(mode="json"))
             shapes.append(entry)
     return sha256(
         json.dumps(shapes, sort_keys=True, allow_nan=False).encode()

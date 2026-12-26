@@ -48,7 +48,7 @@ skip cleanly when absent.
 | Task | Primary files to inspect / edit | Key tests to run / extend |
 | --- | --- | --- |
 | Add or change a design/config/result field | `backend/app/schemas/*.py`, then run `backend/scripts/export_frontend_types.py` | `backend/tests/test_design.py`, `test_engine.py`, `frontend/src/lib/bridge.test.mjs` |
-| Edit mass/inertia compilation or material presets | `backend/app/design.py`, `materials.py`, `cad.py` | `backend/tests/test_design.py`, `test_materials.py`, `test_cad.py` |
+| Edit mass/inertia compilation or material presets | `backend/app/design.py`, `materials.py`, `cad.py`, `interference.py` | `backend/tests/test_design.py`, `test_materials.py`, `test_assembly.py` |
 | Change aerodynamics (`subsonic_v1`, `compressible_v1`, `su2_rans_sa_v1`) | `backend/app/aerodynamics.py`, `compressible_drag.py`, `component_drag.py`, `su2*.py` | `backend/tests/test_aerodynamics.py`, `test_compressible_drag.py`, `test_su2.py` |
 | Add or fix a file importer (`.ork`, STL, STEP, weather CSV/XLSX) | `backend/app/importers/*.py` | `backend/tests/test_importers.py`, `test_step_rocket.py`, `test_weather_files.py` |
 | Change flight execution, Monte Carlo, or worker lifecycle | `backend/app/simulation/*.py`, `storage.py` | `backend/tests/test_physics.py`, `test_jobs.py`, `test_flight_analysis.py`, `test_files.py` |

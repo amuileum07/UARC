@@ -1,5 +1,23 @@
 # Backend verification — 2026-10-25
 
+## CAD assembly and extended STEP recognition (2026-12-26)
+
+- **Off-axis mass:** the airframe tensor and RocketPy's dry tensor (with an axial
+  motor) match an independent 3×3 parallel-axis sum. In a no-wind vertical launch
+  the nose turns toward the heavy side, with equal and opposite rates for
+  mirrored offsets.
+- **Per-solid materials and joints:** a 1:3 density pair moves only the CG;
+  chained joints reproduce the flight inputs of directly entered positions.
+- **Interference:** coaxial, contained and box overlaps match analytic volumes
+  after the tolerance shrink; flush faces and a 0.05 mm overlap are not reported,
+  0.2 mm is. This verifies synthetic primitives, not large CAD assemblies.
+- **STEP recognition:** generated boattail, transition, airfoil, compound-bevel
+  and tapered-fin solids, split and fused, are recovered with material-volume
+  differences of at most 0.2%. Steps and one-sided bevels are rejected. No STEP
+  file from an external CAD tool has been tested.
+- **Drag:** tests check the documented boattail and shoulder equations only. There
+  is no comparison with measured or CFD transition/boattail drag.
+
 ## High-speed transonic and supersonic SU2 CFD upgrade and literature validation (2026-12-25)
 
 Windows x64, Python 3.13.18, RocketPy 1.13.0, `cadquery-ocp-novtk` 8.0.1.1.0,

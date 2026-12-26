@@ -42,7 +42,9 @@ fins):
    a square-edged plate (`square`), symmetric 50%-chord diamond (`double_wedge`),
    or symmetric 25%-chord leading/trailing-edge bevel (`hexagonal`), supporting
    both uniform physical thickness `t` and uniform thickness-to-chord `t/c`
-   taper. Users can also select or override `fin_section` in the SU2 panel or via
+   taper. Curved symmetric sections are kept as `airfoil` and other symmetric
+   faceted sections as `beveled`; the SU2 mesher does not reproduce either and
+   requires an explicit choice of one of the three shapes. Users can also select or override `fin_section` in the SU2 panel or via
    `uarc-data su2-rocket --fin-section` when a CAD assembly omitted machined fin
    bevels. `app/su2_mesh.py` lofts the corresponding 3D solid (`occ.addThruSections`)
    into the `1/(2n)` symmetry-sector domain and refines tetrahedral sizing around
@@ -336,9 +338,10 @@ resolved. This mode does not infer a jet model from the motor's thrust curve.
   Leading/trailing edges are aerodynamically assumed sharp, not square/rounded.
   Extremely small aspect ratios where Eq. 4-35 gives negative sonic drag are
   rejected explicitly rather than clamped to zero.
-- Fin **mass and rendering remain flat-plate approximations**. Selecting a drag
-  model does not silently change component mass. Use measured component mass for
-  beveled fins; this remains independent of the aerodynamic wedge assumption.
+- Fins render as flat plates. Their mass is that of a flat plate unless a
+  measured `fin_profile` came from STEP; the drag model never changes component
+  mass. A curved `airfoil` section is rejected because this model assumes sharp
+  faceted fins.
 - Mach > 3 is rejected in the worker with an actionable error. Limits on the
   subsonic model remain unchanged, preserving its saved-run behavior.
 - No angle-of-attack/induced axial drag, fin/body interference, protrusions,
@@ -652,6 +655,16 @@ It is not the complete drag coefficient at arbitrary incidence.
 
    [Original TR-11 scan](https://www.oldrocketplans.com/pubs/Estes/estTR-11/TR-11.pdf).
 
+5. **Conical diameter changes (UARC extension, not validated):** `A_ref` uses the
+   largest body radius. An aft reduction with a half-angle up to 10° is assumed to
+   stay attached and scales the base term by `(R_base/R_ref)^3`, the same area law
+   Eq. 3 applies to the exposed base; the nozzle opening is then subtracted from
+   that smaller base. A steeper reduction counts as fully separated base area, so
+   it never lowers drag. A forward-facing increase adds the Newtonian estimate
+   `2 sin²φ · ΔA/A_ref`, reported within the form term. Cone wetted areas are
+   exact. The 10° limit is an engineering assumption, and attached-boattail
+   pressure drag itself is omitted.
+
 The report separates skin friction, form-factor additions and base drag. Total
 Cd0 is their sum. There is no fitted match to another simulator's results.
 
@@ -675,12 +688,12 @@ The implemented envelope is deliberately restricted:
 - Mach 0–0.7. A faster flight **fails visibly**; coefficients are not silently
   extrapolated across the transonic regime. Supersonic/manual curves remain usable.
 - One sharp nose, nose length/diameter ≥ 2 and overall length/diameter ≥ 5.
-- Contiguous, equal-radius cylindrical tubes with a flush nose. Gaps, overlaps,
-  radius steps, tails and boat-tails require manual curves.
+- Contiguous cylindrical tubes, joined where the radius changes by conical tails,
+  with a flush nose. Gaps, overlaps and radius steps require manual curves.
 - Thin, uncanted trapezoidal or elliptical fins, attached wholly to the tubes,
   thickness/MAC ≤ 0.1, assumed streamlined. Fin sweep affects the geometric
   placement check but no separate swept-edge pressure model is provided.
-- A nozzle flush with the aft body plane and smaller than the body diameter.
+- A nozzle flush with the aft body plane and smaller than the base diameter.
 - Per-part **equivalent sand-grain ks**, with ks < characteristic length/100.
   Positive Ra or legacy model heights are rejected, not converted. Missing finish
   means a disclosed smooth-surface assumption, not a measured smooth finish.

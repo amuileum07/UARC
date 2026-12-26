@@ -13,8 +13,9 @@ from pathlib import Path
 from statistics import mean
 from threading import Event
 from time import monotonic
+from typing import get_args
 
-from app.design import compile_design
+from app.design import compile_design, resolve_joints
 from app.schemas.aerodynamics import (
     AutomaticDrag,
     DragSurface,
@@ -51,6 +52,21 @@ def _roughness(component: BodyTubeDesign | SurfaceDesign, length_m: float) -> fl
 def exterior(design: RocketDesign, fin_section: FinSection | None = None):
     if not design.step_airframe:
         raise ValueError("먼저 전체 로켓 STEP을 가져오세요.")
+    design, _ = resolve_joints(design)
+    if (
+        any(
+            isinstance(c, SurfaceDesign) and c.surface.surface_type == "tail"
+            for c in design.components
+        )
+        or len(
+            {c.outer_radius for c in design.components if isinstance(c, BodyTubeDesign)}
+        )
+        > 1
+    ):
+        raise ValueError(
+            "SU2 자동 격자는 일정한 직경의 동체만 지원합니다. "
+            "트랜지션·보트테일 기체에는 아음속 모델이나 별도 해석한 항력표를 사용하세요."
+        )
     # Validate a copy and use the exact longitudinal profiles shown by the editor.
     # Strip internal propulsion and non-ks surface finishes that do not affect the
     # smooth closed-base CFD moldline.
@@ -81,6 +97,11 @@ def exterior(design: RocketDesign, fin_section: FinSection | None = None):
     nose = next(p for p in surfaces if p.surface.surface_type == "nose")
     blade = fins[0]
     section = fin_section or blade.fin_section or "square"
+    if section not in get_args(FinSection):
+        raise ValueError(
+            "SU2 격자는 에어포일·복합 베벨 단면을 그대로 만들지 않습니다. "
+            "평판·대칭 이중 쐐기·대칭 육각 베벨 중 근사 단면을 직접 선택하세요."
+        )
     if section != "square" and isinstance(blade.surface, EllipticalFinsConfig):
         raise ValueError("쐐기·육각 핀 단면은 사다리꼴 또는 삼각 핀에서만 지원합니다.")
     radius = cfg.rocket.radius
