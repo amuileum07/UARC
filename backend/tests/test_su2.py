@@ -690,7 +690,7 @@ class Su2SchemaAndDragTests(unittest.TestCase):
                     "su2-rocket",
                     str(EXAMPLES / "rocket.uarc"),
                     "--output",
-                    str(out.with_suffix(".UARC")),
+                    str(out.with_suffix("")),
                 ],
             ),
             redirect_stderr(stderr),

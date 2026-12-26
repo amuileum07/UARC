@@ -1,19 +1,29 @@
 Portable desktop builds for Windows x64, Linux x64 and macOS Apple Silicon.
 
-Local diagnostics preserve rotating JSON Lines `uarc.log` application/IPC/UI errors,
-`native.log` GUI startup output/fatal Python stacks, and per-run `solver.log`
-Python/native numerical output, including successful runs. React crashes show a
-recovery message. Terrain/weather failures also show a warning in the requesting
-panel and permit retries. Logs stay in the application data directory; no remote
-telemetry is sent. Release and desktop acceptance verify diagnostics and network
-error recovery and retain artifacts on failure. Existing input/result formats are
-unchanged. Automatic push/PR CI now checks source, formatting and generated DTOs.
+Highlights since `v0.3.0`:
 
-Workspace subscriptions now separate design, environment, simulation and playback
-updates. Committed run/design changes notify the UI, with a slower recovery poll;
-idle history no longer polls every 1.2 seconds. Editing rocket properties also
-preserves launch-elevation verification. Release acceptance checks render isolation
-with a 64-component fixture alongside the shipping UI and saved-result relaunch.
+- **Whole-rocket STEP import & SU2 3D CFD (`su2_rans_sa_v1`, Mach 0.05–3.0):**
+  recognizes cylindrical body tubes, fitted nose cones and radial fin sets
+  (including automatic `square`, `double_wedge` and `hexagonal` fin section
+  classification) from closed STEP assemblies, generates 3D symmetry-sector
+  Gmsh meshes with optional local SU2 8.x RANS-SA solving, combines converged
+  3D pressure drag with dynamic flight-altitude compressible turbulent skin
+  friction, and stores portable `.uarc` drag tables that replay without CAD/CFD
+  dependencies.
+- **High-speed aerodynamic validation audit:** verified across 85 converged 3D
+  RANS-SA benchmark runs against NACA RM A53D02 free-flight data, NACA RM L53K17
+  / A52H28 fineness-3 nose wave-drag data, RASAero II (`Caliber ISP` and
+  `ARCAS-Long`) and NASA TN D-4013/4014; full comparison tables and out-of-scope
+  regimes are documented in `docs/AERODYNAMICS.md` and `README.md`.
+- **CAD assembly, flight analysis & avionics benches:** adds STL/rigid-STEP CAD
+  parts, paired CFD `component_drag` CSV increments, Monte Carlo dispersion and
+  manufacturer sensor presets, KiCad/pin-map schematic recognition, offline
+  avionics/virtual-hardware/protocol benches and LoRa/XBee radio telemetry
+  simulation.
+
+Existing `.uarc` input/result formats remain backward-compatible. Local
+diagnostics retain rotating JSON Lines `uarc.log`, `native.log` and per-run
+`solver.log`; no remote telemetry is sent.
 
 | Download | Architecture | Launch after extracting the entire archive |
 | --- | --- | --- |
@@ -54,6 +64,9 @@ Install the downloaded wheel with pip, or after PyPI publication use
 manual workflow step, so GitHub assets may be available before the PyPI project
 is published.
 
-Aerodynamic coefficients are preliminary engineering estimates; the supported
-Mach range is not a claim of complete experimental validation. See the included
-`docs/AERODYNAMICS.md`, `docs/PACKAGING.md` and license notices for scope.
+Aerodynamic drag predictions are preliminary engineering estimates valid only
+inside their verified envelopes (for example, coasting `α = 0°` clean
+cylindrical airframes with actual `double_wedge`/`hexagonal` fin sections in
+`su2_rans_sa_v1`; powered plumes, boattails, protuberances, nonzero angle of
+attack and `Mach > 3` are unmodeled). See `docs/AERODYNAMICS.md`,
+`docs/PACKAGING.md` and license notices for scope.

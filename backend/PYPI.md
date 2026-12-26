@@ -53,8 +53,12 @@ PyPI installers resolve dependency declarations rather than `uv.lock`.
 RocketPy is pinned to 1.13.0 because the terrain-contact adapter is version-bound.
 If installation tries to build rasterio and asks for GDAL, check the Python
 version and architecture first; the supported wheels include GDAL.
-Aerodynamic coefficients remain preliminary engineering estimates, with
-component-specific verification limits.
+Whole-rocket STEP import and local SU2 3D CFD (`su2_rans_sa_v1`, Mach 0.05–3.0)
+use optional Open CASCADE, Gmsh and SU2 installations; solved `.uarc` designs
+replay without those optional tools. Aerodynamic drag estimates apply only
+inside their verified envelopes (coasting `α = 0°` clean cylindrical airframes
+with matched fin sections; powered plumes, boattails, protuberances, nonzero
+incidence and `Mach > 3` are unmodeled).
 
 See [documentation](https://github.com/amuileum07/UARC/tree/main/docs),
 [aerodynamic verification](https://github.com/amuileum07/UARC/blob/main/docs/AERODYNAMICS.md),
