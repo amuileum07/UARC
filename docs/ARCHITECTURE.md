@@ -102,10 +102,11 @@ sequenceDiagram
    boattails, fits the nose meridian, and measures fin planforms and symmetric
    cross-sections (`square`, `double_wedge`, `hexagonal`, `airfoil`, `beveled`).
 2. **Mesh & Solve (`su2.py` → `su2_mesh.py` → `SU2_CFD`):**
-   `exterior()` converts the editable `RocketDesign` moldline into a `1/(2n)`
-   symmetry-sector geometry JSON; `su2_mesh.py` runs Gmsh in a clean child
+   `exterior()` converts the editable `RocketDesign` moldline, including conical
+   transitions and boattails, into a `1/(2n)` symmetry-sector geometry JSON; `su2_mesh.py` runs Gmsh in a clean child
    process; `Su2Job` runs SU2 8.x RANS-SA per Mach point, verifies 60-iteration
-   residual/Cauchy convergence, extracts 3D pressure drag from
+   residual/Cauchy convergence (retrying a failed Mach once with fixed, smaller
+   time steps and unchanged criteria), extracts 3D pressure drag from
    `forces_breakdown.dat`, and pairs it with `friction_drag()` (`su2_drag.py`).
 3. **Portable Replay (`su2_drag.py` + `simulation/engine.py`):**
    The solved `Su2Drag` table (including wetted `DragSurface` patches and
@@ -160,7 +161,7 @@ sequenceDiagram
 | Category | Scripts |
 | --- | --- |
 | **Schema & Fixture Generators** | `export_frontend_types.py`, `create_step_example.py`, `import_cad_part.py`, `su2_drag_table.py`, `export_flight_sensors.py` |
-| **Aerodynamic & Performance Audits** | `validate_aerodynamics.py`, `validate_su2_highspeed.py`, `benchmark_backend.py` |
+| **Aerodynamic & Performance Audits** | `validate_aerodynamics.py`, `validate_su2_highspeed.py`, `validate_su2_boattail.py`, `benchmark_backend.py` |
 | **Avionics & Virtual Hardware Checks** | `build_avionics_bench.py`, `check_flight_sensors.py`, `check_virtual_hardware.py`, `check_virtual_protocols.py`, `check_library_ui.js` |
 | **Packaging & Release** | `build_python.py`, `build_desktop.py`, `release_desktop.py` |
 | **End-to-End Smoke & UI Acceptance** | `smoke_python.py`, `smoke_bundle.py`, `smoke_gui.py`, `smoke_desktop.py`, `desktop_check.js`, `diagnostics_check.js`, `probe_webgl.js`, `probe_workspace.js` |
