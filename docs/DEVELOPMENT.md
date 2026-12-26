@@ -72,6 +72,11 @@ workflows from planned release gates.
 
 ## Architecture
 
+See [ARCHITECTURE.md](ARCHITECTURE.md) for process-boundary diagrams, end-to-end
+data flows, dependency rules, script categories and the complete documentation
+index, and [CONTRIBUTING.md](../CONTRIBUTING.md) for a quick contributor
+checklist.
+
 The React/Dockview workspace calls the desktop host through
 `window.pywebview.api` and `frontend/src/lib/bridge.ts`. The local application
 uses pywebview's asset server and JavaScript–Python bridge; it has no separate
@@ -97,21 +102,22 @@ resolved versions are in [frontend/package.json](../frontend/package.json),
 
 ## Repository layout
 
-| Path                                                            | Responsibility                                                      |
-| --------------------------------------------------------------- | ------------------------------------------------------------------- |
-| `frontend/src/features/`                                        | Rocket, environment, simulation and results panels                  |
-| `frontend/src/components/`, `frontend/src/lib/`                 | Shared controls, geometry, bridge transport and types               |
-| `backend/app/schemas/`                                          | Domain input/result models and validation                           |
-| `backend/app/design.py`, `backend/app/cad.py`, `backend/app/materials.py` | Component/CAD compilation and material catalogue          |
-| `backend/app/aerodynamics.py`, `backend/app/component_drag.py`  | Preliminary Cd0 and incremental drag models                         |
-| `backend/app/importers/`                                        | Bounded OpenRocket, STL/STEP, CSV and weather importers             |
-| `backend/app/simulation/`                                       | RocketPy assembly, Monte Carlo, jobs, workers and headless commands |
-| `backend/app/avionics/`, `backend/app/radio/`, `backend/bench/` | Avionics verification, schematic/library tools and C++ test benches |
-| `backend/app/terrain*.py`, `backend/app/weather.py`             | Site data, elevation references and weather snapshots               |
-| `backend/app/bridge.py`, `backend/app/main.py`                  | Desktop API and GUI lifecycle                                       |
-| `backend/app/storage.py`, `backend/app/cli.py`                  | Persistent designs/runs, authorized assets and file commands        |
-| `backend/scripts/`, `backend/tests/`                            | Build/check tools and offline regression tests                      |
-| `examples/`, `docs/`, `Licenses/`                               | Synthetic examples, technical documentation and third-party notices |
+| Path                                                                                 | Responsibility                                                                |
+| ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------- |
+| `frontend/src/features/`                                                             | Rocket, environment, simulation and results panels                            |
+| `frontend/src/components/`, `frontend/src/lib/`, `frontend/src/workspace*.tsx`, `use*.ts` | Shared controls, pure geometry/edit/weather/terrain logic, workspace contexts & hooks, bridge, DTO types |
+| `backend/app/schemas/`                                                               | Domain input/result Pydantic V2 models (`EngineConfig`) and validation        |
+| `backend/app/design.py`, `design_files.py`, `cad.py`, `materials.py`, `sensor_presets.py` | Component/CAD compilation, `.uarc` files, material and sensor catalogues |
+| `backend/app/aerodynamics.py`, `compressible_drag.py`, `component_drag.py`           | `subsonic_v1`, `compressible_v1` and paired CFD increment drag models         |
+| `backend/app/su2.py`, `su2_drag.py`, `su2_mesh.py`                                   | Whole-rocket Gmsh 3D sector meshing, SU2 8.x RANS-SA jobs and portable lookup |
+| `backend/app/importers/`                                                             | Bounded OpenRocket, STL/STEP part, whole-rocket STEP (`airframe.py`, `step_rocket.py`), weather and CSV importers |
+| `backend/app/simulation/`                                                            | RocketPy assembly, Monte Carlo, jobs, `spawn` workers and headless commands   |
+| `backend/app/avionics/`, `backend/app/radio/`, `backend/bench/`                      | Avionics verification, schematic/library tools, radio telemetry and C++ benches |
+| `backend/app/terrain*.py`, `backend/app/weather.py`, `backend/app/http.py`           | Site DEM grids, elevation references, weather snapshots and fixed TLS HTTP    |
+| `backend/app/bridge.py`, `bridge_handlers/`, `main.py`, `desktop_runtime.py`, `windows_runtime.py`, `logging.py` | Desktop JSON IPC facade & domain mixins, GUI lifecycle, OS setup and JSONL/native diagnostics |
+| `backend/app/storage.py`, `storage_snapshots.py`, `storage_telemetry.py`, `cli.py` | Host-only SQLite store, atomic snapshots, `.npy`/CSV telemetry reader and `uarc-data` CLI |
+| `backend/scripts/`, `backend/tests/`                                                 | DTO/fixture generators, aerodynamic audits, build/smoke tools and offline tests |
+| `examples/`, `docs/`, `Licenses/`                                                    | Synthetic examples (including `rocket.step`/`.uarc`), guides and notices      |
 
 Generated `frontend/dist/` assets are included in release distributions. Editable
 development installs find assets in the checkout; installed Python packages use

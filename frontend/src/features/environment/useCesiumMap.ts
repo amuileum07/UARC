@@ -1,0 +1,383 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import * as Cesium from "cesium";
+import { reportFrontendError } from "../../lib/diagnostics";
+import { flightPath, nearestTimeIndex } from "../../lib/geography";
+import type { RocketDesign, TerrainRequest } from "../../lib/types";
+import type { Workspace } from "../../workspaceContexts";
+import { awsTerrainProvider } from "./awsTerrain";
+import {
+  attachImageryLayer,
+  createCesiumViewer,
+  pickLaunchLocation,
+  renderMapEntities,
+} from "./cesiumScene";
+import type { MapImagery } from "./cesiumScene";
+import {
+  frameMap,
+  terrainBounds,
+  terrainMaterial,
+  terrainProvider,
+  terrainWire,
+} from "./mapTerrain";
+
+interface UseCesiumMapOptions {
+  environment: RocketDesign["environment"];
+  result: Workspace["result"];
+  mapMode: "design" | "result";
+  resultView: number;
+  terrainSource: NonNullable<TerrainRequest["provider"]>;
+  vworldKey: string;
+  pickingSite: boolean;
+  time: number;
+  placeSite: (latitude: number, longitude: number) => void;
+  setPickingSite: (picking: boolean) => void;
+  mode: "2D" | "3D";
+  setMode: (mode: "2D" | "3D") => void;
+  imagery: MapImagery;
+  showGrid: boolean;
+}
+
+export function useCesiumMap({
+  environment,
+  result,
+  mapMode,
+  resultView,
+  terrainSource,
+  vworldKey,
+  pickingSite,
+  time,
+  placeSite,
+  setPickingSite,
+  mode,
+  setMode,
+  imagery,
+  showGrid,
+}: UseCesiumMapOptions) {
+  const container = useRef<HTMLDivElement>(null);
+  const viewer = useRef<Cesium.Viewer | null>(null);
+  const marker = useRef<Cesium.Entity | null>(null);
+  const [renderError, setRenderError] = useState("");
+  const [imageryError, setImageryError] = useState("");
+  const [terrainError, setTerrainError] = useState("");
+  const [streamError, setStreamError] = useState("");
+  const [streamFallback, setStreamFallback] = useState(false);
+  const [dataError, setDataError] = useState("");
+  const [ready, setReady] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
+  const env = result?.design.environment || environment;
+  const grid = env.terrain;
+  const streamAWS =
+    grid?.provider === "aws" || (!grid && terrainSource === "aws");
+  const hasTerrain = !!grid || streamAWS;
+  const terrainOffset =
+    grid && grid.reference !== "ellipsoid" ? (env.geoid_undulation_m ?? 0) : 0;
+  const terrainShape = useMemo(
+    () => (grid ? terrainBounds(grid, terrainOffset) : null),
+    [grid, terrainOffset],
+  );
+  const terrainRange = terrainShape
+    ? `${terrainShape.minimum.toFixed(0)}–${terrainShape.maximum.toFixed(0)} m`
+    : "";
+  const flightOffset =
+    env.elevation_reference === "ellipsoid" ? 0 : (env.geoid_undulation_m ?? 0);
+  const launch = useMemo(
+    () =>
+      Cesium.Cartesian3.fromDegrees(
+        env.longitude,
+        env.latitude,
+        env.elevation + flightOffset,
+      ),
+    [env.longitude, env.latitude, env.elevation, flightOffset],
+  );
+  const meshLines = useMemo(
+    () => (showGrid && grid ? terrainWire(grid, terrainOffset) : []),
+    [grid, terrainOffset, showGrid],
+  );
+  const trajectory = useMemo(() => {
+    try {
+      const path = result
+        ? flightPath(result.telemetry, result.design.environment)
+        : [];
+      const points = path.map(({ latitude, longitude, height }) =>
+        Cesium.Cartesian3.fromDegrees(longitude, latitude, height),
+      );
+      return { points, times: path.map((point) => point.time), error: "" };
+    } catch (reason) {
+      return { points: [], times: [], error: String(reason) };
+    }
+  }, [result]);
+  const sitePoints = useMemo(
+    () => [launch, ...(terrainShape?.points ?? [])],
+    [launch, terrainShape],
+  );
+  const allPoints = useMemo(
+    () =>
+      trajectory.points.length > 1
+        ? [launch, ...trajectory.points]
+        : sitePoints,
+    [launch, sitePoints, trajectory],
+  );
+  const pendingFrame = useRef(true);
+  const minimumRadius = trajectory.points.length > 1 ? 30 : 750;
+  const framing = useRef({ mode, points: allPoints, minimumRadius });
+  framing.current = { mode, points: allPoints, minimumRadius };
+  const selectedPosition = useMemo(
+    () => trajectory.points[nearestTimeIndex(trajectory.times, time)],
+    [time, trajectory],
+  );
+  const latestPosition = useRef(selectedPosition);
+  latestPosition.current = selectedPosition;
+
+  useEffect(() => {
+    if (mapMode === "result" && resultView > 0) setMode("3D");
+  }, [mapMode, resultView, setMode]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: attempt explicitly recreates the Cesium viewer after a render failure.
+  useEffect(() => {
+    if (!container.current) return;
+    setReady(false);
+    pendingFrame.current = true;
+    setRenderError("");
+    let current: Cesium.Viewer;
+    try {
+      current = createCesiumViewer(container.current);
+    } catch (reason) {
+      container.current.replaceChildren();
+      reportFrontendError("renderer", reason, "Cesium initialization");
+      setRenderError(
+        `지도를 시작할 수 없습니다: ${String(reason)}. 환경 패널의 좌표 입력은 계속 사용할 수 있습니다.`,
+      );
+      return;
+    }
+    const removeError = current.scene.renderError.addEventListener(
+      (_scene: Cesium.Scene, reason: unknown) => {
+        reportFrontendError("renderer", reason, "Cesium render");
+        setRenderError(`지도 렌더링 실패: ${String(reason)}`);
+      },
+    );
+    const removeRendered = current.scene.postRender.addEventListener(() => {
+      current.scene.canvas.dataset.rendered = "true";
+    });
+    viewer.current = current;
+    setReady(true);
+    const observer = new ResizeObserver(() => {
+      const visible =
+        !!container.current?.clientWidth && !!container.current.clientHeight;
+      current.useDefaultRenderLoop = visible;
+      if (visible) {
+        current.resize();
+        if (pendingFrame.current) {
+          frameMap(
+            current,
+            framing.current.mode,
+            framing.current.points,
+            framing.current.minimumRadius,
+          );
+          pendingFrame.current = false;
+        } else current.scene.requestRender();
+      }
+    });
+    observer.observe(container.current);
+    return () => {
+      observer.disconnect();
+      removeError();
+      removeRendered();
+      marker.current = null;
+      viewer.current = null;
+      current.destroy();
+    };
+  }, [attempt]);
+
+  useEffect(() => {
+    const current = viewer.current;
+    if (!ready || !current) return;
+    setTerrainError("");
+    setStreamError("");
+    setStreamFallback(false);
+    let active = true;
+    try {
+      current.terrainProvider = streamAWS
+        ? awsTerrainProvider(
+            grid,
+            terrainOffset,
+            (reason) => {
+              if (active) {
+                reportFrontendError(
+                  "renderer",
+                  reason,
+                  "AWS terrain streaming",
+                );
+                setStreamError(
+                  `AWS 주변 지형 표시 실패: ${String(reason)}. 저장된 고도 영역은 유지되며, 가져오지 못한 영역은 기준 타원체로 표시됩니다.`,
+                );
+              }
+            },
+            () => {
+              if (active) setStreamFallback(true);
+            },
+          )
+        : grid
+          ? terrainProvider(grid, terrainOffset)
+          : new Cesium.EllipsoidTerrainProvider();
+    } catch (reason) {
+      reportFrontendError("renderer", reason, "Cesium terrain provider");
+      current.terrainProvider = new Cesium.EllipsoidTerrainProvider();
+      setTerrainError(String(reason));
+    }
+    current.scene.requestRender();
+    return () => {
+      active = false;
+    };
+  }, [grid, terrainOffset, ready, streamAWS]);
+
+  useEffect(() => {
+    const current = viewer.current;
+    if (!ready || !current || !hasTerrain || mode !== "3D") return;
+    const material = terrainMaterial();
+    current.scene.globe.material = material;
+    current.scene.requestRender();
+    return () => {
+      if (!current.isDestroyed()) current.scene.globe.material = undefined;
+      material.destroy();
+    };
+  }, [hasTerrain, mode, ready]);
+
+  useEffect(() => {
+    const current = viewer.current;
+    if (!ready || !current || !pickingSite || mapMode !== "design") return;
+    const handler = new Cesium.ScreenSpaceEventHandler(current.scene.canvas);
+    handler.setInputAction(
+      (event: Cesium.ScreenSpaceEventHandler.PositionedEvent) => {
+        const picked = pickLaunchLocation(current, event.position);
+        if (!picked) {
+          setDataError(
+            "지표면을 선택하세요. 환경 패널에서 위도·경도를 직접 입력할 수도 있습니다.",
+          );
+          return;
+        }
+        setDataError("");
+        placeSite(picked.latitude, picked.longitude);
+      },
+      Cesium.ScreenSpaceEventType.LEFT_CLICK,
+    );
+    const cancelPicking = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setPickingSite(false);
+    };
+    window.addEventListener("keydown", cancelPicking);
+    return () => {
+      handler.destroy();
+      window.removeEventListener("keydown", cancelPicking);
+    };
+  }, [ready, pickingSite, mapMode, placeSite, setPickingSite]);
+
+  useEffect(() => {
+    const current = viewer.current;
+    if (!ready || !current) return;
+    const targetMode =
+      mode === "2D" ? Cesium.SceneMode.SCENE2D : Cesium.SceneMode.SCENE3D;
+    if (current.scene.mode !== targetMode) {
+      if (mode === "2D") current.scene.morphTo2D(0);
+      else current.scene.morphTo3D(0);
+    }
+    if (!container.current?.clientWidth || !container.current.clientHeight) {
+      pendingFrame.current = true;
+      return;
+    }
+    frameMap(current, mode, allPoints, minimumRadius);
+    pendingFrame.current = false;
+  }, [mode, ready, allPoints, minimumRadius]);
+
+  useEffect(() => {
+    const current = viewer.current;
+    if (!ready || !current) return;
+    setImageryError("");
+    const removeError = attachImageryLayer(
+      current,
+      imagery,
+      vworldKey,
+      setImageryError,
+    );
+    return () => {
+      removeError?.();
+    };
+  }, [imagery, ready, vworldKey]);
+
+  useEffect(() => {
+    const current = viewer.current;
+    if (!ready || !current) return;
+    setDataError(trajectory.error);
+    marker.current = renderMapEntities(current, {
+      launch,
+      grid,
+      showGrid,
+      meshLines,
+      trajectoryPoints: trajectory.points,
+      latestPosition: latestPosition.current,
+      result,
+      flightOffset,
+    });
+  }, [
+    launch,
+    meshLines,
+    trajectory,
+    result,
+    flightOffset,
+    ready,
+    showGrid,
+    grid,
+  ]);
+
+  useEffect(() => {
+    const current = viewer.current;
+    if (!ready || !current || !marker.current || !selectedPosition) return;
+    marker.current.position = new Cesium.ConstantPositionProperty(
+      selectedPosition,
+    );
+    current.scene.requestRender();
+  }, [selectedPosition, ready]);
+
+  const frameSite = useCallback(() => {
+    if (viewer.current) frameMap(viewer.current, mode, sitePoints);
+  }, [mode, sitePoints]);
+
+  const frameAll = useCallback(() => {
+    if (viewer.current)
+      frameMap(viewer.current, mode, allPoints, minimumRadius);
+  }, [mode, allPoints, minimumRadius]);
+
+  const retryViewer = useCallback(() => {
+    setReady(false);
+    setAttempt((value) => value + 1);
+  }, []);
+
+  const heightApproximate =
+    env.elevation_reference === "unknown" ||
+    grid?.reference === "unknown" ||
+    (!!grid &&
+      env.elevation_reference !== grid.reference &&
+      env.elevation_reference !== "ellipsoid" &&
+      grid.reference !== "ellipsoid") ||
+    (env.geoid_undulation_m == null &&
+      (env.elevation_reference !== "ellipsoid" ||
+        (!!grid && grid.reference !== "ellipsoid")));
+
+  return {
+    container,
+    ready,
+    env,
+    grid,
+    streamAWS,
+    terrainRange,
+    heightApproximate,
+    renderError,
+    imageryError,
+    terrainError,
+    streamError,
+    streamFallback,
+    dataError,
+    frameSite,
+    frameAll,
+    retryViewer,
+  };
+}

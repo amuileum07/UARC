@@ -1,18 +1,12 @@
 """Single-owner run metadata and immutable, atomically published result files."""
 
-import csv
 import json
 import os
 import re
 import shutil
 import sqlite3
 import tempfile
-from bisect import bisect_left, bisect_right
-from collections.abc import Iterator
 from datetime import UTC, datetime
-from heapq import merge
-from itertools import groupby
-from operator import itemgetter
 from pathlib import Path
 from threading import BoundedSemaphore, Event, RLock
 from typing import TextIO
@@ -23,14 +17,25 @@ import numpy as np
 from app.schemas import (
     TELEMETRY_COLUMNS,
     CsvSource,
-    MonteCarloTrial,
     RocketDesign,
     RunRecord,
     SavedDesignRecord,
     SensorKind,
     SimulationConfig,
     TelemetryQuery,
-    TelemetryResult,
+)
+from app.storage_snapshots import (
+    copy_input_asset,
+    editable_design_payload,
+    snapshot_payload_files,
+    sync_directory,
+)
+from app.storage_telemetry import (
+    export_csv_file,
+    query_telemetry,
+    save_sensors,
+    validate_csv_source,
+    write_csv_stream,
 )
 
 TERMINAL_STATES = frozenset(
@@ -38,15 +43,6 @@ TERMINAL_STATES = frozenset(
 )
 MAX_PAYLOAD_BYTES = 2 * 1024**2
 MAX_INPUT_FILE_BYTES = 64 * 1024**2
-
-
-def _sync_directory(directory: Path) -> None:
-    if os.name != "nt":
-        descriptor = os.open(directory, os.O_RDONLY)
-        try:
-            os.fsync(descriptor)
-        finally:
-            os.close(descriptor)
 
 
 def atomic_json(path: Path, value: object, *, overwrite: bool = True) -> None:
@@ -69,7 +65,7 @@ def atomic_json(path: Path, value: object, *, overwrite: bool = True) -> None:
             os.replace(temporary, path)
         else:
             os.link(temporary, path)
-        _sync_directory(path.parent)
+        sync_directory(path.parent)
     finally:
         if temporary is not None:
             temporary.unlink(missing_ok=True)
@@ -78,54 +74,6 @@ def atomic_json(path: Path, value: object, *, overwrite: bool = True) -> None:
 def read_json(path: Path) -> dict:
     with path.open(encoding="utf-8") as stream:
         return json.load(stream)
-
-
-_SENSOR_COLUMNS: dict[SensorKind, tuple[str, ...]] = {
-    "barometer": ("pressure_pa",),
-    "accelerometer": ("ax_m_s2", "ay_m_s2", "az_m_s2"),
-    "gyroscope": ("wx_rad_s", "wy_rad_s", "wz_rad_s"),
-}
-
-
-def _sensor_stream(kind: SensorKind, data: np.ndarray) -> Iterator[tuple]:
-    for row in data:
-        yield float(row[0]), kind, row[1:]
-
-
-def _save_sensors(directory: Path, sensors: dict[SensorKind, np.ndarray]) -> None:
-    """Merge sensor clocks in time order. Empty cells are unsampled channels."""
-    columns = ["time_s"]
-    for kind, names in _SENSOR_COLUMNS.items():
-        if kind in sensors:
-            columns.extend(names)
-    streams = [_sensor_stream(kind, data) for kind, data in sensors.items()]
-    temporary = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            mode="w",
-            encoding="utf-8",
-            newline="",
-            dir=directory,
-            prefix=".sensors.csv.",
-            suffix=".tmp",
-            delete=False,
-        ) as stream:
-            temporary = Path(stream.name)
-            writer = csv.DictWriter(stream, fieldnames=columns)
-            writer.writeheader()
-            for time, tick in groupby(
-                merge(*streams, key=itemgetter(0)), key=itemgetter(0)
-            ):
-                row = {"time_s": time}
-                for _, kind, values in tick:
-                    row.update(zip(_SENSOR_COLUMNS[kind], values, strict=True))
-                writer.writerow(row)
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(temporary, directory / "sensors.csv")
-    finally:
-        if temporary is not None:
-            temporary.unlink(missing_ok=True)
 
 
 def save_result(
@@ -152,7 +100,7 @@ def save_result(
         if temporary is not None:
             temporary.unlink(missing_ok=True)
     if sensors:
-        _save_sensors(directory, sensors)
+        save_sensors(directory, sensors)
     atomic_json(directory / "summary.json", summary)
     atomic_json(
         directory / "complete.json",
@@ -259,12 +207,7 @@ class RunStore:
 
     @staticmethod
     def _editable_payload(design: RocketDesign, payload: dict) -> dict:
-        editable = design.model_dump(mode="json")
-        for field in ("environment", "motor", "tanks"):
-            editable[field] = payload[field]
-        for field in ("power_off_drag", "power_on_drag"):
-            editable[field] = payload["rocket"][field]
-        return editable
+        return editable_design_payload(design, payload)
 
     def create(
         self,
@@ -361,44 +304,12 @@ class RunStore:
 
     def import_file(self, source: Path) -> dict:
         """Copy a CLI- or native-dialog-selected file into the authorized input root."""
-        source = source.expanduser().resolve(strict=True)
-        if not source.is_file():
-            raise ValueError("Select a regular input file.")
-        suffix = source.suffix.lower()
-        suffix = suffix if re.fullmatch(r"\.[a-z0-9]{1,12}", suffix) else ""
-        destination = self.inputs / f"{uuid4().hex}{suffix}"
-        temporary = None
-        try:
-            with (
-                source.open("rb") as reader,
-                tempfile.NamedTemporaryFile(dir=self.inputs, delete=False) as writer,
-            ):
-                temporary = Path(writer.name)
-                before = os.fstat(reader.fileno())
-                size = 0
-                while chunk := reader.read(65_536):
-                    size += len(chunk)
-                    if size > MAX_INPUT_FILE_BYTES:
-                        raise ValueError("Input file exceeds the 64 MiB limit.")
-                    writer.write(chunk)
-                after = os.fstat(reader.fileno())
-                if (before.st_size, before.st_mtime_ns) != (
-                    after.st_size,
-                    after.st_mtime_ns,
-                ):
-                    raise ValueError("An input file changed while it was being copied.")
-                writer.flush()
-                os.fsync(writer.fileno())
-            os.link(temporary, destination)
-            _sync_directory(destination.parent)
-        finally:
-            if temporary is not None:
-                temporary.unlink(missing_ok=True)
-        return {
-            "path": destination.name,
-            "original_name": source.name,
-            "size_bytes": size,
-        }
+        return copy_input_asset(
+            source,
+            self.inputs,
+            max_bytes=MAX_INPUT_FILE_BYTES,
+            link_fn=os.link,
+        )
 
     def input_path(self, name: str) -> Path:
         """Resolve an already-authorized asset, never arbitrary bridge paths."""
@@ -435,63 +346,13 @@ class RunStore:
         return False
 
     def _snapshot_files(self, payload: dict, directory: Path) -> None:
-        references = [
-            (payload["environment"], key)
-            for key in ("pressure", "temperature", "wind_u", "wind_v")
-        ] + [(payload["rocket"], key) for key in ("power_off_drag", "power_on_drag")]
-        if payload["motor"] is not None:
-            references.append((payload["motor"], "thrust_source"))
-        for tank in payload["tanks"]:
-            references.extend((tank, key) for key in ("liquid_mass", "gas_mass"))
-        weather = payload["environment"]
-        profile = weather.get("weather_profile")
-        if profile and profile.get("source_asset"):
-            references.append((profile, "source_asset"))
-        source = weather["atmosphere_file"]
-        if source is not None and (
-            weather["atmosphere_type"] not in {"forecast", "ensemble", "windy"}
-            or "/" in source
-            or "\\" in source
-        ):
-            references.append((weather, "atmosphere_file"))
-        remaining = MAX_INPUT_FILE_BYTES
-        copied = {}
-        for index, (model, field) in enumerate(references):
-            if not isinstance(model[field], str):
-                continue
-            source = Path(model[field]).expanduser()
-            if not source.is_absolute():
-                source = self.inputs / source
-            source = source.resolve(strict=True)
-            if not self._authorized_input(source):
-                raise ValueError(
-                    "Input files must be under data-dir/inputs or be a known run's copied input asset."
-                )
-            if source in copied:
-                model[field] = str(copied[source])
-                continue
-            destination = directory / f"input-{index}{source.suffix}"
-            with source.open("rb") as reader, destination.open("xb") as writer:
-                before = os.fstat(reader.fileno())
-                if before.st_size > remaining:
-                    raise ValueError("Input files exceed the 64 MiB snapshot limit.")
-                while chunk := reader.read(64 * 1024):
-                    remaining -= len(chunk)
-                    if remaining < 0:
-                        raise ValueError(
-                            "Input files exceed the 64 MiB snapshot limit."
-                        )
-                    writer.write(chunk)
-                after = os.fstat(reader.fileno())
-                if (before.st_size, before.st_mtime_ns) != (
-                    after.st_size,
-                    after.st_mtime_ns,
-                ):
-                    raise ValueError("An input file changed while it was being copied.")
-                writer.flush()
-                os.fsync(writer.fileno())
-            model[field] = str(destination)
-            copied[source] = destination
+        snapshot_payload_files(
+            payload,
+            directory,
+            inputs_root=self.inputs,
+            authorize=self._authorized_input,
+            max_bytes=MAX_INPUT_FILE_BYTES,
+        )
 
     def get(self, run_id: str) -> dict:
         self.run_directory(run_id)
@@ -579,130 +440,21 @@ class RunStore:
                 "Too many telemetry reads; retry after a request completes."
             )
         try:
-            data = np.load(
-                self.run_directory(run_id) / "telemetry.npy",
-                mmap_mode="r",
-                allow_pickle=False,
-            )
-            if data.ndim != 2 or data.shape[1] != len(TELEMETRY_COLUMNS):
-                raise RuntimeError("Stored telemetry has an invalid shape.")
-
-            def key(index):
-                return float(data[index, 0])
-
-            left = (
-                0
-                if query.start_time is None
-                else bisect_left(range(len(data)), query.start_time, key=key)
-            )
-            right = (
-                len(data)
-                if query.end_time is None
-                else bisect_right(range(len(data)), query.end_time, key=key)
-            )
-            columns = [TELEMETRY_COLUMNS.index(name) for name in query.columns]
-            count = right - left
-            if count <= query.max_points:
-                indices = list(range(left, right))
-            else:
-                required = {left, right - 1}
-                events = [summary.get("apogee_time_s")]
-                events.extend(
-                    event["trigger_time_s"]
-                    for event in summary.get("parachute_events", [])
-                )
-                for time in events:
-                    if time is not None and key(left) <= time <= key(right - 1):
-                        index = min(
-                            bisect_left(range(len(data)), time, key=key), right - 1
-                        )
-                        if index > left and abs(key(index - 1) - time) < abs(
-                            key(index) - time
-                        ):
-                            index -= 1
-                        required.add(index)
-                signals = [column for column in columns if column != 0]
-                if not signals:
-                    signals = [3]
-                buckets = (query.max_points - len(required)) // (2 * len(signals))
-                if buckets < 1:
-                    raise ValueError(
-                        "Increase max_points to preserve events and extrema."
-                    )
-                # Min/max per bucket preserves envelopes; scans use bounded chunks.
-                # Very large interactive histories can later add a disk-backed pyramid.
-                boundaries = np.linspace(left, right, buckets + 1, dtype=int)
-                for start, stop in zip(boundaries, boundaries[1:], strict=False):
-                    for column in signals:
-                        low = high = int(start)
-                        for chunk_start in range(int(start), int(stop), 65_536):
-                            chunk = data[
-                                chunk_start : min(chunk_start + 65_536, stop), column
-                            ]
-                            minimum = chunk_start + int(np.argmin(chunk))
-                            maximum = chunk_start + int(np.argmax(chunk))
-                            if data[minimum, column] < data[low, column]:
-                                low = minimum
-                            if data[maximum, column] > data[high, column]:
-                                high = maximum
-                        required.update((low, high))
-                indices = sorted(required)
-            return TelemetryResult.model_validate(
-                {
-                    "columns": query.columns,
-                    "data": data[indices][:, columns].tolist(),
-                    "total_rows": len(data),
-                    "matched_rows": count,
-                    "returned_rows": len(indices),
-                    "decimated": count > len(indices),
-                }
-            ).model_dump(mode="json")
+            return query_telemetry(self.run_directory(run_id), summary, query)
         finally:
             self._read_slots.release()
 
     def _write_csv(
         self, run_id: str, source: CsvSource, summary: dict, stream: TextIO
     ) -> None:
-        directory = self.run_directory(run_id)
-        if source == "sensors":
-            if not summary.get("sensor_samples"):
-                raise ValueError("This run has no sensor recordings.")
-            with (directory / "sensors.csv").open(encoding="utf-8", newline="") as data:
-                shutil.copyfileobj(data, stream)
-        elif source == "monte_carlo":
-            report = summary.get("monte_carlo")
-            if not report:
-                raise ValueError("This run has no Monte Carlo trials.")
-            writer = csv.DictWriter(
-                stream, fieldnames=list(MonteCarloTrial.model_fields)
-            )
-            writer.writeheader()
-            for trial in report["trials"]:
-                writer.writerow(MonteCarloTrial.model_validate(trial).model_dump())
-        elif source == "telemetry":
-            data = np.load(
-                directory / "telemetry.npy", mmap_mode="r", allow_pickle=False
-            )
-            if data.ndim != 2 or data.shape[1] != len(TELEMETRY_COLUMNS):
-                raise RuntimeError("Stored telemetry has an invalid shape.")
-            writer = csv.writer(stream)
-            writer.writerow(TELEMETRY_COLUMNS)
-            for start in range(0, len(data), 65_536):
-                writer.writerows(data[start : start + 65_536])
-        else:
-            raise ValueError("Unknown CSV source.")
+        write_csv_stream(self.run_directory(run_id), source, summary, stream)
 
     def export_csv(
         self, run_id: str, destination: Path, *, source: CsvSource = "telemetry"
     ) -> Path:
         """Publish a new file only after a successful write."""
         summary = self.get_summary(run_id)
-        if source == "sensors" and not summary.get("sensor_samples"):
-            raise ValueError("This run has no sensor recordings.")
-        if source == "monte_carlo" and not summary.get("monte_carlo"):
-            raise ValueError("This run has no Monte Carlo trials.")
-        if source not in ("telemetry", "sensors", "monte_carlo"):
-            raise ValueError("Unknown CSV source.")
+        validate_csv_source(summary, source)
         destination = destination.expanduser().absolute()
         if destination.exists() or destination.is_symlink():
             raise FileExistsError(
@@ -712,27 +464,15 @@ class RunStore:
             raise RuntimeError(
                 "Too many telemetry reads; retry after a request completes."
             )
-        temporary = None
         try:
-            with tempfile.NamedTemporaryFile(
-                mode="w",
-                encoding="utf-8",
-                newline="",
-                dir=destination.parent,
-                delete=False,
-            ) as stream:
-                temporary = Path(stream.name)
-                self._write_csv(run_id, source, summary, stream)
-                stream.flush()
-                os.fsync(stream.fileno())
-            # A hard link publishes atomically and refuses an existing destination,
-            # including one created after the initial existence check.
-            os.link(temporary, destination)
-            _sync_directory(destination.parent)
-            return destination
+            return export_csv_file(
+                self.run_directory(run_id),
+                destination,
+                source,
+                summary,
+                link_fn=os.link,
+            )
         finally:
-            if temporary is not None:
-                temporary.unlink(missing_ok=True)
             self._read_slots.release()
 
     def close(self) -> None:

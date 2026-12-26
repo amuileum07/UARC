@@ -242,7 +242,9 @@ physical envelopes. Full equations, comparison tables and raw audit data are in
 
 | Topic                                                    | Guide                                     |
 | -------------------------------------------------------- | ----------------------------------------- |
-| Source setup, checks, architecture and repository layout | [Development](./docs/DEVELOPMENT.md)      |
+| Contributor quickstart, change routing and PR checks     | [Contributing](./CONTRIBUTING.md)         |
+| System architecture, data flows, modules and doc index   | [Architecture](./docs/ARCHITECTURE.md)    |
+| Source setup, checks and runtime data layout             | [Development](./docs/DEVELOPMENT.md)      |
 | Desktop controls, weather, maps and result views         | [Workspace](./frontend/README.md)         |
 | Python entry points, bridge API and storage              | [Backend](./backend/README.md)            |
 | Component coordinates, mass properties and materials     | [Design](./docs/DESIGN.md)                |
@@ -259,7 +261,9 @@ The **desktop_acceptance** option is enabled by default and verifies the final
 archives' GUI, 3D and normal relaunch before publication.
 
 Report reproducible problems through [GitHub Issues](https://github.com/amuileum07/UARC/issues).
-For contributions, start with the development and coding-style guides.
+For contributions, start with [CONTRIBUTING.md](./CONTRIBUTING.md),
+[docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) and
+[CODING_STYLE.md](./CODING_STYLE.md).
 
 ## Contributors
 

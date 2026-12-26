@@ -13,14 +13,18 @@ from uuid import uuid4
 from pydantic import TypeAdapter
 
 from app.avionics.libraries import LibraryStore
+from app.bridge_handlers import (
+    AvionicsBridgeMixin,
+    CadCfdBridgeMixin,
+    EnvironmentBridgeMixin,
+    SimulationBridgeMixin,
+)
 from app.config import bundled_file
-from app.design import compile_design
 from app.desktop_runtime import open_external_url
 from app.schemas import (
     CadPartDesign,
     Circuit,
     ComponentDrag,
-    CsvSource,
     DesignPreview,
     DesignReport,
     EnvironmentConfig,
@@ -28,7 +32,6 @@ from app.schemas import (
     FlightSummary,
     ImportedFile,
     LocationResult,
-    LocationSearch,
     MeasurementEstimate,
     MotorConfig,
     OpenRocketImport,
@@ -38,24 +41,18 @@ from app.schemas import (
     RunRecord,
     SavedDesignRecord,
     SimulationConfig,
-    TelemetryQuery,
     TelemetryResult,
-    TerrainImportOptions,
-    TerrainRequest,
-    WeatherImportOptions,
     WeatherProfile,
     WeatherRequest,
     WeatherTable,
 )
-from app.schemas.aerodynamics import Su2Options
 from app.schemas.analysis import SensorPreset
 from app.schemas.design import StepRocketImport
 from app.schemas.diagnostics import FrontendError
-from app.schemas.libraries import InstallRequest, LibraryInventory, LibraryRelease
+from app.schemas.libraries import LibraryInventory, LibraryRelease
 from app.simulation.jobs import JobManager
 from app.storage import MAX_PAYLOAD_BYTES
-from app.terrain import check_elevation, fetch_terrain
-from app.weather import fetch_weather, search_locations
+from app.weather import fetch_weather
 
 ConfigKind = Literal[
     "environment",
@@ -149,7 +146,26 @@ def _logged_call(method):
     return call
 
 
-class DesktopBridge:
+def _bind_logged_methods(cls: type) -> type:
+    """Wrap domain-mixin @bridge_method endpoints inside bridge.py for uniform logging."""
+    for name in dir(cls):
+        if name.startswith("_"):
+            continue
+        method = getattr(cls, name)
+        if callable(method) and getattr(method, "_bridge_logged", False):
+            wrapped = _logged_call(method)
+            wrapped._bridge_logged = False
+            setattr(cls, name, wrapped)
+    return cls
+
+
+@_bind_logged_methods
+class DesktopBridge(
+    CadCfdBridgeMixin,
+    AvionicsBridgeMixin,
+    EnvironmentBridgeMixin,
+    SimulationBridgeMixin,
+):
     """Public methods are exposed as window.pywebview.api methods.
 
     Calls validate or submit work promptly; solvers run in disposable processes.
@@ -217,6 +233,23 @@ class DesktopBridge:
             raise RuntimeError("Simulation services are not configured.")
         return self._jobs
 
+    @staticmethod
+    def _choose_input(pattern: str) -> Path | None:
+        import webview
+
+        files = webview.windows[0].create_file_dialog(
+            webview.FileDialog.OPEN, allow_multiple=False, file_types=(pattern,)
+        )
+        return Path(files[0]) if files else None
+
+    @staticmethod
+    def _fetch_weather(request: WeatherRequest) -> WeatherProfile:
+        return fetch_weather(request)
+
+    @staticmethod
+    def _open_external_url(url: str) -> bool:
+        return open_external_url(url)
+
     @_logged_call
     def validate_config(self, kind: ConfigKind, payload_json: str) -> dict[str, object]:
         """Validate JSON from JS without relaxing strict Python DTO validation.
@@ -269,157 +302,6 @@ class DesktopBridge:
 
         return [preset.model_dump(mode="json") for preset in PRESETS]
 
-    @staticmethod
-    def _choose_input(pattern: str) -> Path | None:
-        import webview
-
-        files = webview.windows[0].create_file_dialog(
-            webview.FileDialog.OPEN, allow_multiple=False, file_types=(pattern,)
-        )
-        return Path(files[0]) if files else None
-
-    @_logged_call
-    def import_cad_part(
-        self, payload_json: str, unit: str, material: str
-    ) -> dict | None:
-        from app.importers.stl import add_stl
-
-        self._check_payload(payload_json)
-        design = RocketDesign.model_validate_json(payload_json)
-        if path := self._choose_input("STL (*.stl)"):
-            return add_stl(design, path, unit, material).model_dump(mode="json")
-        return None
-
-    @_logged_call
-    def import_step_part(
-        self, payload_json: str, material: str, index: int
-    ) -> dict | None:
-        from app.importers.step import add_step
-
-        self._check_payload(payload_json)
-        design = RocketDesign.model_validate_json(payload_json)
-        if path := self._choose_input("STEP (*.step;*.stp)"):
-            return add_step(design, path, material, index).model_dump(mode="json")
-        return None
-
-    @_logged_call
-    def import_step_rocket(self, payload_json: str) -> dict | None:
-        from app.importers.step_rocket import import_step_rocket
-
-        self._check_payload(payload_json)
-        template = RocketDesign.model_validate_json(payload_json)
-        if path := self._choose_input("STEP (*.step;*.stp)"):
-            return import_step_rocket(template, path).model_dump(mode="json")
-        return None
-
-    @_logged_call
-    def solve_su2(self, payload_json: str, options_json: str) -> dict:
-        """The WebView dispatches calls on worker threads. The two native
-        executables run separately and can be stopped during this request.
-        """
-        from app.su2 import Su2Job
-
-        self._check_payload(payload_json)
-        self._check_payload(options_json)
-        design = RocketDesign.model_validate_json(payload_json)
-        options = Su2Options.model_validate_json(options_json)
-        if self._su2_root is None:
-            raise ValueError("SU2 작업 폴더가 없습니다.")
-        job = Su2Job(self._su2_root / uuid4().hex)
-        with self._su2_lock:
-            if self._su2_job is not None:
-                raise ValueError("다른 SU2 해석이 진행 중입니다.")
-            self._su2_job = job
-        try:
-            return job.solve(design, options).model_dump(mode="json")
-        finally:
-            with self._su2_lock:
-                self._su2_job = None
-
-    def su2_status(self) -> str:
-        with self._su2_lock:
-            return self._su2_job.status if self._su2_job else ""
-
-    def cancel_su2(self) -> None:
-        with self._su2_lock:
-            if self._su2_job:
-                self._su2_job.cancel.set()
-
-    @_logged_call
-    def import_component_drag(self) -> dict | None:
-        from app.importers.measurements import read_component_drag
-
-        if path := self._choose_input("Drag table (*.csv)"):
-            return read_component_drag(path).model_dump(mode="json")
-        return None
-
-    @_logged_call
-    def import_measurements(self) -> dict | None:
-        from app.importers.measurements import read_measurements
-
-        if path := self._choose_input("Measurements (*.csv)"):
-            return read_measurements(path).model_dump(mode="json")
-        return None
-
-    @_logged_call
-    def import_schematic(self, payload_json: str) -> dict | None:
-        from app.avionics.schematic import apply_circuit, read_circuit
-
-        self._check_payload(payload_json)
-        design = RocketDesign.model_validate_json(payload_json)
-        path = self._choose_input("Circuit (*.tel;*.kicad_sch;*.net;*.xml;*.csv)")
-        if not path:
-            return None
-        updated = apply_circuit(design, read_circuit(path))
-        self._check_payload(updated.model_dump_json())
-        return updated.model_dump(mode="json")
-
-    @_logged_call
-    def library_inventory(self) -> dict:
-        return self._libraries.inventory().model_dump(mode="json")
-
-    @_logged_call
-    def search_libraries(self, query: str) -> list[dict]:
-        if not isinstance(query, str) or len(query) > 500:
-            raise ValueError("라이브러리 이름을 입력하세요.")
-        if not self._library_slot.acquire(blocking=False):
-            raise RuntimeError("라이브러리 작업이 진행 중입니다.")
-        try:
-            return [r.model_dump(mode="json") for r in self._libraries.search(query)]
-        finally:
-            self._library_slot.release()
-
-    @_logged_call
-    def install_library(self, request_json: str) -> list[dict]:
-        self._check_payload(request_json)
-        request = TypeAdapter(InstallRequest).validate_json(request_json)
-        if not self._library_slot.acquire(blocking=False):
-            raise RuntimeError("라이브러리 작업이 진행 중입니다.")
-        try:
-            return [r.model_dump(mode="json") for r in self._libraries.install(request)]
-        finally:
-            self._library_slot.release()
-
-    @_logged_call
-    def select_library_zip(self) -> list[dict]:
-        import webview
-
-        if not self._library_slot.acquire(blocking=False):
-            raise RuntimeError("라이브러리 작업이 진행 중입니다.")
-        try:
-            selected = webview.windows[0].create_file_dialog(
-                webview.FileDialog.OPEN,
-                allow_multiple=False,
-                file_types=("Arduino / PlatformIO (*.zip)",),
-            )
-            return (
-                [self._libraries.local(Path(selected[0])).model_dump(mode="json")]
-                if selected
-                else []
-            )
-        finally:
-            self._library_slot.release()
-
     @_logged_call
     def open_sensor_reference(self, kind: str, preset_id: str) -> bool:
         from app.sensor_presets import sensor_preset
@@ -438,255 +320,3 @@ class DesktopBridge:
         if not open_external_url(sources[reference_id]["url"]):
             raise RuntimeError("기본 브라우저에서 자료를 열 수 없습니다.")
         return True
-
-    @_logged_call
-    def get_terrain(self, payload_json: str) -> dict:
-        self._check_payload(payload_json)
-        request = TerrainRequest.model_validate_json(payload_json)
-        if not self._site_slots.acquire(blocking=False):
-            raise RuntimeError(
-                "장소·기상·지형 요청이 진행 중입니다. 잠시 후 다시 요청하세요."
-            )
-        try:
-            return fetch_terrain(request).model_dump(mode="json")
-        finally:
-            self._site_slots.release()
-
-    @_logged_call
-    def open_terrain_portal(self, provider: str) -> bool:
-        from app.terrain_sources import PORTALS
-
-        if provider not in PORTALS:
-            raise ValueError("지원하지 않는 데이터 발급 사이트입니다.")
-        if not open_external_url(PORTALS[provider]):
-            raise RuntimeError(
-                "기본 브라우저를 열 수 없습니다. 표시된 사이트 주소를 직접 여세요."
-            )
-        return True
-
-    @_logged_call
-    def select_terrain_file(self, payload_json: str) -> dict | None:
-        """Read only a native-dialog-authorized raster; freeze the sampled window."""
-        import webview
-
-        from app.terrain_sources import import_dem
-
-        self._check_payload(payload_json)
-        options = TerrainImportOptions.model_validate_json(payload_json)
-        if not self._site_slots.acquire(blocking=False):
-            raise RuntimeError("지형 요청이 진행 중입니다. 잠시 후 다시 요청하세요.")
-        try:
-            selected = webview.windows[0].create_file_dialog(
-                webview.FileDialog.OPEN, allow_multiple=False
-            )
-            return (
-                import_dem(Path(selected[0]), options).model_dump(mode="json")
-                if selected
-                else None
-            )
-        finally:
-            self._site_slots.release()
-
-    @_logged_call
-    def check_elevation(self, payload_json: str) -> dict:
-        self._check_payload(payload_json)
-        return check_elevation(EnvironmentConfig.model_validate_json(payload_json))
-
-    @_logged_call
-    def search_locations(self, payload_json: str) -> list[dict]:
-        self._check_payload(payload_json)
-        request = LocationSearch.model_validate_json(payload_json)
-        if not self._site_slots.acquire(blocking=False):
-            raise RuntimeError(
-                "장소·기상 요청이 진행 중입니다. 잠시 후 다시 요청하세요."
-            )
-        try:
-            return [item.model_dump(mode="json") for item in search_locations(request)]
-        finally:
-            self._site_slots.release()
-
-    @_logged_call
-    def get_weather(self, payload_json: str) -> dict:
-        self._check_payload(payload_json)
-        request = WeatherRequest.model_validate_json(payload_json)
-        if not self._site_slots.acquire(blocking=False):
-            raise RuntimeError(
-                "장소·기상 요청이 진행 중입니다. 잠시 후 다시 요청하세요."
-            )
-        try:
-            return fetch_weather(request).model_dump(mode="json")
-        finally:
-            self._site_slots.release()
-
-    @_logged_call
-    def preview_weather_file(self, asset_path: str, sheet: str | None = None) -> dict:
-        if sheet is not None and (not isinstance(sheet, str) or len(sheet) > 128):
-            raise ValueError("Invalid sheet name.")
-        if not self._site_slots.acquire(blocking=False):
-            raise RuntimeError("기상 요청이 진행 중입니다.")
-        try:
-            return self._manager().preview_weather_file(asset_path, sheet)
-        finally:
-            self._site_slots.release()
-
-    @_logged_call
-    def import_weather_file(self, asset_path: str, options_json: str) -> dict:
-        self._check_payload(options_json)
-        options = WeatherImportOptions.model_validate_json(options_json)
-        if not self._site_slots.acquire(blocking=False):
-            raise RuntimeError("기상 요청이 진행 중입니다.")
-        try:
-            return self._manager().import_weather_file(asset_path, options)
-        finally:
-            self._site_slots.release()
-
-    @_logged_call
-    def submit_simulation(self, payload_json: str) -> dict:
-        self._check_payload(payload_json)
-        config = SimulationConfig.model_validate_json(payload_json)
-        return self._manager().submit(config)
-
-    @_logged_call
-    def preview_design(self, payload_json: str) -> dict:
-        self._check_payload(payload_json)
-        design = RocketDesign.model_validate_json(payload_json)
-        if not self._preview_slots.acquire(blocking=False):
-            raise RuntimeError(
-                "A design preview is already running; retry after it finishes."
-            )
-        try:
-            config, report = compile_design(design)
-            return {
-                "simulation": config.model_dump(mode="json"),
-                "mass_properties": report,
-            }
-        finally:
-            self._preview_slots.release()
-
-    @_logged_call
-    def submit_design(self, payload_json: str) -> dict:
-        self._check_payload(payload_json)
-        return self._manager().submit_design(
-            RocketDesign.model_validate_json(payload_json)
-        )
-
-    @_logged_call
-    def get_design(self, run_id: str) -> dict:
-        return self._manager().get_design(run_id)
-
-    @_logged_call
-    def get_design_report(self, run_id: str) -> dict:
-        return self._manager().get_design_report(run_id)
-
-    @_logged_call
-    def save_design(self, payload_json: str) -> dict:
-        self._check_payload(payload_json)
-        return self._manager().save_design(
-            RocketDesign.model_validate_json(payload_json)
-        )
-
-    @_logged_call
-    def get_saved_design(self, design_id: str) -> dict:
-        return self._manager().get_saved_design(design_id)
-
-    @_logged_call
-    def list_designs(self, limit: int = 50, offset: int = 0) -> list[dict]:
-        return self._manager().list_designs(limit, offset)
-
-    @_logged_call
-    def import_design_file(self) -> dict | None:
-        import webview
-
-        from app.design_files import read_design_file
-
-        selected = webview.windows[0].create_file_dialog(
-            webview.FileDialog.OPEN,
-            allow_multiple=False,
-            file_types=("UARC design (*.uarc;*.json)",),
-        )
-        return read_design_file(Path(selected[0])) if selected else None
-
-    @_logged_call
-    def export_design_file(self, payload_json: str) -> str | None:
-        import webview
-
-        from app.design_files import (
-            design_filename,
-            validate_design_file,
-            write_design_file,
-        )
-
-        self._check_payload(payload_json)
-        design = validate_design_file(payload_json)
-        selected = webview.windows[0].create_file_dialog(
-            webview.FileDialog.SAVE,
-            save_filename=design_filename(design.name),
-            file_types=("UARC design (*.uarc)",),
-        )
-        return (
-            str(write_design_file(Path(selected[0]), payload_json))
-            if selected
-            else None
-        )
-
-    @_logged_call
-    def select_input_file(self) -> dict | None:
-        """Only a file explicitly selected in the native dialog may enter inputs/."""
-        import webview
-
-        selected = webview.windows[0].create_file_dialog(
-            webview.FileDialog.OPEN, allow_multiple=False
-        )
-        return self._manager().import_file(Path(selected[0])) if selected else None
-
-    @_logged_call
-    def import_openrocket(self, asset_path: str, options_json: str) -> dict:
-        self._check_payload(options_json)
-        options = OpenRocketOptions.model_validate_json(options_json)
-        return self._manager().import_openrocket(asset_path, options)
-
-    @_logged_call
-    def export_csv(self, run_id: str, source: CsvSource = "telemetry") -> str | None:
-        """A native save dialog authorizes the destination; existing files survive."""
-        import webview
-
-        summary = self._manager().get_summary(run_id)
-        source = TypeAdapter(CsvSource).validate_python(source)
-        if source == "sensors" and not summary.get("sensor_samples"):
-            raise ValueError("This run has no sensor recordings.")
-        if source == "monte_carlo" and not summary.get("monte_carlo"):
-            raise ValueError("This run has no Monte Carlo trials.")
-        suffix = "" if source == "telemetry" else f"-{source}"
-        selected = webview.windows[0].create_file_dialog(
-            webview.FileDialog.SAVE, save_filename=f"{run_id}{suffix}.csv"
-        )
-        if not selected:
-            return None
-        return str(self._manager().export_csv(run_id, Path(selected[0]), source=source))
-
-    @_logged_call
-    def rerun(self, run_id: str) -> dict:
-        return self._manager().rerun(run_id)
-
-    @_logged_call
-    def get_run(self, run_id: str) -> dict:
-        return self._manager().get_run(run_id)
-
-    @_logged_call
-    def list_runs(self, limit: int = 50, offset: int = 0) -> list[dict]:
-        return self._manager().list_runs(limit, offset)
-
-    @_logged_call
-    def cancel_run(self, run_id: str) -> dict:
-        return self._manager().cancel(run_id)
-
-    @_logged_call
-    def get_summary(self, run_id: str) -> dict:
-        return self._manager().get_summary(run_id)
-
-    @_logged_call
-    def get_telemetry(self, run_id: str, query_json: str = "{}") -> dict:
-        self._check_payload(query_json)
-        return self._manager().get_telemetry(
-            run_id, TelemetryQuery.model_validate_json(query_json)
-        )

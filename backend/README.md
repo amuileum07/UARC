@@ -248,15 +248,19 @@ const telemetry = await api.get_telemetry(run.run_id, JSON.stringify({
 }));
 ```
 
-The React job UI is not implemented yet. `bridge.ts` wraps input validation,
-design preview/submission, saved design/report loading, and replay requests.
-It remains a partial JSON adapter. No frontend files are needed for the Python
-bridge to expose its complete API. Result models (`RunRecord`, `FlightSummary`,
-`TelemetryResult`, `DesignReport`, `DesignPreview`, etc.) live in `app/schemas/`;
-their JSON Schemas supply the future frontend's field/type contracts.
+The React/Dockview workspace calls this bridge through
+`frontend/src/lib/bridge.ts` using TypeScript DTOs generated from
+`app/schemas/` by `backend/scripts/export_frontend_types.py`. No frontend files
+are needed for the Python bridge to expose its complete API. Result models
+(`RunRecord`, `FlightSummary`, `TelemetryResult`, `DesignReport`,
+`DesignPreview`, `StepRocketImport`, etc.) live in `app/schemas/` and supply
+both JSON Schema inspection and the frontend's type contracts.
 
 Result-schema kinds are `run`, `summary`, `telemetry`, `design_report`,
-`design_preview`, `saved_design`, `imported_file`, and `openrocket`.
+`design_preview`, `saved_design`, `imported_file`, `openrocket`, `location`,
+`weather`, `weather_table`, `cad_part`, `step_rocket`, `circuit`,
+`component_drag`, `measurement_estimate`, `sensor_preset`, `library_inventory`,
+and `library_release`.
 
 ## Numeric component design
 

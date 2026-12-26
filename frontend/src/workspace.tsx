@@ -1,42 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import {
-  checkElevation,
-  desktopApi,
-  previewDesign,
-  submitDesign,
-} from "./lib/bridge";
-import type { ElevationCheck } from "./lib/bridge";
-import { previewQueue } from "./lib/preview";
-import { watchHistory } from "./lib/history";
+import { desktopApi, previewDesign, submitDesign } from "./lib/bridge";
 import {
   componentRemovalIssue,
   editDesign,
-  placeLaunchSite,
   removeDesignComponent,
 } from "./lib/edit";
 import type { InputSchema } from "./lib/forms";
-import {
-  defaultTerrainRequest,
-  terrainMatchesSite,
-  launchElevationIssue,
-} from "./lib/terrain";
-import { telemetryColumns } from "./lib/telemetry";
-import { automaticWeatherRequest, applyAutomaticWeather } from "./lib/weather";
-import type {
-  RocketDesign,
-  RunRecord,
-  SavedDesignRecord,
-  TerrainRequest,
-  WeatherRequest,
-} from "./lib/types";
-
+import { previewQueue } from "./lib/preview";
+import { defaultTerrainRequest } from "./lib/terrain";
+import type { RocketDesign } from "./lib/types";
+import { automaticWeatherRequest } from "./lib/weather";
+import { useEnvironmentSync } from "./useEnvironmentSync";
+import { useRunHistory } from "./useRunHistory";
 import {
   ActionsContext,
   DesignContext,
   EnvironmentContext,
-  SimulationContext,
   PlaybackProvider,
+  SimulationContext,
 } from "./workspaceContexts";
 import type { Workspace } from "./workspaceContexts";
 export {
@@ -61,7 +43,6 @@ export function WorkspaceProvider({
   );
   const latest = useRef(design);
   latest.current = design;
-  const elevationIssue = launchElevationIssue(design.environment);
   const [preview, setPreview] = useState<Workspace["preview"]>(null);
   const [previewState, setPreviewState] =
     useState<Workspace["previewState"]>("pending");
@@ -76,32 +57,11 @@ export function WorkspaceProvider({
   }, []);
   const [dirty, setDirty] = useState(false);
   const [problems, setProblems] = useState<Record<string, string>>({});
-  const [saved, setSaved] = useState<SavedDesignRecord[]>([]);
-  const [runs, setRuns] = useState<RunRecord[]>([]);
-  const [selectedRun, setSelectedRun] = useState("");
-  const [resultView, setResultView] = useState(0);
-  const [result, setResult] = useState<Workspace["result"]>(null);
-  const [elevation, setElevation] = useState<ElevationCheck | null>(null);
-  const [terrainBusy, setTerrainBusy] = useState(false);
-  const [terrainArea, setTerrainArea] = useState({
-    radius_m: 1000,
-    spacing_m: 30,
-  });
-  const [terrainAutoBusy, setTerrainAutoBusy] = useState(false);
-  const [terrainAutoError, setTerrainAutoError] = useState("");
-  const [terrainSource, setTerrainSource] = useState<
-    NonNullable<TerrainRequest["provider"]>
-  >(
-    initial.environment.terrain?.provider === "unknown"
-      ? "local"
-      : initial.environment.terrain?.provider || "aws",
-  );
-  const pendingTerrain = useRef(false);
-  const [vworldKey, setVworldKey] = useState("");
   const [mapMode, setMapMode] = useState<"design" | "result">("design");
   const [pickingSite, setPickingSite] = useState(false);
   const pendingRun = useRef(false);
   const importedRun = useRef<RocketDesign | null>(null);
+
   const fieldIssue = useCallback(
     (key: string, message: string) =>
       setProblems((old) => {
@@ -113,6 +73,7 @@ export function WorkspaceProvider({
       }),
     [],
   );
+
   const act = useCallback(
     async (operation: () => Promise<void>, problem = "action") => {
       fieldIssue(problem, "");
@@ -127,6 +88,7 @@ export function WorkspaceProvider({
     },
     [fieldIssue],
   );
+
   const queue = useMemo(
     () =>
       previewQueue(
@@ -151,80 +113,60 @@ export function WorkspaceProvider({
     setPreviewState("pending");
   }, [design, queue]);
   useEffect(() => () => queue.dispose(), [queue]);
-  useEffect(() => {
-    let active = true;
-    setElevation(null);
-    void checkElevation(design.environment)
-      .then((value) => {
-        if (active) setElevation(value);
-      })
-      .catch((error) => {
-        if (active)
-          setElevation({
-            status: "unverified",
-            message: String(error),
-            difference_m: null,
-            ground_elevation_m: null,
-          });
-      });
-    return () => {
-      active = false;
-    };
-  }, [design.environment]);
-  useEffect(
-    () =>
-      watchHistory(
-        (history, documents) => {
-          // Both IPC lists are capped at 50 flat metadata records.
-          setRuns((old) =>
-            JSON.stringify(old) === JSON.stringify(history) ? old : history,
-          );
-          setSaved((old) =>
-            JSON.stringify(old) === JSON.stringify(documents) ? old : documents,
-          );
-          fieldIssue("history", "");
-        },
-        (error) => fieldIssue("history", String(error)),
-      ),
-    [fieldIssue],
-  );
-  const selectedState = runs.find((r) => r.run_id === selectedRun)?.state;
-  useEffect(() => {
-    setResult(null);
-    if (!selectedRun || selectedState !== "succeeded") return;
-    let active = true;
-    void act(async () => {
-      const api = await desktopApi();
-      const [snapshot, summary, telemetry] = await Promise.all([
-        api.get_design(selectedRun),
-        api.get_summary(selectedRun),
-        api.get_telemetry(
-          selectedRun,
-          JSON.stringify({
-            columns: telemetryColumns,
-            max_points: 2000,
-          }),
-        ),
-      ]);
-      if (active) {
-        setResult({ runId: selectedRun, design: snapshot, summary, telemetry });
-      }
-    });
-    return () => {
-      active = false;
-    };
-  }, [selectedRun, selectedState, act]);
-  const selectRun = useCallback((id: string) => {
-    setSelectedRun(id);
+
+  const onRunSelected = useCallback(() => {
     setMapMode("result");
     setPickingSite(false);
-    setResultView((value) => value + 1);
   }, []);
+  const {
+    saved,
+    runs,
+    setRuns,
+    selectedRun,
+    selectedState,
+    resultView,
+    selectRun,
+    selectedResult,
+  } = useRunHistory({ act, fieldIssue, onRunSelected });
+
+  const weatherProblem = problems.weather || "";
+  const terrainProblem = problems.terrain || "";
+  const envSync = useEnvironmentSync({
+    initial,
+    environment: design.environment,
+    latest,
+    setDesign,
+    setDirty,
+    setMapMode,
+    setPickingSite,
+    act,
+    fieldIssue,
+    weatherProblem,
+  });
+  const {
+    elevation,
+    elevationIssue,
+    weatherBusy,
+    terrainBusy,
+    terrainAutoBusy,
+    terrainSource,
+    changeTerrainSource,
+    terrainAutoError,
+    terrainArea,
+    setTerrainArea,
+    loadTerrain,
+    vworldKey,
+    setVworldKey,
+    placeSite,
+    resetForDesign,
+  } = envSync;
+
   const edit = useCallback((path: string[], value: unknown) => {
     setDesign((old) => editDesign(old, path, value));
     setDirty(true);
     if (path[0] === "environment") setMapMode("design");
   }, []);
+
   const removeComponent = useCallback(
     (id: string) => {
       const current = latest.current;
@@ -246,151 +188,25 @@ export function WorkspaceProvider({
     },
     [fieldIssue, setSelection],
   );
-  const placeSite = useCallback((latitude: number, longitude: number) => {
-    setDesign((old) => placeLaunchSite(old, latitude, longitude));
-    setDirty(true);
-    setMapMode("design");
-    setPickingSite(false);
-  }, []);
-  const autoTerrain = useMemo(
-    () =>
-      previewQueue(
-        async (area: TerrainRequest | null) => {
-          if (!area) return null;
-          setTerrainAutoBusy(true);
-          setTerrainAutoError("");
-          try {
-            return {
-              area,
-              grid: await (
-                await desktopApi()
-              ).get_terrain(JSON.stringify(area)),
-            };
-          } finally {
-            setTerrainAutoBusy(false);
-          }
-        },
-        (response) => {
-          if (
-            !response ||
-            latest.current.environment.terrain ||
-            !terrainMatchesSite(latest.current.environment, response.area)
-          )
-            return;
-          setDesign((old) =>
-            old.environment.terrain ||
-            !terrainMatchesSite(old.environment, response.area)
-              ? old
-              : editDesign(old, ["environment"], {
-                  ...old.environment,
-                  terrain: response.grid,
-                  terrain_mode: "terrain",
-                }),
-          );
-          setDirty(true);
-        },
-        () =>
-          setTerrainAutoError(
-            "AWS 기본 지형을 가져오지 못했습니다. 네트워크를 확인하고 다시 가져오거나 다른 소스를 선택하세요.",
-          ),
-        600,
-      ),
-    [],
-  );
-  const { latitude, longitude, datum, terrain } = design.environment;
-  useEffect(() => {
-    setTerrainAutoError("");
-    autoTerrain.push(
-      terrainSource === "aws"
-        ? defaultTerrainRequest(
-            { latitude, longitude, datum, terrain },
-            terrainArea.radius_m,
-            terrainArea.spacing_m,
-          )
-        : null,
-    );
-  }, [
-    autoTerrain,
-    terrainSource,
-    latitude,
-    longitude,
-    datum,
-    terrain,
-    terrainArea.radius_m,
-    terrainArea.spacing_m,
-  ]);
-  useEffect(() => () => autoTerrain.dispose(), [autoTerrain]);
-  const autoWeather = useMemo(
-    () =>
-      previewQueue(
-        async (request: WeatherRequest | null) => {
-          if (!request) return null;
-          return {
-            request,
-            profile: await (
-              await desktopApi()
-            ).get_weather(JSON.stringify(request)),
-          };
-        },
-        (response) => {
-          if (!response) return;
-          const current = latest.current;
-          if (
-            applyAutomaticWeather(
-              current,
-              response.request,
-              response.profile,
-            ) === current
-          )
-            return;
-          setDesign((old) =>
-            applyAutomaticWeather(old, response.request, response.profile),
-          );
-          setDirty(true);
-          fieldIssue("weather", "");
-        },
-        (error) =>
-          fieldIssue(
-            "weather",
-            `기상 자동 갱신 실패: ${error instanceof Error ? error.message : String(error)} 시각 · 기상에서 다시 가져오세요.`,
-          ),
-        600,
-      ),
-    [fieldIssue],
-  );
-  const weatherQuery = JSON.stringify(
-    automaticWeatherRequest(design.environment),
-  );
-  useEffect(() => {
-    fieldIssue("weather", "");
-    autoWeather.push(JSON.parse(weatherQuery));
-  }, [autoWeather, weatherQuery, fieldIssue]);
-  useEffect(() => () => autoWeather.dispose(), [autoWeather]);
+
   const replace: Workspace["replace"] = useCallback(
-    (value: RocketDesign, saved = false, stepAction?: "apply" | "run") => {
+    (value: RocketDesign, isSaved = false, stepAction?: "apply" | "run") => {
       if (dirty && !window.confirm("저장하지 않은 편집 내용을 바꿀까요?"))
         return;
       // A STEP conversion keeps the current site and pending weather requests.
-      if (!stepAction) {
-        autoTerrain.push(null);
-        autoWeather.push(null);
-        setTerrainSource(
-          value.environment.terrain?.provider === "unknown"
-            ? "local"
-            : value.environment.terrain?.provider || "aws",
-        );
-      }
+      if (!stepAction) resetForDesign(value);
       const normalized = editDesign(value, ["environment"], value.environment);
       importedRun.current = stepAction === "run" ? normalized : null;
       setPreviewState("pending");
       setDesign(normalized);
-      setDirty(!saved || normalized.environment !== value.environment);
+      setDirty(!isSaved || normalized.environment !== value.environment);
       setSelection(stepAction ? "assembly" : value.components[0].id);
       setMapMode("design");
       setPickingSite(false);
     },
-    [dirty, autoTerrain, autoWeather, setSelection],
+    [dirty, resetForDesign, setSelection],
   );
+
   const save = useCallback(
     () =>
       act(async () => {
@@ -402,6 +218,7 @@ export function WorkspaceProvider({
       }),
     [act, design, problems],
   );
+
   const run = useCallback(
     () =>
       act(async () => {
@@ -452,8 +269,10 @@ export function WorkspaceProvider({
       terrainArea,
       previewState,
       selectRun,
+      setRuns,
     ],
   );
+
   useEffect(() => {
     // Run only the exact design the user reviewed, once its own preview is ready.
     if (!importedRun.current) return;
@@ -466,50 +285,7 @@ export function WorkspaceProvider({
       void run();
     }
   }, [design, preview, previewState, run]);
-  const loadTerrain: Workspace["loadTerrain"] = useCallback(
-    (options, local) =>
-      act(async () => {
-        if (pendingTerrain.current) return;
-        autoTerrain.push(null);
-        setTerrainAutoError("");
-        const environment = latest.current.environment;
-        if (environment.datum !== "WGS84")
-          throw new Error(
-            "지형 조회 전에 좌표 기준을 WGS84로 지정해 주세요. 기존 좌표는 자동 변환하지 않습니다.",
-          );
-        setTerrainBusy(true);
-        pendingTerrain.current = true;
-        try {
-          const api = await desktopApi();
-          const area = {
-            ...options,
-            latitude: environment.latitude,
-            longitude: environment.longitude,
-          };
-          const grid = local
-            ? await api.select_terrain_file(JSON.stringify({ ...local, area }))
-            : await api.get_terrain(JSON.stringify(area));
-          if (!grid) return;
-          if (latest.current.environment !== environment)
-            throw new Error(
-              "조회 중 발사 환경이 변경되어 지형을 적용하지 않았습니다. 다시 가져오세요.",
-            );
-          setDesign((old) =>
-            editDesign(old, ["environment"], {
-              ...old.environment,
-              terrain: grid,
-              terrain_mode: "terrain",
-            }),
-          );
-          setMapMode("design");
-          setDirty(true);
-        } finally {
-          pendingTerrain.current = false;
-          setTerrainBusy(false);
-        }
-      }, "terrain"),
-    [act, autoTerrain],
-  );
+
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => {
       if (dirty) event.preventDefault();
@@ -517,22 +293,7 @@ export function WorkspaceProvider({
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
-  const changeTerrainSource = useCallback(
-    (source: NonNullable<TerrainRequest["provider"]>) => {
-      setTerrainSource(source);
-      if (
-        source === "aws" &&
-        latest.current.environment.terrain &&
-        latest.current.environment.terrain.provider !== "aws"
-      )
-        void loadTerrain({ provider: "aws", ...terrainArea });
-    },
-    [loadTerrain, terrainArea],
-  );
-  const selectedResult =
-    result?.runId === selectedRun && selectedState === "succeeded"
-      ? result
-      : null;
+
   const simulation = useMemo(
     () => ({
       runs,
@@ -591,9 +352,6 @@ export function WorkspaceProvider({
       saved,
     ],
   );
-  const weatherBusy = weatherQuery !== "null" && !problems.weather;
-  const weatherProblem = problems.weather || "";
-  const terrainProblem = problems.terrain || "";
   const environment = useMemo(
     () => ({
       environment: design.environment,
@@ -634,8 +392,10 @@ export function WorkspaceProvider({
       changeTerrainSource,
       terrainAutoError,
       terrainArea,
+      setTerrainArea,
       loadTerrain,
       vworldKey,
+      setVworldKey,
       mapMode,
       pickingSite,
       placeSite,
