@@ -9,6 +9,7 @@ from .aerodynamics import DragGeometry, DragIncrements, Su2Drag
 from .common import (
     EngineConfig,
     Inertia,
+    Lateral,
     NonNegative,
     NonNegativeCurve,
     Number,
@@ -44,6 +45,11 @@ class RocketConfig(EngineConfig):
     power_off_drag: NonNegativeCurve
     power_on_drag: NonNegativeCurve
     center_of_mass_without_motor: Number
+    center_of_mass_lateral_m: Lateral = Field(
+        default=(0, 0),
+        exclude_if=lambda v: not any(v),
+        description="Airframe CG offset (x, y) from the body axis, without motor, m.",
+    )
     motor_position: Number = 0.0
     coordinate_system_orientation: Literal["tail_to_nose", "nose_to_tail"] = (
         "tail_to_nose"
@@ -55,6 +61,15 @@ class RocketConfig(EngineConfig):
     component_drag: DragIncrements = Field(
         default_factory=list, exclude_if=lambda v: not v
     )
+
+    @model_validator(mode="after")
+    def lateral_frame(self):
+        if (
+            any(self.center_of_mass_lateral_m)
+            and self.coordinate_system_orientation != "tail_to_nose"
+        ):
+            raise ValueError("A lateral CG offset requires tail_to_nose coordinates.")
+        return self
 
     @model_validator(mode="after")
     def drag_reference(self):

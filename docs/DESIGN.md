@@ -16,10 +16,10 @@ position, drag curves, rail buttons, and optional assembly measurements.
 | --- | --- | --- |
 | `body_tube` | Position, length, outer radius, radial thickness, material | Uniform annular cylinder; thickness equal to radius is solid |
 | `surface` with `surface_type="nose"` | Nose family, dimensions, position, radial wall thickness, material | Axisymmetric shell with a solid tip where radius is below thickness |
-| `surface` with trapezoidal/elliptical fins | Count, root/tip chord, span, sweep, cant, position, plate thickness, material | Equally spaced, uniform extruded plates |
+| `surface` with trapezoidal/elliptical fins | Count, root/tip chord, span, sweep, cant, position, plate thickness, optional `fin_section`/`fin_profile`, material | Equally spaced extruded plates, or the measured symmetric thickness profile with linear spanwise taper |
 | `surface` with `surface_type="tail"` | End radii, length, position, radial thickness, material | Axisymmetric conical-frustum wall |
-| `mass` | Measured mass, position, optional cylinder dimensions or intrinsic inertia | Axis-centered hardware/payload; zero dimensions represent a point mass |
-| `cad` | [STL or STEP solids](DESIGN_INPUTS_KO.md), bulk material, centroid station and XYZ rotation | Uniform-density closed mesh or rigid group. Internal offsets are retained. |
+| `mass` | Measured mass, position, optional lateral offset, cylinder dimensions or intrinsic inertia | Hardware/payload; zero dimensions represent a point mass |
+| `cad` | [STL or STEP solids](DESIGN_INPUTS_KO.md), part material, optional per-solid material, centroid station, lateral offset and XYZ rotation | Closed mesh or rigid group with one density per solid. Internal offsets are retained. |
 | `line` | Line material, total length, packed CG/radius/length, optional measured mass | Line density × length; packed cylinder inertia |
 | `parachute` | Packed position/size, fabric area/thickness/material, manual line mass or line material/length, attachment station, deployment settings | Packed canopy and lines approximated as a uniform cylinder |
 
@@ -142,13 +142,15 @@ form controls can use these endpoints; the React editor itself is still planned.
 
 ## Coordinate convention
 
-Designs currently use axis-centered components with station values increasing
-from tail toward nose (`tail_to_nose`). Choose one body reference station as zero
-and retain it for the whole design; negative stations are allowed. Surface
-positions in a parametric design are axial scalars rather than XYZ tuples.
+Station values increase from tail toward nose (`tail_to_nose`). Choose one body
+reference station as zero and retain it for the whole design; negative stations
+are allowed. Body tubes and aerodynamic surfaces stay on the body axis, so their
+positions are axial scalars. `mass`, `cad`, `line` and `parachute` components
+also accept `offset_m: [x, y]`, their lateral distance from the body axis.
+Fin 1 lies on +x and fins are numbered toward +y.
 
 The current editable model is a single rocket with one motor and at most 64
-components. Stage separation, strap-on boosters and asymmetric assemblies are
+components. Stage separation, strap-on boosters and asymmetric airframes are
 outside this contract; unsupported OpenRocket stages/pods and off-axis surfaces
 are rejected rather than approximated silently. Adding these features requires
 explicit topology, separation events and verified physical models before changing
@@ -162,6 +164,7 @@ future design-model extension does not by itself justify rewriting the integrato
 | Fin `surface.position` | Root leading edge before cant rotation |
 | Tail `surface.position` | Forward end; the transition extends aft |
 | Hardware `position` | Component CG |
+| CAD `position` | Volume centroid of the rigid group; per-solid materials move only the CG |
 | Parachute `position` | Packed parachute CG |
 | Parachute `attachment_position` | Attachment station, saved as design metadata |
 | `motor_position` | Origin of the motor frame in rocket coordinates |
@@ -171,6 +174,40 @@ and orientation. They are not added to airframe component masses. RocketPy adds
 motor and propellant mass, inertia, and time-dependent CG during flight. The
 preview report is explicitly scoped to `airframe_without_motor`; complete
 initial/final rocket mass and CG appear in flight summaries.
+
+### Joints
+
+`joints` place one component from another, so moving the parent moves its
+children. Each entry sets
+
+`station(component, anchor) = station(target, target_anchor) + gap_m`
+
+with anchors `aft`, `center` (CG) or `fore`. `offset_m` is measured from the
+target's own axis and turns by `angle_deg` about it; a CAD part turns with it.
+`slider` joints require `gap_limits_m`, `revolute` joints require
+`angle_limits_deg`, and a value outside its limits is rejected. A component has
+at most one joint, cycles are rejected, and tubes or aerodynamic surfaces accept
+axial joints only. A joint-driven component ignores its stored position. The
+report lists the resolved poses under `joints`. Joints are assembly constraints:
+they carry no loads and do not move during flight.
+
+### Off-axis mass
+
+An offset adds lateral parallel-axis terms and products of inertia, and moves the
+dry CG sideways. `center_of_mass_lateral_m` appears in the report and is passed to
+RocketPy as a CG eccentricity, so thrust, drag and lift act with their lateral
+arms. The motor stays on the body axis. RocketPy keeps propellant in its axial
+mass model only; while propellant remains, the lateral CG is that of the dry
+rocket and the resulting thrust moment is overestimated by roughly the ratio of
+total to dry mass. The assembly `center_of_mass` override is axial; the lateral
+CG always comes from the components.
+
+### Interference check
+
+`uarc-data check-assembly design.uarc` and the desktop **간섭 검사** button look for
+overlaps deeper than a tolerance (0.1 mm by default). See
+[`interference.py`](../backend/app/interference.py) and its
+[limits](DESIGN_INPUTS_KO.md#간섭-검사).
 
 ## Calculation and measured overrides
 

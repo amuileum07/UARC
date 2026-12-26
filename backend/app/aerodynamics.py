@@ -7,17 +7,32 @@ The optional compressible model adds a restricted conical/fin pressure estimate.
 """
 
 from dataclasses import dataclass
-from math import atan, degrees, hypot, isclose, isfinite, log10, pi, radians, sqrt, tan
+from math import (
+    atan,
+    degrees,
+    hypot,
+    isclose,
+    isfinite,
+    log10,
+    pi,
+    radians,
+    sin,
+    sqrt,
+    tan,
+)
 
 from app.schemas.aerodynamics import DragFin, DragGeometry, DragReport, DragSurface
 from app.schemas.design import BodyTubeDesign, RocketDesign, SurfaceDesign
 from app.schemas.rocket import (
     EllipticalFinsConfig,
     NoseConeConfig,
+    TailConfig,
     TrapezoidalFinsConfig,
 )
 
 MAX_MACH = 0.7
+# Engineering limit for treating a conical boattail as attached, not a separation model.
+ATTACHED_BOATTAIL_RAD = radians(10)
 
 
 def skin_friction(reynolds: float, length: float, roughness: float) -> float:
@@ -100,15 +115,23 @@ def drag_coefficients(
                     * surface.wetted_area_m2
                     / reference_area
                 )
-    exposed = 1 - (geometry.nozzle_radius_m / geometry.reference_radius_m) ** 2
+    base_ratio = (geometry.base_radius_m or geometry.reference_radius_m) ** 2
+    base_ratio /= geometry.reference_radius_m**2
+    exposed = base_ratio - (geometry.nozzle_radius_m / geometry.reference_radius_m) ** 2
     if high_speed:
         from app.compressible_drag import pressure_drag
 
         nose, fins, base = pressure_drag(geometry, mach, body_skin, body_skin_at_one)
         return DragValues(friction, form, base, base * exposed**1.5, nose, fins)
     # TR-11 Eq. 2, with Eq. 3's equivalent exposed base diameter during thrust.
+    # A boattail scales the same relation by (base diameter / reference)³.
     base = 0.029 / sqrt(forebody)
-    return DragValues(friction, form, base, base * exposed**1.5)
+    return DragValues(
+        friction,
+        form + geometry.shoulder_cd,
+        base * base_ratio**1.5,
+        base * exposed**1.5,
+    )
 
 
 def _compressible_friction(reynolds, length, roughness, mach):
@@ -151,30 +174,56 @@ def compile_drag(design: RocketDesign, components: list[dict], radius: float):
         if isinstance(c, SurfaceDesign)
         and isinstance(c.surface, (TrapezoidalFinsConfig, EllipticalFinsConfig))
     ]
-    other = [
+    tails = [
         c
         for c in design.components
-        if isinstance(c, SurfaceDesign) and c not in noses and c not in fins
+        if isinstance(c, SurfaceDesign) and isinstance(c.surface, TailConfig)
     ]
-    if not tubes or len(noses) != 1 or other:
+    if not tubes or len(noses) != 1:
         raise ValueError(
-            "Automatic Cd0 requires contiguous equal-radius tubes, one pointed nose, "
-            "and optional uncanted fins; tails/transitions require a manual drag curve."
+            "Automatic Cd0 requires contiguous tubes, one pointed nose, "
+            "and optional uncanted fins."
         )
-    body_radius = tubes[0].outer_radius
-    if not isclose(radius, body_radius, rel_tol=1e-7):
+    # Aft-to-fore outer mold line: (component, start, end, aft and fore radius).
+    chain = sorted(
+        [
+            *(
+                (c, c.position, c.position + c.length, c.outer_radius, c.outer_radius)
+                for c in tubes
+            ),
+            *(
+                (
+                    c,
+                    c.surface.position - c.surface.length,
+                    c.surface.position,
+                    c.surface.bottom_radius,
+                    c.surface.top_radius,
+                )
+                for c in tails
+            ),
+        ],
+        key=lambda piece: piece[1],
+    )
+    reference = max(max(piece[3:]) for piece in chain)
+    if not isclose(radius, reference, rel_tol=1e-7):
         raise ValueError(
             "Automatic Cd0 requires the reference radius to match the body."
         )
-    aft, front = tubes[0].position, tubes[0].position
-    for tube in tubes:
-        if not isclose(tube.outer_radius, body_radius, rel_tol=1e-7) or not isclose(
-            tube.position, front, abs_tol=1e-7
+    aft, front, body_radius = chain[0][1], chain[0][1], chain[0][3]
+    for _, start, end, low, high in chain:
+        if not isclose(low, body_radius, rel_tol=1e-7) or not isclose(
+            start, front, abs_tol=1e-7
         ):
             raise ValueError(
                 "Automatic Cd0 does not support body gaps, overlaps or steps."
             )
-        front += tube.length
+        front, body_radius = end, high
+    if high_speed and (tails or not isclose(chain[0][3], reference, rel_tol=1e-7)):
+        raise ValueError(
+            "Mach 0–3 automatic Cd0 requires a constant body diameter. "
+            "Use the subsonic model or a measured curve for transitions and boattails."
+        )
+    base_radius, shoulder_cd = _diameter_changes(chain, reference)
     nose = noses[0]
     shape = nose.surface
     reports = {c["id"]: c for c in components}
@@ -200,10 +249,10 @@ def compile_drag(design: RocketDesign, components: list[dict], radius: float):
             "Automatic Cd0 needs a sharp, flush nose with length/diameter ≥ 2."
         )
     total_length = front - aft + nose_length
-    fineness = total_length / (2 * body_radius)
+    fineness = total_length / (2 * reference)
     if fineness < 5:
         raise ValueError("Automatic Cd0 requires overall length/diameter ≥ 5.")
-    body_factor = 1 + 60 / fineness**3 + 0.0025 * (front - aft) / (2 * body_radius)
+    body_factor = 1 + 60 / fineness**3 + 0.0025 * (front - aft) / (2 * reference)
     if high_speed:
         body_factor = 1 + 1 / (2 * fineness)
     fin_geometry = []
@@ -234,8 +283,9 @@ def compile_drag(design: RocketDesign, components: list[dict], radius: float):
             )
         )
 
-    for tube in tubes:
-        add(tube, "body", total_length, 2 * pi * body_radius * tube.length, body_factor)
+    for component, start, end, low, high in chain:
+        wetted = pi * (low + high) * hypot(end - start, high - low)
+        add(component, "body", total_length, wetted, body_factor)
     # Frustum strips integrate the same outer profile used for mass and rendering.
     profile = reports[nose.id]["outline_z_radius_m"]
     area = sum(
@@ -245,6 +295,11 @@ def compile_drag(design: RocketDesign, components: list[dict], radius: float):
     add(nose, "body", total_length, area, body_factor)
     for fin in fins:
         surface = fin.surface
+        if high_speed and fin.fin_section == "airfoil":
+            raise ValueError(
+                f"{fin.id}: Mach 0–3 automatic Cd0 assumes sharp faceted fins, "
+                "not an airfoil section."
+            )
         if high_speed:
             if not isinstance(surface, TrapezoidalFinsConfig) or surface.tip_chord <= 0:
                 raise ValueError(
@@ -273,9 +328,20 @@ def compile_drag(design: RocketDesign, components: list[dict], radius: float):
                 )
             )
         outline = reports[fin.id]["outline_z_radius_m"]
+        # The root chord needs one cylindrical stretch of its own mounting radius.
+        mounts = [
+            (start, end)
+            for _, start, end, low, high in chain
+            if isclose(low, surface.rocket_radius, rel_tol=1e-7)
+            and isclose(high, surface.rocket_radius, rel_tol=1e-7)
+        ]
+        root_aft = surface.position - surface.root_chord
+        for start, end in mounts:
+            if start <= root_aft + 1e-7 < end:
+                root_aft = end
         if (
             surface.cant_angle != 0
-            or not isclose(surface.rocket_radius, body_radius, rel_tol=1e-7)
+            or root_aft < surface.position - 1e-7
             or min(p[0] for p in outline) < aft - 1e-7
             or max(p[0] for p in outline) > front + 1e-7
             or fin.thickness / surface.root_chord > 0.1
@@ -329,13 +395,37 @@ def compile_drag(design: RocketDesign, components: list[dict], radius: float):
         compressible = prepare_compressible(body_radius, nose_length, fin_geometry)
     geometry = DragGeometry(
         model=design.automatic_drag.model,
-        reference_radius_m=body_radius,
+        reference_radius_m=reference,
         body_length_m=total_length,
         nozzle_radius_m=nozzle_radius,
+        base_radius_m=(
+            None if isclose(base_radius, reference, rel_tol=1e-7) else base_radius
+        ),
+        shoulder_cd=shoulder_cd,
         surfaces=patches,
         compressible=compressible,
     )
+    if tails:
+        notes.append(
+            "Diameter changes: attached boattail flow up to 10° half-angle reduces the "
+            "base area; steeper reductions count as separated base. Forward-facing "
+            "shoulders add a Newtonian 2 sin² estimate. Neither is validated."
+        )
     return geometry, drag_report(geometry, notes, design.component_drag)
+
+
+def _diameter_changes(chain, reference):
+    """Equivalent base radius and shoulder pressure Cd of an aft-to-fore chain."""
+    base_area = pi * chain[0][3] ** 2
+    shoulder = 0.0
+    for _, start, end, low, high in chain:
+        change = pi * abs(high**2 - low**2)
+        angle = atan(abs(high - low) / (end - start))
+        if high > low and angle > ATTACHED_BOATTAIL_RAD:
+            base_area += change
+        elif low > high:
+            shoulder += 2 * sin(angle) ** 2 * change / (pi * reference**2)
+    return min(sqrt(base_area / pi), reference), shoulder
 
 
 def drag_report(

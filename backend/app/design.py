@@ -1,4 +1,4 @@
-"""Convert axis-centered component designs into mass properties and solver inputs."""
+"""Convert component designs into mass properties and solver inputs."""
 
 from functools import cache
 from math import cos, pi, radians, sin
@@ -15,6 +15,7 @@ from app.schemas import (
     NoseConeConfig,
     ParachuteConfig,
     ParachuteDesign,
+    ResolvedPose,
     RocketConfig,
     RocketDesign,
     SimulationConfig,
@@ -37,8 +38,8 @@ def _cylinder(mass, radius, length):
 
 def _shell(profile, length, thickness, density, position, direction):
     breaks = [0.0, length]
-    if profile(0) < thickness < profile(length):
-        low, high = 0.0, length
+    if min(profile(0), profile(length)) < thickness < max(profile(0), profile(length)):
+        low, high = (0.0, length) if profile(0) < profile(length) else (length, 0.0)
         for _ in range(60):
             middle = (low + high) / 2
             if profile(middle) < thickness:
@@ -69,7 +70,41 @@ def _shell(profile, length, thickness, density, position, direction):
     return mass, center, np.array([transverse, transverse, axial, 0, 0, 0])
 
 
-def _fin_properties(surface, thickness, density):
+def _section_moments(stations):
+    """Exact integrals of h, x h, x² h and h³ for a piecewise-linear section."""
+    totals = np.zeros(4)
+    nodes, weights = np.polynomial.legendre.leggauss(3)
+    for (x0, h0), (x1, h1) in zip(stations, stations[1:], strict=False):
+        x = (x0 + x1) / 2 + nodes * (x1 - x0) / 2
+        h = (h0 + h1) / 2 + nodes * (h1 - h0) / 2
+        totals += (x1 - x0) / 2 * np.array([h, x * h, x**2 * h, h**3]) @ weights
+    return totals
+
+
+def _profiled_fin(surface, sweep, thickness, profile):
+    """Volume and second moments of one tapered fin; axes: span, chord (-z), normal."""
+    area, first, second, cubic = _section_moments(profile.stations)
+    nodes, weights = np.polynomial.legendre.leggauss(16)
+    f, w = (nodes + 1) / 2, weights * surface.span / 2
+    chord = surface.root_chord + (surface.tip_chord - surface.root_chord) * f
+    root = 2 * thickness / (1 + profile.tip_ratio)
+    t = root * (1 + (profile.tip_ratio - 1) * f)
+    r, leading = surface.span * f, -sweep * f
+    dv = w * chord * t
+    volume = float(area * dv.sum())
+    if volume <= 0:
+        raise ValueError("Fin profile encloses no volume.")
+    mean = [
+        area * dv @ r,
+        area * dv @ r**2,
+        dv @ (area * leading - first * chord),
+        dv @ (area * leading**2 - 2 * first * leading * chord + second * chord**2),
+        cubic * dv @ t**2 / 12,
+    ]
+    return volume, *(float(v / volume) for v in mean)
+
+
+def _fin_properties(surface, thickness, density, profile=None):
     if isinstance(surface, EllipticalFinsConfig):
         area = pi * surface.span * surface.root_chord / 4
         mean_r = 4 * surface.span / (3 * pi)
@@ -107,7 +142,12 @@ def _fin_properties(surface, thickness, density):
         ) / (12 * area)
         mean_r, mean_z = means
         mean_r2, mean_z2 = second
-    mass = float(density * area * thickness * surface.n)
+    volume, mean_n2 = area * thickness, thickness**2 / 12
+    if profile is not None:
+        volume, mean_r, mean_r2, mean_z, mean_z2, mean_n2 = _profiled_fin(
+            surface, sweep, thickness, profile
+        )
+    mass = float(density * volume * surface.n)
     angle = radians(surface.cant_angle)
     c, s = cos(angle), sin(angle)
     radial2 = (
@@ -115,9 +155,9 @@ def _fin_properties(surface, thickness, density):
         + 2 * surface.rocket_radius * mean_r
         + mean_r2
         + mean_z2 * s**2
-        + thickness**2 * c**2 / 12
+        + mean_n2 * c**2
     )
-    variance_z = max(0, mean_z2 - mean_z**2) * c**2 + thickness**2 * s**2 / 12
+    variance_z = max(0, mean_z2 - mean_z**2) * c**2 + mean_n2 * s**2
     transverse = mass * (radial2 / 2 + variance_z)
     # Equally spaced n>=3 fins cancel transverse CG offsets and products of inertia.
     inertia = np.array([transverse, transverse, mass * radial2, 0, 0, 0])
@@ -138,6 +178,7 @@ def _component_properties(component, design):
     fin_outline = None
     effective_length = None
     cad_center = cad_volume = None
+    lateral = getattr(component, "offset_m", (0, 0))
     if isinstance(component, MassComponentDesign):
         mass, center = component.mass, component.position
         inertia = (
@@ -145,6 +186,10 @@ def _component_properties(component, design):
             if component.inertia is None
             else np.array((*component.inertia, 0, 0, 0)[:6])
         )
+        profile = [
+            [center - component.length / 2, component.radius],
+            [center + component.length / 2, component.radius],
+        ]
     else:
         material = design.materials[component.material]
         density = material.density
@@ -165,10 +210,14 @@ def _component_properties(component, design):
         elif isinstance(component, CadPartDesign):
             from app.cad import solid_properties
 
-            center = component.position
-            mass, inertia, profile, cad_center, cad_volume = solid_properties(
-                component, density
+            mass, center, inertia, profile, cad_center, cad_volume = solid_properties(
+                component,
+                [
+                    design.materials[solid.material or component.material].density
+                    for solid in (component.solid, *component.other_solids)
+                ],
             )
+            *lateral, center = center
         elif isinstance(component, ParachuteDesign):
             line_mass = component.line_mass
             if component.line_material is not None:
@@ -203,7 +252,7 @@ def _component_properties(component, design):
             if isinstance(surface, (TrapezoidalFinsConfig, EllipticalFinsConfig)):
                 radius = surface.rocket_radius
                 mass, center, inertia, profile, fin_outline = _fin_properties(
-                    surface, component.thickness, density
+                    surface, component.thickness, density, component.fin_profile
                 )
             elif isinstance(surface, NoseConeConfig):
                 native = build_surface(surface)
@@ -257,7 +306,7 @@ def _component_properties(component, design):
         if component.mass_override is not None:
             inertia *= component.mass_override / mass
             mass = component.mass_override
-    if not np.isfinite([mass, center, *inertia]).all() or mass <= 0:
+    if not np.isfinite([mass, center, *lateral, *inertia]).all() or mass <= 0:
         raise ValueError(f"Invalid mass properties for component {component.id}.")
     return {
         "id": component.id,
@@ -271,6 +320,7 @@ def _component_properties(component, design):
             else "computed"
         ),
         "center_of_mass_m": float(center),
+        "center_of_mass_lateral_m": _lateral(lateral),
         "inertia_kg_m2": inertia.tolist(),
         "outline_z_radius_m": profile,
         "effective_length_m": effective_length,
@@ -280,8 +330,95 @@ def _component_properties(component, design):
     }, radius
 
 
+def _lateral(value):
+    # Symmetric groups leave round-off far below any manufacturing tolerance.
+    return tuple(float(v) if abs(v) > 1e-12 else 0.0 for v in value)
+
+
+def _with_position(component, position, **changes):
+    if isinstance(component, SurfaceDesign):
+        surface = component.surface.model_copy(update={"position": position})
+        return component.model_copy(update={"surface": surface})
+    return component.model_copy(update={"position": position, **changes})
+
+
+def _position(component):
+    return (
+        component.surface.position
+        if isinstance(component, SurfaceDesign)
+        else component.position
+    )
+
+
+def _station(properties, anchor):
+    zs = [z for z, _ in properties["outline_z_radius_m"]]
+    if anchor == "center" or not zs:
+        return properties["center_of_mass_m"]
+    return min(zs) if anchor == "aft" else max(zs)
+
+
+def resolve_joints(design: RocketDesign) -> tuple[RocketDesign, list[ResolvedPose]]:
+    """Place joint-driven components, parents first. The result has no joints left."""
+    if not design.joints:
+        return design, []
+    components = {c.id: c for c in design.components}
+    pending = {j.component_id: j for j in design.joints}
+    poses = []
+
+    def place(joint):
+        if joint.target_id in pending:
+            place(pending[joint.target_id])
+        if pending.pop(joint.component_id, None) is None:
+            return
+        part, target = components[joint.component_id], components[joint.target_id]
+        changes, rotation = {}, None
+        if hasattr(part, "offset_m"):
+            angle = radians(joint.angle_deg)
+            x, y = joint.offset_m
+            base = getattr(target, "offset_m", (0, 0))
+            changes["offset_m"] = _lateral(
+                (
+                    base[0] + x * cos(angle) - y * sin(angle),
+                    base[1] + x * sin(angle) + y * cos(angle),
+                )
+            )
+        if isinstance(part, CadPartDesign):
+            # Z is the last fixed-axis rotation, so clocking simply adds to it.
+            rx, ry, rz = part.rotation_deg
+            rotation = changes["rotation_deg"] = (rx, ry, rz + joint.angle_deg)
+        part = _with_position(part, _position(part), **changes)
+        own, _ = _component_properties(part, design)
+        base, _ = _component_properties(target, design)
+        position = (
+            _position(part)
+            + _station(base, joint.target_anchor)
+            + joint.gap_m
+            - _station(own, joint.anchor)
+        )
+        components[part.id] = _with_position(part, float(position))
+        poses.append(
+            ResolvedPose(
+                component_id=part.id,
+                position_m=float(position),
+                offset_m=changes.get("offset_m", (0, 0)),
+                rotation_deg=rotation,
+            )
+        )
+
+    for joint in design.joints:
+        place(joint)
+    resolved = design.model_copy(
+        update={
+            "components": [components[c.id] for c in design.components],
+            "joints": [],
+        }
+    )
+    return resolved, poses
+
+
 def compile_design(design: RocketDesign) -> tuple[SimulationConfig, dict]:
     """Compute airframe properties; motor and propellant are added by RocketPy."""
+    design, poses = resolve_joints(design)
     components, radii = [], []
     drag_geometry = drag_report = None
     try:
@@ -294,19 +431,39 @@ def compile_design(design: RocketDesign) -> tuple[SimulationConfig, dict]:
             center = (
                 sum(c["mass_kg"] * c["center_of_mass_m"] for c in components) / mass
             )
+            lateral = _lateral(
+                sum(c["mass_kg"] * c["center_of_mass_lateral_m"][i] for c in components)
+                / mass
+                for i in (0, 1)
+            )
             inertia = np.zeros(6)
             for component in components:
-                inertia += component["inertia_kg_m2"]
-                inertia[:2] += (
-                    component["mass_kg"] * (component["center_of_mass_m"] - center) ** 2
+                x, y = (
+                    a - b
+                    for a, b in zip(
+                        component["center_of_mass_lateral_m"], lateral, strict=True
+                    )
                 )
-            if not np.isfinite([mass, center, *inertia]).all():
+                z = component["center_of_mass_m"] - center
+                inertia += component["inertia_kg_m2"]
+                inertia += component["mass_kg"] * np.array(
+                    [
+                        y * y + z * z,
+                        x * x + z * z,
+                        x * x + y * y,
+                        -x * y,
+                        -x * z,
+                        -y * z,
+                    ]
+                )
+            if not np.isfinite([mass, center, *lateral, *inertia]).all():
                 raise ValueError(
                     "Assembly mass properties exceed the supported numerical range."
                 )
             automatic = {
                 "mass_kg": mass,
                 "center_of_mass_m": center,
+                "center_of_mass_lateral_m": lateral,
                 "inertia_kg_m2": inertia.tolist(),
             }
             if design.overrides.mass is not None:
@@ -338,6 +495,7 @@ def compile_design(design: RocketDesign) -> tuple[SimulationConfig, dict]:
                     radius=max(radii),
                     mass=mass,
                     center_of_mass_without_motor=center,
+                    center_of_mass_lateral_m=lateral,
                     inertia=tuple(float(x) for x in inertia),
                     power_off_drag=design.power_off_drag,
                     power_on_drag=design.power_on_drag,
@@ -387,6 +545,7 @@ def compile_design(design: RocketDesign) -> tuple[SimulationConfig, dict]:
         "effective": {
             "mass_kg": config.rocket.mass,
             "center_of_mass_m": config.rocket.center_of_mass_without_motor,
+            "center_of_mass_lateral_m": config.rocket.center_of_mass_lateral_m,
             "inertia_kg_m2": list(config.rocket.inertia),
         },
         "sources": {
@@ -396,6 +555,7 @@ def compile_design(design: RocketDesign) -> tuple[SimulationConfig, dict]:
             for key in ("mass", "center_of_mass", "inertia")
         },
         "components": components,
+        "joints": poses,
         "aerodynamics": drag_report,
         "notes": [
             *(
@@ -410,6 +570,13 @@ def compile_design(design: RocketDesign) -> tuple[SimulationConfig, dict]:
                     "CAD solids contribute mass and inertia. Their enclosing profiles do not define aerodynamic surfaces or change the reference radius."
                 ]
                 if any(isinstance(c, CadPartDesign) for c in design.components)
+                else []
+            ),
+            *(
+                [
+                    "Lateral CG offset adds thrust and aerodynamic moments. Propellant stays on the axis; its effect on the lateral CG during burn is not modeled."
+                ]
+                if any(lateral)
                 else []
             ),
             "SU2 absolute Cd replaces other drag models for both thrust phases."

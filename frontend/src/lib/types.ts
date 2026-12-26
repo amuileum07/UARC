@@ -6,6 +6,19 @@ export type ArduinoInstall = {
   sha256: string;
 };
 
+export type AssemblyBody = {
+  component_id: string;
+  step_index?: number | null;
+};
+
+export type AssemblyCheck = {
+  tolerance_m: number;
+  bodies: number;
+  pairs_checked: number;
+  skipped_components: Array<string>;
+  interferences: Array<Interference>;
+};
+
 export type AutomaticDrag = {
   model?: "subsonic_v1" | "compressible_v1";
 };
@@ -32,6 +45,7 @@ export type CadPartDesign = {
   solid: CadSolid;
   other_solids?: Array<CadSolid>;
   position: number;
+  offset_m?: [number, number];
   rotation_deg?: [number, number, number];
 };
 
@@ -39,6 +53,7 @@ export type CadSolid = {
   filename: string;
   sha256: string;
   source_unit: "mm" | "cm" | "m" | "in";
+  material?: string | null;
   step_index?: number | null;
   step_volume_m3?: number | null;
   vertices_m: Array<[number, number, number]>;
@@ -73,6 +88,7 @@ export type ComponentDrag = {
 export type ComponentMassProperties = {
   mass_kg: number;
   center_of_mass_m: number;
+  center_of_mass_lateral_m?: [number, number];
   inertia_kg_m2: Array<number>;
   id: string;
   name: string;
@@ -103,6 +119,7 @@ export type DesignReport = {
   effective: MassProperties;
   sources: MassPropertySources;
   components: Array<ComponentMassProperties>;
+  joints?: Array<ResolvedPose>;
   notes: Array<string>;
   aerodynamics?: DragReport | null;
 };
@@ -137,6 +154,8 @@ export type DragGeometry = {
   reference_radius_m: number;
   body_length_m: number;
   nozzle_radius_m?: number;
+  base_radius_m?: number | null;
+  shoulder_cd?: number;
   surfaces: Array<DragSurface>;
   compressible?: CompressibleGeometry | null;
 };
@@ -230,6 +249,11 @@ export type EnvironmentConfig = {
   pressure_conversion_factor?: "Pa" | "hPa" | "mbar" | number | null;
   ensemble_member?: number;
   weather_profile?: WeatherProfile | null;
+};
+
+export type FinProfile = {
+  stations: Array<[number, number]>;
+  tip_ratio?: number;
 };
 
 export type FlightConfig = {
@@ -361,6 +385,26 @@ export type ImportedFile = {
   size_bytes: number;
 };
 
+export type Interference = {
+  first: AssemblyBody;
+  second: AssemblyBody;
+  volume_m3: number;
+  axial_range_m: [number, number];
+};
+
+export type JointConfig = {
+  component_id: string;
+  target_id: string;
+  joint_type?: "fixed" | "slider" | "revolute";
+  anchor?: "aft" | "center" | "fore";
+  target_anchor?: "aft" | "center" | "fore";
+  gap_m?: number;
+  offset_m?: [number, number];
+  angle_deg?: number;
+  gap_limits_m?: [number, number] | null;
+  angle_limits_deg?: [number, number] | null;
+};
+
 export type LibraryInventory = {
   directory: string;
   installed: Array<LibraryRelease>;
@@ -385,6 +429,7 @@ export type LineDesign = {
   mass_override?: number | null;
   component_type?: "line";
   position: number;
+  offset_m?: [number, number];
   line_length: number;
   packed_radius?: number;
   packed_length?: number;
@@ -462,6 +507,7 @@ export type MassComponentDesign = {
   name?: string;
   component_type?: "mass";
   position: number;
+  offset_m?: [number, number];
   mass: number;
   radius?: number;
   length?: number;
@@ -483,6 +529,7 @@ export type MassOverrides = {
 export type MassProperties = {
   mass_kg: number;
   center_of_mass_m: number;
+  center_of_mass_lateral_m?: [number, number];
   inertia_kg_m2: Array<number>;
 };
 
@@ -614,6 +661,7 @@ export type ParachuteDesign = {
   mass_override?: number | null;
   component_type?: "parachute";
   position: number;
+  offset_m?: [number, number];
   attachment_position: number;
   canopy_area: number;
   thickness: number;
@@ -637,6 +685,13 @@ export type RailButtonsConfig = {
   radius?: number | null;
 };
 
+export type ResolvedPose = {
+  component_id: string;
+  position_m: number;
+  offset_m?: [number, number];
+  rotation_deg?: [number, number, number] | null;
+};
+
 export type RocketConfig = {
   radius: number;
   mass: number;
@@ -646,6 +701,7 @@ export type RocketConfig = {
   power_off_drag: number | string | Array<[number, number]>;
   power_on_drag: number | string | Array<[number, number]>;
   center_of_mass_without_motor: number;
+  center_of_mass_lateral_m?: [number, number];
   motor_position?: number;
   coordinate_system_orientation?: "tail_to_nose" | "nose_to_tail";
   parachutes?: Array<ParachuteConfig>;
@@ -669,6 +725,7 @@ export type RocketDesign = {
     | LineDesign
     | CadPartDesign
   >;
+  joints?: Array<JointConfig>;
   environment: EnvironmentConfig;
   flight: FlightConfig;
   motor:
@@ -867,7 +924,14 @@ export type SurfaceDesign = {
     | EllipticalFinsConfig
     | TailConfig;
   thickness: number;
-  fin_section?: "square" | "double_wedge" | "hexagonal" | null;
+  fin_section?:
+    | "square"
+    | "double_wedge"
+    | "hexagonal"
+    | "airfoil"
+    | "beveled"
+    | null;
+  fin_profile?: FinProfile | null;
 };
 
 export type SurfaceFinishConfig = {

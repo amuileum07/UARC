@@ -49,10 +49,9 @@ EXAMPLES = Path(__file__).resolve().parents[2] / "examples"
 
 def _has_su2() -> bool:
     try:
-        executable()
+        return executable() is not None
     except ValueError:
         return False
-    return True
 
 
 def _write_history(

@@ -43,6 +43,8 @@ export function materialInUse(design: RocketDesign, id: string): boolean {
   return design.components.some(
     (c) =>
       ("material" in c && c.material === id) ||
+      (c.component_type === "cad" &&
+        [c.solid, ...(c.other_solids ?? [])].some((s) => s.material === id)) ||
       (c.component_type === "parachute" && c.line_material === id),
   );
 }

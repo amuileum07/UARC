@@ -102,5 +102,5 @@ def make_part(
     if len(payload.encode("utf-8")) > MAX_PAYLOAD_BYTES:
         raise ValueError("설계 파일은 2 MiB 이하여야 합니다.")
     validated = RocketDesign.model_validate_json(payload)
-    solid_properties(part, validated.materials[material].density)
+    solid_properties(part, [validated.materials[material].density] * len(solids))
     return part

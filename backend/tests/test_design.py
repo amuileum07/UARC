@@ -112,6 +112,47 @@ class DesignMassTests(unittest.TestCase):
                     rtol=1e-12,
                 )
 
+    def test_fin_profile_matches_wedge_and_tapered_plate_integrals(self):
+        payload = design_payload()
+        fins = payload["components"][2]
+        fins["surface"].update(
+            root_chord=0.2,
+            tip_chord=0.2,
+            span=0.1,
+            rocket_radius=0.05,
+            position=0.3,
+            sweep_length=0,
+        )
+        payload["components"] = [fins]
+        # Symmetric double wedge of 4 mm maximum: half the plate, c²/24 and t²/24.
+        fins["thickness"], t, c = 0.004, 0.004, 0.2
+        fins["fin_section"] = "double_wedge"
+        fins["fin_profile"] = {"stations": [[0, 0], [0.5, 1], [1, 0]]}
+        config, _ = compile_payload(payload)
+        mass = 600 * 0.2 * 0.1 * t / 2 * 4
+        radial2 = 0.05**2 + 0.05 * 0.1 + 0.1**2 / 3 + t**2 / 24
+        self.assertAlmostEqual(config.rocket.mass, mass)
+        self.assertAlmostEqual(config.rocket.center_of_mass_without_motor, 0.2)
+        np.testing.assert_allclose(
+            config.rocket.inertia[:3],
+            [mass * (radial2 / 2 + c**2 / 24)] * 2 + [mass * radial2],
+            rtol=1e-12,
+        )
+        # A linear root-to-tip taper keeps the mid-span volume but moves mass inboard.
+        fins["fin_section"] = None
+        fins["fin_profile"] = {"stations": [[0, 1], [1, 1]], "tip_ratio": 0.0}
+        config, _ = compile_payload(payload)
+        mass = 600 * 0.2 * 0.1 * t * 4
+        root = 2 * t
+        thickness2 = root**2 / 2 / 12  # ∫(1-f)³ / ∫(1-f) = 1/2
+        radial2 = 0.05**2 + 2 * 0.05 * 0.1 / 3 + 0.1**2 / 6 + thickness2
+        self.assertAlmostEqual(config.rocket.mass, mass)
+        self.assertAlmostEqual(config.rocket.inertia[2] / (mass * radial2), 1)
+        for stations in ([[0, 0], [1, 0.5]], [[0, 1], [0.9, 1]], [[0, 1], [0, 1]]):
+            fins["fin_profile"] = {"stations": stations}
+            with self.subTest(stations=stations), self.assertRaises(ValidationError):
+                compile_payload(payload)
+
     def test_default_sweep_follows_rocketpy_and_elliptical_fins_have_correct_area(self):
         payload = design_payload()
         fins = payload["components"][2]

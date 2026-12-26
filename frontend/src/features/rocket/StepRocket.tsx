@@ -6,6 +6,7 @@ import type {
   StepRocketImport,
 } from "../../lib/types";
 import { useEnvironment, useWorkspace } from "../../workspace";
+import { finSectionLabels } from "../../lib/forms";
 import { useDesignImport } from "./useDesignImport";
 import { Su2Controls, Su2Results } from "./Su2Controls";
 
@@ -62,6 +63,12 @@ function Review({ result }: { result: StepRocketImport }) {
                 {shape.kind} · 길이 {mm(shape.length)}
               </div>
             )}
+            {shape?.surface_type === "tail" && (
+              <div>
+                뒤쪽 지름 {mm(2 * shape.bottom_radius)} → 앞쪽 지름{" "}
+                {mm(2 * shape.top_radius)} · 길이 {mm(shape.length)}
+              </div>
+            )}
             {shape && "n" in shape && (
               <div>
                 {shape.surface_type === "elliptical_fins"
@@ -75,6 +82,9 @@ function Review({ result }: { result: StepRocketImport }) {
             <span className="muted">
               {design.materials?.[part.material]?.name} · 두께{" "}
               {mm(part.thickness)}
+              {part.component_type === "surface" && part.fin_section && (
+                <> · {finSectionLabels[part.fin_section]}</>
+              )}
             </span>
           </div>
         );
@@ -140,8 +150,9 @@ export function StepRocket() {
     <details className="library-panel step-rocket">
       <summary>전체 로켓 STEP 가져오기</summary>
       <p className="muted">
-        노즈콘·원통 동체·핀을 편집 가능한 부품으로 변환합니다. 적용 전에 재질과
-        기존 모터, 탑재물, 발사 조건을 확인하세요.
+        노즈콘·원통 동체·원뿔형 트랜지션과 보트테일·대칭 단면 핀을 편집 가능한
+        부품으로 변환합니다. 적용 전에 재질과 기존 모터, 탑재물, 발사 조건을
+        확인하세요.
       </p>
       <button type="button" disabled={file.busy || solving} onClick={choose}>
         {file.busy ? "기체 분석 중…" : "전체 STEP 선택"}

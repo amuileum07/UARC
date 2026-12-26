@@ -13,8 +13,9 @@ from pathlib import Path
 from statistics import mean
 from threading import Event
 from time import monotonic
+from typing import get_args
 
-from app.design import compile_design
+from app.design import compile_design, resolve_joints
 from app.schemas.aerodynamics import (
     AutomaticDrag,
     DragSurface,
@@ -33,6 +34,7 @@ from app.schemas.design import (
 from app.schemas.rocket import EllipticalFinsConfig
 from app.storage import MAX_PAYLOAD_BYTES
 from app.su2_drag import PRESSURE, TEMPERATURE, friction_drag, geometry_hash
+from app.su2_install import install, installed
 
 WINDOW = 60
 
@@ -51,6 +53,21 @@ def _roughness(component: BodyTubeDesign | SurfaceDesign, length_m: float) -> fl
 def exterior(design: RocketDesign, fin_section: FinSection | None = None):
     if not design.step_airframe:
         raise ValueError("먼저 전체 로켓 STEP을 가져오세요.")
+    design, _ = resolve_joints(design)
+    if (
+        any(
+            isinstance(c, SurfaceDesign) and c.surface.surface_type == "tail"
+            for c in design.components
+        )
+        or len(
+            {c.outer_radius for c in design.components if isinstance(c, BodyTubeDesign)}
+        )
+        > 1
+    ):
+        raise ValueError(
+            "SU2 자동 격자는 일정한 직경의 동체만 지원합니다. "
+            "트랜지션·보트테일 기체에는 아음속 모델이나 별도 해석한 항력표를 사용하세요."
+        )
     # Validate a copy and use the exact longitudinal profiles shown by the editor.
     # Strip internal propulsion and non-ks surface finishes that do not affect the
     # smooth closed-base CFD moldline.
@@ -81,6 +98,11 @@ def exterior(design: RocketDesign, fin_section: FinSection | None = None):
     nose = next(p for p in surfaces if p.surface.surface_type == "nose")
     blade = fins[0]
     section = fin_section or blade.fin_section or "square"
+    if section not in get_args(FinSection):
+        raise ValueError(
+            "SU2 격자는 에어포일·복합 베벨 단면을 그대로 만들지 않습니다. "
+            "평판·대칭 이중 쐐기·대칭 육각 베벨 중 근사 단면을 직접 선택하세요."
+        )
     if section != "square" and isinstance(blade.surface, EllipticalFinsConfig):
         raise ValueError("쐐기·육각 핀 단면은 사다리꼴 또는 삼각 핀에서만 지원합니다.")
     radius = cfg.rocket.radius
@@ -361,26 +383,36 @@ def read_history(
     )
 
 
-def executable():
+def executable(tools: Path | None = None) -> str | None:
+    """Explicit SU2_RUN, then PATH, then the solver UARC installed itself."""
     name = "SU2_CFD.exe" if sys.platform == "win32" else "SU2_CFD"
     folder = os.environ.get("SU2_RUN")
     resolved = shutil.which(str(Path(folder) / name) if folder else name)
-    if not resolved:
+    if resolved:
+        return str(Path(resolved).resolve())
+    if folder:
         raise ValueError(
-            "SU2_CFD를 찾지 못했습니다. SU2_RUN을 SU2의 bin 폴더로 설정하세요."
+            "SU2_CFD를 찾지 못했습니다. SU2_RUN을 SU2의 bin 폴더로 설정하거나, "
+            "자동 설치를 쓰려면 SU2_RUN을 지우세요."
         )
-    return str(Path(resolved).resolve())
+    managed = installed(tools)
+    return str(managed) if managed else None
 
 
 class Su2Job:
-    def __init__(self, folder: Path):
+    def __init__(self, folder: Path, tools: Path | None = None):
         self.folder = folder
+        self.tools = tools
         self.cancel = Event()
         self.status = "준비 중"
 
     def _check(self):
         if self.cancel.is_set():
             raise ValueError("SU2 해석을 취소했습니다.")
+
+    def _progress(self, status: str):
+        self._check()
+        self.status = status
 
     def _run(self, command, log, seconds):
         self._check()
@@ -422,7 +454,7 @@ class Su2Job:
         if getattr(sys, "frozen", False):
             raise ValueError("Python 버전에서 SU2 해석 후 .uarc로 저장하세요.")
         self._check()
-        solver = executable()
+        solver = executable(self.tools)
         target_design = design
         if options.fin_section is not None:
             updated_components = []
@@ -444,6 +476,10 @@ class Su2Job:
         shape = exterior(target_design, fin_section=options.fin_section)
         surfaces = [DragSurface.model_validate(s) for s in shape["surfaces"]]
         reference_area = math.pi * shape["radius"] ** 2
+        # Reject unsupported shapes before downloading anything.
+        if solver is None:
+            solver = str(install(self.tools, self._progress))
+            self._check()
         self.folder.mkdir(parents=True, exist_ok=False)
         self.status = "Gmsh · 3차원 외부 유동 격자 생성"
         (self.folder / "geometry.json").write_text(

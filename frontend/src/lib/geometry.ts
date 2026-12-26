@@ -17,6 +17,8 @@ export interface PreviewPart {
   cant: number;
   station: number;
   radius: number;
+  /** Body-axis offset (x, y) not yet contained in the profile, m. */
+  offset: [number, number];
 }
 
 export function previewParts(
@@ -52,6 +54,13 @@ export function previewParts(
       station:
         surface && typeof surface.position === "number" ? surface.position : 0,
       radius: surface?.rocket_radius || 0,
+      // A CAD outline is already the envelope about the body axis.
+      offset:
+        "offset_m" in component &&
+        component.offset_m &&
+        component.component_type !== "cad"
+          ? component.offset_m
+          : [0, 0],
     };
   });
 }

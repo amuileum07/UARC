@@ -5,6 +5,7 @@ import type { Anchor } from "../../lib/assembly";
 import { desktopApi } from "../../lib/bridge";
 import type { CadPartDesign, CadSolid } from "../../lib/types";
 import { useWorkspace } from "../../workspace";
+import { StationChoice } from "./Joints";
 import { useDesignImport } from "./useDesignImport";
 
 export function CadImporter() {
@@ -117,27 +118,6 @@ export function CadImporter() {
   );
 }
 
-function StationChoice({
-  label,
-  anchor,
-  set,
-}: {
-  label: string;
-  anchor: Anchor;
-  set: (v: Anchor) => void;
-}) {
-  return (
-    <label className="field">
-      {label}
-      <select value={anchor} onChange={(e) => set(e.target.value as Anchor)}>
-        <option value="aft">꼬리 쪽 끝</option>
-        <option value="center">무게중심</option>
-        <option value="fore">기수 쪽 끝</option>
-      </select>
-    </label>
-  );
-}
-
 export function CadPlacement({
   part,
   path,
@@ -154,6 +134,7 @@ export function CadPlacement({
   const self = report.find((c) => c.id === part.id);
   const candidates = report.filter((c) => c.id !== part.id);
   const target = candidates.find((c) => c.id === targetId) ?? candidates[0];
+  const driven = !!w.design.joints?.some((j) => j.component_id === part.id);
   const angles = part.rotation_deg ?? [0, 0, 0];
   const bodies = [part.solid, ...(part.other_solids ?? [])];
   const faceCount = bodies.reduce((n, s) => n + s.faces.length, 0);
@@ -178,9 +159,49 @@ export function CadPlacement({
         </p>
       )}
       <p className="muted">
-        위치는 기체 축 위 부품의 무게중심입니다. 3D에서 이동·회전 손잡이를
+        위치와 축 외 위치는 부피 중심 기준입니다. 솔리드별 재질을 바꾸면
+        무게중심만 이동하고 형상은 그대로입니다. 3D에서 이동·회전 손잡이를
         사용할 수 있습니다. 외부 돌출물의 항력은 전체 로켓 설정에 추가하세요.
       </p>
+      {bodies.length > 1 && (
+        <details>
+          <summary>솔리드별 재질 · {bodies.length}개</summary>
+          {bodies.map((body, index) => (
+            <label
+              className="field"
+              key={body.step_index ?? `${body.sha256}:${index}`}
+            >
+              솔리드 #{body.step_index ?? index + 1}
+              <select
+                value={body.material ?? ""}
+                onChange={(e) =>
+                  w.edit(
+                    [
+                      ...path,
+                      ...(index
+                        ? ["other_solids", String(index - 1)]
+                        : ["solid"]),
+                      "material",
+                    ],
+                    e.target.value || null,
+                  )
+                }
+              >
+                <option value="">
+                  부품 재질 · {w.design.materials?.[part.material]?.name}
+                </option>
+                {Object.entries(w.design.materials ?? {})
+                  .filter(([, m]) => (m.density_type ?? "bulk") === "bulk")
+                  .map(([id, m]) => (
+                    <option key={id} value={id}>
+                      {m.name} · {m.density} kg/m³
+                    </option>
+                  ))}
+              </select>
+            </label>
+          ))}
+        </details>
+      )}
       {angles.map((value, index) => (
         <NumberField
           key={"XYZ"[index]}
@@ -218,12 +239,12 @@ export function CadPlacement({
       <StationChoice label="대상 기준점" anchor={anchor} set={setAnchor} />
       <button
         type="button"
-        disabled={!ready || !self || !target}
+        disabled={!ready || !self || !target || driven}
         onClick={() => {
           if (self && target)
             w.edit(
               [...path, "position"],
-              alignedPosition(self, own, target, anchor),
+              alignedPosition(part.position, self, own, target, anchor),
             );
         }}
       >

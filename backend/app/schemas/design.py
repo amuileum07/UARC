@@ -1,14 +1,22 @@
 """Editable rocket designs, mass reports, and design import/export models."""
 
+from itertools import pairwise
 from typing import Annotated, Literal
 
 from pydantic import Field, field_validator, model_validator
 
-from .aerodynamics import AutomaticDrag, DragIncrements, DragReport, FinSection, Su2Drag
+from .aerodynamics import (
+    AutomaticDrag,
+    DesignFinSection,
+    DragIncrements,
+    DragReport,
+    Su2Drag,
+)
 from .circuit import Circuit
 from .common import (
     EngineConfig,
     Inertia,
+    Lateral,
     NonNegative,
     NonNegativeCurve,
     Number,
@@ -76,6 +84,28 @@ class BodyTubeDesign(MaterialComponent):
         return self
 
 
+class FinProfile(EngineConfig):
+    """Symmetric chordwise thickness distribution with linear spanwise taper."""
+
+    stations: Annotated[
+        list[tuple[Number, NonNegative]], Field(min_length=2, max_length=65)
+    ] = Field(
+        description="(x/chord from leading edge, thickness / local maximum thickness)."
+    )
+    tip_ratio: Annotated[Number, Field(ge=0, le=5)] = Field(
+        default=1.0, description="Tip / root maximum thickness; varies linearly."
+    )
+
+    @model_validator(mode="after")
+    def normalized(self):
+        x = [s[0] for s in self.stations]
+        if x[0] != 0 or x[-1] != 1 or any(a >= b for a, b in pairwise(x)):
+            raise ValueError("Fin profile stations must increase from 0 to 1.")
+        if abs(max(s[1] for s in self.stations) - 1) > 1e-3:
+            raise ValueError("Fin profile thickness must be normalized to 1.")
+        return self
+
+
 class SurfaceDesign(MaterialComponent):
     component_type: Literal["surface"] = "surface"
     surface_finish: SurfaceFinishConfig | None = None
@@ -83,7 +113,14 @@ class SurfaceDesign(MaterialComponent):
     thickness: Positive = Field(
         description="Fin plate thickness or radial nose/tail wall thickness, m."
     )
-    fin_section: FinSection | None = Field(default=None, exclude_if=lambda v: v is None)
+    fin_section: DesignFinSection | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+    fin_profile: FinProfile | None = Field(
+        default=None,
+        exclude_if=lambda v: v is None,
+        description="Measured section for mass; thickness is its mid-span maximum.",
+    )
 
     @model_validator(mode="after")
     def valid_geometry(self):
@@ -98,24 +135,34 @@ class SurfaceDesign(MaterialComponent):
                 self.surface, TrapezoidalFinsConfig
             ):
                 raise ValueError(
-                    "쐐기·육각 핀 단면은 사다리꼴 또는 삼각 핀에서만 지원합니다."
+                    "쐐기·육각·에어포일 핀 단면은 사다리꼴 또는 삼각 핀에서만 지원합니다."
                 )
+        if self.fin_profile is not None and not isinstance(
+            self.surface, TrapezoidalFinsConfig
+        ):
+            raise ValueError("fin_profile applies only to trapezoidal fins.")
         if isinstance(self.surface, NoseConeConfig):
             radius = self.surface.base_radius or self.surface.rocket_radius
             if self.thickness > radius:
                 raise ValueError("Nose thickness cannot exceed its base radius.")
-        if isinstance(self.surface, TailConfig) and self.thickness > min(
+        # Up to the larger radius: a solid transition has no bore at either end.
+        if isinstance(self.surface, TailConfig) and self.thickness > max(
             self.surface.top_radius, self.surface.bottom_radius
         ):
-            raise ValueError("Tail thickness cannot exceed either end radius.")
+            raise ValueError("Tail thickness cannot exceed its larger end radius.")
         return self
 
 
 class MassComponentDesign(DesignComponent):
-    """Axis-centered payload/hardware; use measured intrinsic inertia when available."""
+    """Payload/hardware; use measured intrinsic inertia when available."""
 
     component_type: Literal["mass"] = "mass"
     position: Number = Field(description="Component CG in rocket coordinates, m.")
+    offset_m: Lateral = Field(
+        default=(0, 0),
+        exclude_if=lambda v: not any(v),
+        description="Offset (x, y) of the position reference from the body axis, m.",
+    )
     mass: Positive
     radius: NonNegative = 0.0
     length: NonNegative = 0.0
@@ -131,6 +178,11 @@ class CadSolid(EngineConfig):
     filename: Annotated[str, Field(min_length=1, max_length=255)]
     sha256: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
     source_unit: Literal["mm", "cm", "m", "in"]
+    material: str | None = Field(
+        default=None,
+        exclude_if=lambda v: v is None,
+        description="Bulk material of this body; the part material when omitted.",
+    )
     step_index: Annotated[int, Field(ge=1, le=128)] | None = Field(
         default=None, exclude_if=lambda v: v is None
     )
@@ -151,7 +203,10 @@ class CadSolid(EngineConfig):
 
 
 class CadPartDesign(MaterialComponent):
-    """Homogeneous solid, mounted by its centroid on the rocket axis."""
+    """Rigid group of closed solids, mounted by its volume centroid.
+
+    Per-solid materials move the center of mass, never the geometry.
+    """
 
     component_type: Literal["cad"] = "cad"
     solid: CadSolid
@@ -159,6 +214,11 @@ class CadPartDesign(MaterialComponent):
         default_factory=list, exclude_if=lambda v: not v
     )
     position: Number
+    offset_m: Lateral = Field(
+        default=(0, 0),
+        exclude_if=lambda v: not any(v),
+        description="Offset (x, y) of the position reference from the body axis, m.",
+    )
     rotation_deg: tuple[Number, Number, Number] = (0, 0, 0)
 
     @model_validator(mode="after")
@@ -179,6 +239,11 @@ class LineDesign(MaterialComponent):
 
     component_type: Literal["line"] = "line"
     position: Number
+    offset_m: Lateral = Field(
+        default=(0, 0),
+        exclude_if=lambda v: not any(v),
+        description="Offset (x, y) of the position reference from the body axis, m.",
+    )
     line_length: Positive = Field(description="Total cord/webbing length, m.")
     packed_radius: NonNegative = 0.0
     packed_length: NonNegative = 0.0
@@ -195,6 +260,11 @@ class ParachuteDeployment(ParachuteConfig):
 class ParachuteDesign(MaterialComponent):
     component_type: Literal["parachute"] = "parachute"
     position: Number = Field(description="Packed parachute CG, m.")
+    offset_m: Lateral = Field(
+        default=(0, 0),
+        exclude_if=lambda v: not any(v),
+        description="Offset (x, y) of the position reference from the body axis, m.",
+    )
     attachment_position: Number = Field(
         description="Design attachment coordinate only; no attachment-point torque model."
     )
@@ -224,6 +294,46 @@ ComponentDesign = Annotated[
 ]
 
 
+Anchor = Literal["aft", "center", "fore"]
+
+
+class JointConfig(EngineConfig):
+    """Drive one component pose from another; its own position is then ignored.
+
+    station(component, anchor) = station(target, target_anchor) + gap_m, positive
+    toward the nose. offset_m turns by angle_deg about the target's own axis.
+    """
+
+    component_id: str
+    target_id: str
+    joint_type: Literal["fixed", "slider", "revolute"] = "fixed"
+    anchor: Anchor = "aft"
+    target_anchor: Anchor = "fore"
+    gap_m: Number = 0.0
+    offset_m: Lateral = (0, 0)
+    angle_deg: Number = 0.0
+    gap_limits_m: tuple[Number, Number] | None = None
+    angle_limits_deg: tuple[Number, Number] | None = None
+
+    @model_validator(mode="after")
+    def within_limits(self):
+        name = f"{self.component_id} → {self.target_id}"
+        for kind, value, limits in (
+            ("slider", self.gap_m, self.gap_limits_m),
+            ("revolute", self.angle_deg, self.angle_limits_deg),
+        ):
+            if (self.joint_type == kind) != (limits is not None):
+                raise ValueError(
+                    f"{name}: 이동 범위는 슬라이더에, 회전 범위는 회전 구속에만 지정하세요."
+                )
+            if limits is not None and not limits[0] <= value <= limits[1]:
+                raise ValueError(
+                    f"{name}: 구속 값 {value:g}이(가) 허용 범위 "
+                    f"{limits[0]:g}~{limits[1]:g}을(를) 벗어났습니다."
+                )
+        return self
+
+
 class MassOverrides(EngineConfig):
     mass: Positive | None = None
     center_of_mass: Number | None = None
@@ -249,7 +359,7 @@ class StepAirframe(EngineConfig):
 
 
 class RocketDesign(EngineConfig):
-    """SI units; axis-centered components, body stations increase tail to nose."""
+    """SI units; body stations increase tail to nose, lateral axes are x and y."""
 
     schema_version: Literal[1] = 1
     step_airframe: StepAirframe | None = Field(
@@ -261,6 +371,9 @@ class RocketDesign(EngineConfig):
         default_factory=dict
     )
     components: Annotated[list[ComponentDesign], Field(min_length=1, max_length=64)]
+    joints: Annotated[list[JointConfig], Field(max_length=64)] = Field(
+        default_factory=list, exclude_if=lambda v: not v
+    )
     environment: EnvironmentConfig
     flight: FlightConfig
     motor: MotorConfig | None
@@ -306,6 +419,16 @@ class RocketDesign(EngineConfig):
                     raise ValueError(
                         f"Material density type {kind} cannot be used for {component.id}."
                     )
+            if isinstance(component, CadPartDesign):
+                for solid in (component.solid, *component.other_solids):
+                    if solid.material is None:
+                        continue
+                    entry = self.materials.get(solid.material)
+                    if entry is None or entry.density_type != "bulk":
+                        raise ValueError(
+                            f"{component.id}: 솔리드 재질 {solid.material}은(는) "
+                            "설계에 있는 체적 밀도 재질이어야 합니다."
+                        )
             if (
                 isinstance(component, ParachuteDesign)
                 and component.line_material is not None
@@ -323,15 +446,45 @@ class RocketDesign(EngineConfig):
             isinstance(c, (BodyTubeDesign, SurfaceDesign)) for c in self.components
         ):
             raise ValueError("A design needs a body tube or aerodynamic surface.")
+        self._check_joints()
         needs_tanks = isinstance(self.motor, (LiquidMotorConfig, HybridMotorConfig))
         if needs_tanks != bool(self.tanks):
             raise ValueError("Only liquid/hybrid motors require and accept tanks.")
         return self
 
+    def _check_joints(self):
+        components = {c.id: c for c in self.components}
+        parents = {}
+        for joint in self.joints:
+            child, target = joint.component_id, joint.target_id
+            if child not in components or target not in components:
+                raise ValueError(f"구속 {child} → {target}: 없는 부품입니다.")
+            name = components[child].name or child
+            if child in parents:
+                raise ValueError(f"{name}: 부품마다 구속을 하나만 지정하세요.")
+            parents[child] = target
+            if isinstance(components[child], (BodyTubeDesign, SurfaceDesign)) and (
+                any(joint.offset_m) or joint.angle_deg or joint.joint_type == "revolute"
+            ):
+                raise ValueError(
+                    f"{name}: 동체와 공력면은 축 방향으로만 구속할 수 있습니다."
+                )
+        for child in parents:
+            node, seen = child, set()
+            while node in parents:
+                if node in seen:
+                    name = components[child].name or child
+                    raise ValueError(f"{name}: 구속이 순환합니다.")
+                seen.add(node)
+                node = parents[node]
+
 
 class MassProperties(EngineConfig):
     mass_kg: Positive
     center_of_mass_m: Number
+    center_of_mass_lateral_m: Lateral = Field(
+        default=(0, 0), exclude_if=lambda v: not any(v)
+    )
     inertia_kg_m2: Annotated[list[Number], Field(min_length=6, max_length=6)]
 
 
@@ -356,6 +509,15 @@ class MassPropertySources(EngineConfig):
     inertia: Literal["computed", "measured"]
 
 
+class ResolvedPose(EngineConfig):
+    """Component pose computed from a joint, in the fields the editor stores."""
+
+    component_id: str
+    position_m: Number
+    offset_m: Lateral = (0, 0)
+    rotation_deg: tuple[Number, Number, Number] | None = None
+
+
 class DesignReport(EngineConfig):
     schema_version: Literal[1] = 1
     scope: Literal["airframe_without_motor"]
@@ -364,6 +526,7 @@ class DesignReport(EngineConfig):
     effective: MassProperties
     sources: MassPropertySources
     components: list[ComponentMassProperties]
+    joints: list[ResolvedPose] = Field(default_factory=list, exclude_if=lambda v: not v)
     notes: list[str]
     aerodynamics: DragReport | None = None
 
@@ -371,6 +534,26 @@ class DesignReport(EngineConfig):
 class DesignPreview(EngineConfig):
     simulation: SimulationConfig
     mass_properties: DesignReport
+
+
+class AssemblyBody(EngineConfig):
+    component_id: str
+    step_index: int | None = None
+
+
+class Interference(EngineConfig):
+    first: AssemblyBody
+    second: AssemblyBody
+    volume_m3: Positive = Field(description="Sampled estimate of the shared volume.")
+    axial_range_m: tuple[Number, Number]
+
+
+class AssemblyCheck(EngineConfig):
+    tolerance_m: Positive
+    bodies: Annotated[int, Field(ge=0)]
+    pairs_checked: Annotated[int, Field(ge=0)]
+    skipped_components: list[str]
+    interferences: list[Interference]
 
 
 class StepRocketImport(EngineConfig):

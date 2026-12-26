@@ -1,5 +1,6 @@
 import type {
   ArduinoInstall,
+  AssemblyCheck,
   CadPartDesign,
   CadSolid,
   ComponentDrag,
@@ -69,6 +70,7 @@ interface DesktopApi {
     index: number,
   ): Promise<CadPartDesign | null>;
   import_step_rocket(input: string): Promise<StepRocketImport | null>;
+  check_assembly(input: string): Promise<AssemblyCheck>;
   solve_su2(input: string, options: string): Promise<StepRocketImport>;
   su2_status(): Promise<string>;
   cancel_su2(): Promise<void>;

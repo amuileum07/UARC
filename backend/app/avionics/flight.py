@@ -414,7 +414,15 @@ def verify_flight(config: SimulationConfig, loop: ControlLoop, *, draw=None) -> 
     check_input(config)
     rocket, environment = build_simulation(config, draw=draw)
     for _, settings, device in configured_sensors(config.flight.sensors):
-        rocket.add_sensor(device, rocket._csys * settings.position_m)
+        # RocketPy subtracts only the axial dry CG; include its lateral offset.
+        rocket.add_sensor(
+            device,
+            (
+                -rocket.cm_eccentricity_x,
+                -rocket.cm_eccentricity_y,
+                rocket._csys * settings.position_m,
+            ),
+        )
 
     def commanded(pressure, height, state):
         return loop.command_time is not None

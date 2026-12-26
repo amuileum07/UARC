@@ -207,10 +207,12 @@ physical envelopes. Full equations, comparison tables and raw audit data are in
   automatic and SU2 drag models compute `α = 0°` axial `Cd0` only; induced
   drag, roll/cant aerodynamics, high-incidence vortex separation, aeroheating
   and aeroelasticity are unmodeled.
-- **Boattails, diameter steps and external protuberances:** transitions, aft
-  boattails (for example, ARCAS's `58%` base-area reduction in subsonic flow),
-  rail buttons/guides, launch lugs, camera shrouds, fin brackets and deployed
-  airbrakes are excluded from the smooth cylindrical baseline (add paired CFD
+- **Boattails, diameter changes and external protuberances:** `subsonic_v1`
+  estimates conical transitions and boattails from their base area and a
+  Newtonian shoulder term, but this extension has **no experimental or CFD
+  validation**. `compressible_v1` and the SU2 mesher reject changing diameters.
+  Rail buttons/guides, launch lugs, camera shrouds, fin brackets and deployed
+  airbrakes are excluded from every smooth baseline (add paired CFD
   increments via [`component_drag`](./docs/DESIGN_INPUTS_KO.md) or supply manual
   drag curves).
 - **Laminar boundary-layer regimes (`Re_L < 1.6×10⁶`) and `Mach ≥ 2` Haack-tip
@@ -225,7 +227,8 @@ physical envelopes. Full equations, comparison tables and raw audit data are in
 ## Development roadmap
 
 - **Aerodynamic extensions.** Model powered exhaust-plume base interaction,
-  aft boattails and diameter transitions, angle-of-attack induced drag, shock-
+  validate and extend boattail/transition drag to high speed and SU2, add
+  airfoil fin meshing, angle-of-attack induced drag, shock-
   adapted nose-tip meshing above Mach 2, and validate paired
   [SU2](https://su2code.github.io/) drag increments across airbrake deployment
   angles.
@@ -234,9 +237,9 @@ physical envelopes. Full equations, comparison tables and raw audit data are in
   isolation of test inputs from physical outputs in the original firmware.
 - **Flight data validation.** Compare Monte Carlo predictions with independent
   flight records and quantify correlations between measured inputs.
-- **CAD assembly.** Support off-axis mass placement, per-solid materials in
-  rigid groups, joint constraints and interference checks. Extend whole-rocket
-  recognition to transitions, boattails and nonuniform fin sections.
+- **CAD assembly.** Recognize curved transitions, diameter steps and cambered or
+  one-sided fin sections in whole-rocket STEP files, and account for off-axis
+  propellant while the motor burns.
 
 ## Documentation and development
 

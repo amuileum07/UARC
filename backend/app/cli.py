@@ -71,6 +71,15 @@ def main() -> None:
         choices=["square", "double_wedge", "hexagonal"],
         help="Override 3D fin airfoil cross-section for high-speed CFD",
     )
+    commands.add_parser(
+        "install-su2",
+        help="Download and verify the official SU2 solver used by su2-rocket",
+    )
+    command = commands.add_parser(
+        "check-assembly", help="Report overlapping solids in a design file"
+    )
+    command.add_argument("source", type=Path)
+    command.add_argument("--tolerance-mm", type=float, default=0.1)
     command = commands.add_parser("import-ork")
     command.add_argument("source", type=Path)
     command.add_argument("--options", required=True, type=Path)
@@ -85,6 +94,20 @@ def main() -> None:
     command.add_argument("--source", choices=get_args(CsvSource), default="telemetry")
     args = parser.parse_args()
     try:
+        if args.command == "install-su2":
+            from app.su2_install import VERSION, install
+
+            path = install(args.data_dir / "tools")
+            print(json.dumps({"path": str(path), "version": VERSION}))
+            return
+        if args.command == "check-assembly":
+            from app.design_files import validate_design_file
+            from app.interference import check_assembly
+
+            design = validate_design_file(read_payload(args.source))
+            checked = check_assembly(design, tolerance_m=args.tolerance_mm / 1000)
+            print(json.dumps(checked.model_dump(mode="json"), ensure_ascii=False))
+            return
         if args.command in {"import-step-rocket", "su2-rocket"}:
             from app.design_files import validate_design_file, write_design_file
             from app.importers.step_rocket import import_step_rocket
@@ -120,7 +143,9 @@ def main() -> None:
                     fin_section=args.fin_section,
                 )
                 folder = args.work_dir or target.with_suffix(".su2-run")
-                converted = Su2Job(folder).solve(design, options)
+                converted = Su2Job(folder, args.data_dir / "tools").solve(
+                    design, options
+                )
                 extra["work_dir"] = str(folder)
             path = write_design_file(args.output, converted.design.model_dump_json())
             print(

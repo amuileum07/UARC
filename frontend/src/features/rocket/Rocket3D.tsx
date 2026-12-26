@@ -40,7 +40,9 @@ export function Rocket3D({
   tool: "orbit" | "translate" | "rotate";
   commit: (
     id: string,
-    change: { position: number } | { rotation_deg: [number, number, number] },
+    change:
+      | { position: number; offset_m: [number, number] }
+      | { rotation_deg: [number, number, number] },
   ) => void;
   select: (id: string) => void;
   guide: GeometryGuide | null;
@@ -116,7 +118,14 @@ export function Rocket3D({
       callbacks.current.commit(
         object.userData.componentId,
         event.mode === "translate"
-          ? { position: Number(object.position.y.toFixed(8)) }
+          ? {
+              position: Number(object.position.y.toFixed(8)),
+              offset_m: [
+                Number(object.position.x.toFixed(8)),
+                // Normalize -0 so an axial part stays axial.
+                Number((-object.position.z).toFixed(8)) || 0,
+              ],
+            }
           : { rotation_deg: cadAngles(object.quaternion) },
       );
     });
@@ -224,8 +233,7 @@ export function Rocket3D({
         if (part.id === selection && tool !== "orbit") {
           const control = current.transform;
           control.setMode(tool);
-          control.showX = control.showZ = tool === "rotate";
-          control.showY = true;
+          control.showX = control.showY = control.showZ = true;
           control.attach(mesh);
         }
       } else if (part.type === "fin") {
@@ -259,6 +267,7 @@ export function Rocket3D({
           48,
         );
         const mesh = new THREE.Mesh(geometry, material);
+        mesh.position.set(part.offset[0], 0, -part.offset[1]);
         mesh.userData.componentId = part.id;
         current.group.add(mesh);
       } else {
@@ -289,7 +298,8 @@ export function Rocket3D({
       new THREE.SphereGeometry(0.008, 12, 8),
       new THREE.MeshBasicMaterial({ color: "#666666" }),
     );
-    cg.position.y = report.effective.center_of_mass_m;
+    const [cgX, cgY] = report.effective.center_of_mass_lateral_m ?? [0, 0];
+    cg.position.set(cgX, report.effective.center_of_mass_m, -cgY);
     current.group.add(cg);
     current.render();
   }, [design, report, selection, interior, tool]);

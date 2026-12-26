@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 from app.schemas import (
+    AssemblyCheck,
     DesignPreview,
     DesignReport,
     EnvironmentConfig,
@@ -96,6 +97,7 @@ def main():
         StepRocketImport,
         Su2Options,
         DesignReport,
+        AssemblyCheck,
         RunRecord,
         SavedDesignRecord,
         FlightSummary,

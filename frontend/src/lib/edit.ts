@@ -25,9 +25,13 @@ export function removeDesignComponent(
   id: string,
 ): RocketDesign {
   if (componentRemovalIssue(design, id)) return design;
+  const joints = design.joints?.filter(
+    (joint) => joint.component_id !== id && joint.target_id !== id,
+  );
   return {
     ...design,
     components: design.components.filter((component) => component.id !== id),
+    ...(joints ? { joints } : {}),
   };
 }
 
@@ -64,6 +68,13 @@ export function editDesign(
     Reflect.set(parent, "sweep_angle", null);
   if (key === "sweep_angle" && value != null)
     Reflect.set(parent, "sweep_length", null);
+  // A measured section belongs to the imported planform and section only.
+  if (key === "fin_section" && previous !== value)
+    Reflect.deleteProperty(parent, "fin_profile");
+  if (path.length === 3 && key === "surface") {
+    Reflect.deleteProperty(parent, "fin_section");
+    Reflect.deleteProperty(parent, "fin_profile");
+  }
   if (key === "kind") {
     Reflect.deleteProperty(parent, "haack_c");
     Reflect.deleteProperty(parent, "power");

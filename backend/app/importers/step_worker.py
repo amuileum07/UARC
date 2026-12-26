@@ -37,6 +37,54 @@ def cylinder_faces(solid, number):
         ]
 
 
+def curved_faces(solid, number):
+    """Mid-points of faces that bend along an isoparametric line.
+
+    Lofted flat bevels are stored as B-splines, so the surface type alone cannot
+    separate a faceted fin from an airfoil. Straight rulings are not curved.
+    """
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
+    from OCP.GeomAbs import GeomAbs_Plane
+    from OCP.TopAbs import TopAbs_FACE
+    from OCP.TopExp import TopExp_Explorer
+    from OCP.TopoDS import TopoDS
+
+    faces = TopExp_Explorer(solid, TopAbs_FACE)
+    while faces.More():
+        surface = BRepAdaptor_Surface(TopoDS.Face(faces.Current()))
+        faces.Next()
+        if surface.GetType() == GeomAbs_Plane:
+            continue
+        u0, u1 = surface.FirstUParameter(), surface.LastUParameter()
+        v0, v1 = surface.FirstVParameter(), surface.LastVParameter()
+        u, v = (u0 + u1) / 2, (v0 + v1) / 2
+        steps = (0, 0.25, 0.5, 0.75, 1)
+        lines = (
+            [surface.Value(u0 + f * (u1 - u0), v).Coord() for f in steps],
+            [surface.Value(u, v0 + f * (v1 - v0)).Coord() for f in steps],
+        )
+        if any(_bend(line) > 0.001 for line in lines):
+            yield [number, *(c / 1000 for c in surface.Value(u, v).Coord())]
+
+
+def _bend(points):
+    """Largest distance from the end-to-end chord, relative to its length."""
+    start, end = points[0], points[-1]
+    chord = math.dist(start, end)
+    size = max(math.dist(start, p) for p in points)
+    if size < 1e-6:
+        return 0.0
+    if chord < 1e-3 * size:
+        return 1.0
+    axis = [(b - a) / chord for a, b in zip(start, end, strict=True)]
+    worst = 0.0
+    for point in points[1:-1]:
+        offset = [b - a for a, b in zip(start, point, strict=True)]
+        along = sum(a * b for a, b in zip(offset, axis, strict=True))
+        worst = max(worst, sum(c * c for c in offset) - along * along)
+    return math.sqrt(max(worst, 0.0)) / chord
+
+
 def convert(data: bytes, index: int, airframe: bool = False):
     from OCP.BRepGProp import BRepGProp
     from OCP.BRepMesh import BRepMesh_IncrementalMesh
@@ -67,18 +115,21 @@ def convert(data: bytes, index: int, airframe: bool = False):
         raise ValueError(f"이 STEP 파일의 솔리드 번호는 1–{len(bodies)}입니다.")
     volumes = {}
     cylinders = []
+    curved = []
     total = 0
     for number, solid in enumerate(bodies, 1):
         if index and number != index:
             continue
         if airframe:
             cylinders.extend(cylinder_faces(solid, number))
-            if len(cylinders) > 4096:
+            curved.extend(curved_faces(solid, number))
+            if len(cylinders) > 4096 or len(curved) > 20000:
                 raise ValueError(
-                    "원통면이 너무 많습니다. 외형 중심의 STEP을 사용하세요."
+                    "원통면 또는 곡면이 너무 많습니다. 외형 중심의 STEP을 사용하세요."
                 )
         props = GProp_GProps()
-        BRepGProp.VolumeProperties_s(solid, props, True)
+        # Adaptive: the default rule misses 1-3% on lofted airfoil surfaces.
+        BRepGProp.VolumeProperties_s(solid, props, 1e-5, True, False)
         volume = abs(props.Mass()) * 1e-9
         if not math.isfinite(volume) or volume <= 0:
             raise ValueError("STEP 솔리드의 부피를 확인하세요.")
@@ -108,7 +159,7 @@ def convert(data: bytes, index: int, airframe: bool = False):
             )
         Path(f"{number}.stl").write_bytes(raw)
         volumes[number] = volume
-    return {"volumes": volumes, "cylinders": cylinders}
+    return {"volumes": volumes, "cylinders": cylinders, "curved": curved}
 
 
 if __name__ == "__main__":

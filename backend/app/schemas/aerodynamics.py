@@ -36,6 +36,9 @@ class AutomaticDrag(EngineConfig):
 
 MeshLevel = Literal["preview", "standard", "fine"]
 FinSection = Literal["square", "double_wedge", "hexagonal"]
+# Recognized shapes. "airfoil" has curved faces; "beveled" is any other symmetric
+# faceted section. The SU2 mesher needs one of the three FinSection shapes.
+DesignFinSection = Literal["square", "double_wedge", "hexagonal", "airfoil", "beveled"]
 MachPoint = Annotated[Number, Field(ge=0.05, le=3)]
 Digest = Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
 
@@ -201,15 +204,32 @@ class DragGeometry(EngineConfig):
     reference_radius_m: Positive
     body_length_m: Positive
     nozzle_radius_m: NonNegative = 0.0
+    base_radius_m: Positive | None = Field(
+        default=None,
+        exclude_if=lambda v: v is None,
+        description="Equivalent base radius when it differs from the reference, m.",
+    )
+    shoulder_cd: NonNegative = Field(
+        default=0.0,
+        exclude_if=lambda v: v == 0,
+        description="Pressure Cd of forward-facing diameter increases.",
+    )
     surfaces: Annotated[list[DragSurface], Field(min_length=1, max_length=64)]
     compressible: CompressibleGeometry | None = None
 
     @model_validator(mode="after")
     def valid_base(self):
-        if self.nozzle_radius_m >= self.reference_radius_m:
+        base = self.base_radius_m or self.reference_radius_m
+        if base > self.reference_radius_m * (1 + 1e-9):
+            raise ValueError("The body base cannot exceed the reference radius.")
+        if self.nozzle_radius_m >= base:
             raise ValueError("The nozzle exit must be smaller than the body base.")
         if not any(surface.kind == "body" for surface in self.surfaces):
             raise ValueError("Automatic drag requires a body surface.")
+        if self.model == "compressible_v1" and (
+            self.base_radius_m is not None or self.shoulder_cd
+        ):
+            raise ValueError("compressible_v1 requires a constant body diameter.")
         if (self.model == "compressible_v1") != (self.compressible is not None):
             raise ValueError(
                 "Compressible geometry is required only for compressible_v1."

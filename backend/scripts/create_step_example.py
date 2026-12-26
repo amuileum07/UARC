@@ -47,11 +47,25 @@ def sample_step(
     skew=False,
     split=False,
     fin_section="square",
+    boattail=False,
+    transition=False,
+    step=False,
+    tip_thickness=2.0,
 ):
+    """Build the fixture in mm; its cylinder base is z=0 before any rotation.
+
+    boattail adds a 25→18 mm cone below the base. transition ends the 25 mm tube
+    in a 25→32 mm cone, a 32 mm payload tube and a nose of that diameter. step
+    replaces the cone by an abrupt diameter change.
+    """
+    from math import cos
+
     from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
     from OCP.BRepBuilderAPI import (
+        BRepBuilderAPI_MakeEdge,
         BRepBuilderAPI_MakeFace,
         BRepBuilderAPI_MakePolygon,
+        BRepBuilderAPI_MakeWire,
         BRepBuilderAPI_Transform,
     )
     from OCP.BRepOffsetAPI import BRepOffsetAPI_ThruSections
@@ -60,6 +74,8 @@ def sample_step(
         BRepPrimAPI_MakeCylinder,
         BRepPrimAPI_MakePrism,
     )
+    from OCP.collections import Array1_gp_Pnt
+    from OCP.GeomAPI import GeomAPI_PointsToBSpline
     from OCP.gp import gp_Ax1, gp_Dir, gp_Pnt, gp_Trsf, gp_Vec
     from OCP.IFSelect import IFSelect_RetDone
     from OCP.STEPControl import STEPControl_AsIs, STEPControl_Writer
@@ -74,7 +90,30 @@ def sample_step(
         t.SetRotation(gp_Ax1(gp_Pnt(), gp_Dir(*axis)), angle)
         return BRepBuilderAPI_Transform(shape, t, True).Shape()
 
+    def airfoil_wire(x_r, z_te, z_le, half_t):
+        """NACA 4-digit thickness form with a closed trailing edge."""
+        chord = z_le - z_te
+        wire = BRepBuilderAPI_MakeWire()
+        for sign in (1, -1):
+            points = Array1_gp_Pnt(1, 25)
+            for i in range(25):
+                x = (1 - cos(pi * i / 24)) / 2
+                y = 10 * (
+                    0.2969 * sqrt(x)
+                    - 0.1260 * x
+                    - 0.3516 * x**2
+                    + 0.2843 * x**3
+                    - 0.1036 * x**4
+                )
+                y = 0.0 if i in (0, 24) else y
+                points.SetValue(i + 1, gp_Pnt(x_r, sign * half_t * y, z_le - x * chord))
+            curve = GeomAPI_PointsToBSpline(points).Curve()
+            wire.Add(BRepBuilderAPI_MakeEdge(curve).Edge())
+        return wire.Wire()
+
     def section_wire(x_r, z_te, z_le, half_t):
+        if fin_section == "airfoil":
+            return airfoil_wire(x_r, z_te, z_le, half_t)
         poly = BRepBuilderAPI_MakePolygon()
         chord = z_le - z_te
         if fin_section == "double_wedge":
@@ -95,6 +134,28 @@ def sample_step(
                 (x_r, half_t, z2),
                 (x_r, half_t, z1),
             ]
+        elif fin_section == "beveled":
+            # Two-angle leading bevel, short trailing bevel and a blunt rear edge.
+            upper = [(0, 0.0), (0.1, 0.6), (0.3, 1.0), (0.85, 1.0), (1, 0.3)]
+            ring = [(x_r, h * half_t, z_le - x * chord) for x, h in upper]
+            ring += [(x_r, -y, z) for _, y, z in reversed(ring[1:])]
+        elif fin_section == "square":
+            ring = [
+                (x_r, y, z)
+                for y, z in (
+                    (-half_t, z_te),
+                    (-half_t, z_le),
+                    (half_t, z_le),
+                    (half_t, z_te),
+                )
+            ]
+        elif fin_section == "one_sided":
+            ring = [
+                (x_r, -half_t, z_te),
+                (x_r, -half_t, z_le),
+                (x_r, half_t, z_le - 0.3 * chord),
+                (x_r, half_t, z_te + 0.3 * chord),
+            ]
         else:
             raise ValueError(f"Unsupported fin_section: {fin_section}")
         for px, py, pz in ring:
@@ -110,20 +171,44 @@ def sample_step(
                 tube, BRepPrimAPI_MakeCylinder(24, height).Shape()
             ).Shape()
         parts.append(offset(tube, 0, 0, z))
+    front, radius = 600, 25
+
+    def frustum(low, high, z, height):
+        cone = BRepPrimAPI_MakeCone(low, high, height).Shape()
+        if hollow:
+            cone = BRepAlgoAPI_Cut(
+                cone, BRepPrimAPI_MakeCone(low - 1, high - 1, height).Shape()
+            ).Shape()
+        parts.append(offset(cone, 0, 0, z))
+
+    if boattail:
+        frustum(18, 25, -50, 50)
+    if transition or step:
+        front, radius = (650, 32) if transition else (600, 32)
+        if transition:
+            frustum(25, 32, 600, 50)
+        bay = BRepPrimAPI_MakeCylinder(32, 200).Shape()
+        if hollow:
+            bay = BRepAlgoAPI_Cut(
+                bay, BRepPrimAPI_MakeCylinder(31, 200).Shape()
+            ).Shape()
+        parts.append(offset(bay, 0, 0, front))
+        front += 200
     if ogive:
         parts.append(offset(solid_ogive(), 0, 0, 600))
     elif nose:
-        cone = BRepPrimAPI_MakeCone(25, 0, 200).Shape()
+        cone = BRepPrimAPI_MakeCone(radius, 0, 200).Shape()
         if hollow:
+            bore = 200 * (radius - 1) / radius
             cone = BRepAlgoAPI_Cut(
-                cone, BRepPrimAPI_MakeCone(24, 0, 192).Shape()
+                cone, BRepPrimAPI_MakeCone(radius - 1, 0, bore).Shape()
             ).Shape()
-        parts.append(offset(cone, 0, 0, 600))
+        parts.append(offset(cone, 0, 0, front))
     for i in range(count):
-        if fin_section == "square":
+        if fin_section == "square" and tip_thickness == 2:
             profile = BRepBuilderAPI_MakePolygon()
             if ellipse:
-                from math import cos, sin
+                from math import sin
 
                 vertices = [
                     (25 + 65 * sin(j * pi / 32), 80 + 60 * cos(j * pi / 32))
@@ -144,7 +229,7 @@ def sample_step(
             root = 24.5 if fused else 24.8
             loft = BRepOffsetAPI_ThruSections(True, True)
             loft.AddWire(section_wire(root, 20.0, 140.0, 1.0))
-            loft.AddWire(section_wire(90.0, 50.0, 110.0, 1.0))
+            loft.AddWire(section_wire(90.0, 50.0, 110.0, tip_thickness / 2))
             loft.Build()
             fin = loft.Shape()
         parts.append(
@@ -175,9 +260,12 @@ if __name__ == "__main__":
     parser.add_argument("--fused", action="store_true")
     parser.add_argument("--rotated", action="store_true")
     parser.add_argument("--ogive", action="store_true")
+    parser.add_argument("--boattail", action="store_true")
+    parser.add_argument("--transition", action="store_true")
+    parser.add_argument("--tip-thickness", type=float, default=2.0, help="mm")
     parser.add_argument(
         "--fin-section",
-        choices=("square", "double_wedge", "hexagonal"),
+        choices=("square", "double_wedge", "hexagonal", "airfoil", "beveled"),
         default="square",
     )
     args = parser.parse_args()
@@ -186,6 +274,9 @@ if __name__ == "__main__":
         rotated=args.rotated,
         ogive=args.ogive,
         fin_section=args.fin_section,
+        boattail=args.boattail,
+        transition=args.transition,
+        tip_thickness=args.tip_thickness,
     )
     with args.output.open("xb") as f:
         f.write(raw)

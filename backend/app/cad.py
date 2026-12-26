@@ -1,4 +1,4 @@
-"""Mass integrals of one closed, consistently wound triangular solid."""
+"""Mass integrals of closed, consistently wound triangular solids."""
 
 import numpy as np
 
@@ -77,24 +77,35 @@ def _moments(solid: CadSolid):
     return abs(signed), origin + centroid, covariance
 
 
-def solid_properties(part: CadPartDesign, density: float):
+def volume_centroid(moments):
+    """Mounting reference of a rigid group: independent of the chosen materials."""
+    volume = sum(v for v, _, _ in moments)
+    return volume, sum((v / volume) * c for v, c, _ in moments)
+
+
+def solid_properties(part: CadPartDesign, densities: list[float]):
+    """Rocket-frame mass properties; densities follow [solid, *other_solids]."""
     solids = [part.solid, *part.other_solids]
     moments = [_moments(solid) for solid in solids]
-    volume = sum(v for v, _, _ in moments)
-    centroid = sum((v / volume) * c for v, c, _ in moments)
+    volume, origin = volume_centroid(moments)
+    masses = [d * v for d, (v, _, _) in zip(densities, moments, strict=True)]
+    mass = sum(masses)
+    centroid = sum((m / mass) * c for m, (_, c, _) in zip(masses, moments, strict=True))
     # Parallel-axis terms preserve the actual offsets within a rigid STEP group.
     covariance = sum(
-        (v / volume) * (cov + np.outer(c - centroid, c - centroid))
-        for v, c, cov in moments
+        (m / mass) * (cov + np.outer(c - centroid, c - centroid))
+        for m, (_, c, cov) in zip(masses, moments, strict=True)
     )
     rotation = _rotation(part.rotation_deg)
     covariance = rotation @ covariance @ rotation.T
-    mass = density * volume
     tensor = mass * (np.trace(covariance) * np.eye(3) - covariance)
     inertia = tensor[[0, 1, 2, 0, 0, 1], [0, 1, 2, 1, 2, 2]]
+    mount = np.array([*part.offset_m, part.position])
+    center = mount + rotation @ (centroid - origin)
     points = np.concatenate([s.vertices_m for s in solids])
-    mounted = (points - centroid) @ rotation.T
-    z = mounted[:, 2] + part.position
+    mounted = (points - origin) @ rotation.T + mount
+    z = mounted[:, 2]
+    # Envelope about the body axis, including the lateral mounting offset.
     radius = float(np.hypot(mounted[:, 0], mounted[:, 1]).max())
     profile = [[float(z.min()), radius], [float(z.max()), radius]]
-    return mass, inertia, profile, tuple(map(float, centroid)), volume
+    return mass, center, inertia, profile, tuple(map(float, origin)), volume

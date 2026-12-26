@@ -181,6 +181,32 @@ def build_motor(
     return motor
 
 
+def _offset_dry_mass(rocket: Rocket, lateral: tuple[float, float]) -> None:
+    """Shift the dry CG sideways for an off-axis airframe and an axial motor.
+
+    RocketPy combines airframe and motor inertia along z only, so the lateral
+    parallel-axis terms are added here. Propellant remains on the body axis.
+    """
+    motor_mass = rocket.motor.dry_mass
+    share = rocket.mass / rocket.dry_mass
+    x, y = lateral
+    reduced = motor_mass * share
+    dz = 0.0
+    if motor_mass:
+        dz = (
+            rocket.center_of_mass_without_motor
+            - rocket.motor_center_of_dry_mass_position
+        )
+    rocket.dry_I_11 += reduced * y * y
+    rocket.dry_I_22 += reduced * x * x
+    rocket.dry_I_33 += reduced * (x * x + y * y)
+    rocket.dry_I_12 -= reduced * x * y
+    rocket.dry_I_13 -= reduced * x * dz
+    rocket.dry_I_23 -= reduced * y * dz
+    rocket.evaluate_inertias()
+    rocket.add_cm_eccentricity(x * share, y * share)
+
+
 def build_rocket(
     motor: Motor | None,
     config: RocketConfig,
@@ -195,6 +221,7 @@ def build_rocket(
     """
     options = config.model_dump(
         exclude={
+            "center_of_mass_lateral_m",
             "motor_position",
             "parachutes",
             "rail_buttons",
@@ -227,6 +254,9 @@ def build_rocket(
                 setattr(rocket, key, base + extra)
     if motor is not None:
         rocket.add_motor(deepcopy(motor), position=config.motor_position)
+    if any(config.center_of_mass_lateral_m):
+        # Before surfaces: RocketPy fixes their CP arms when they are added.
+        _offset_dry_mass(rocket, config.center_of_mass_lateral_m)
     for surface, position in surfaces:
         rocket.add_surfaces(deepcopy(surface), position)
     for parachute in config.parachutes:
@@ -297,7 +327,10 @@ def sensor_readings(flight: Flight, suite: SensorSuite) -> dict[SensorKind, np.n
     for kind, settings, sensor in configured_sensors(suite):
         rate = settings.sampling_rate_hz
         station = direction * (settings.position_m - rocket.center_of_dry_mass_position)
-        position = Vector([0, 0, station])
+        # Sensors sit on the body axis; RocketPy measures from the dry CG.
+        position = Vector(
+            [-rocket.cm_eccentricity_x, -rocket.cm_eccentricity_y, station]
+        )
         # Filter after division so ticks such as 0.07 * 100 = 7.000...001 survive.
         ticks = np.arange(
             floor(flight.t_initial * rate), ceil(flight.t_final * rate) + 1

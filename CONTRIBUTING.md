@@ -37,8 +37,9 @@ root) and `uv run --locked uarc --dev-url http://localhost:5173` in another
 (`backend/`).
 
 Optional CAD/CFD work (whole-rocket STEP recognition and local SU2 solving)
-additionally uses `--with cadquery-ocp-novtk==8.0.1.1.0 --with gmsh` and
-`SU2_RUN` pointing to a local SU2 8.x `bin/` directory; see
+additionally uses `--with cadquery-ocp-novtk==8.0.1.1.0 --with gmsh`. SU2 is
+installed on the first solve or by `uarc-data install-su2`; `SU2_RUN` selects
+another SU2 8.x `bin/` directory. See
 [docs/STEP_ROCKET_KO.md](docs/STEP_ROCKET_KO.md). Core CI runs without those
 optional dependencies, so any test requiring `OCP`, `gmsh`, or `SU2_CFD` must
 skip cleanly when absent.
@@ -48,7 +49,7 @@ skip cleanly when absent.
 | Task | Primary files to inspect / edit | Key tests to run / extend |
 | --- | --- | --- |
 | Add or change a design/config/result field | `backend/app/schemas/*.py`, then run `backend/scripts/export_frontend_types.py` | `backend/tests/test_design.py`, `test_engine.py`, `frontend/src/lib/bridge.test.mjs` |
-| Edit mass/inertia compilation or material presets | `backend/app/design.py`, `materials.py`, `cad.py` | `backend/tests/test_design.py`, `test_materials.py`, `test_cad.py` |
+| Edit mass/inertia compilation or material presets | `backend/app/design.py`, `materials.py`, `cad.py`, `interference.py` | `backend/tests/test_design.py`, `test_materials.py`, `test_assembly.py` |
 | Change aerodynamics (`subsonic_v1`, `compressible_v1`, `su2_rans_sa_v1`) | `backend/app/aerodynamics.py`, `compressible_drag.py`, `component_drag.py`, `su2*.py` | `backend/tests/test_aerodynamics.py`, `test_compressible_drag.py`, `test_su2.py` |
 | Add or fix a file importer (`.ork`, STL, STEP, weather CSV/XLSX) | `backend/app/importers/*.py` | `backend/tests/test_importers.py`, `test_step_rocket.py`, `test_weather_files.py` |
 | Change flight execution, Monte Carlo, or worker lifecycle | `backend/app/simulation/*.py`, `storage.py` | `backend/tests/test_physics.py`, `test_jobs.py`, `test_flight_analysis.py`, `test_files.py` |
