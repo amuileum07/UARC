@@ -109,7 +109,7 @@ resolved versions are in [frontend/package.json](../frontend/package.json),
 | `backend/app/schemas/`                                                               | Domain input/result Pydantic V2 models (`EngineConfig`) and validation        |
 | `backend/app/design.py`, `design_files.py`, `cad.py`, `materials.py`, `sensor_presets.py` | Component/CAD compilation, `.uarc` files, material and sensor catalogues |
 | `backend/app/aerodynamics.py`, `compressible_drag.py`, `component_drag.py`           | `subsonic_v1`, `compressible_v1` and paired CFD increment drag models         |
-| `backend/app/su2.py`, `su2_drag.py`, `su2_mesh.py`                                   | Whole-rocket Gmsh 3D sector meshing, SU2 8.x RANS-SA jobs and portable lookup |
+| `backend/app/su2.py`, `su2_drag.py`, `su2_mesh.py`, `su2_install.py`                 | Whole-rocket Gmsh 3D sector meshing, SU2 8.x RANS-SA jobs and portable lookup |
 | `backend/app/importers/`                                                             | Bounded OpenRocket, STL/STEP part, whole-rocket STEP (`airframe.py`, `step_rocket.py`), weather and CSV importers |
 | `backend/app/simulation/`                                                            | RocketPy assembly, Monte Carlo, jobs, `spawn` workers and headless commands   |
 | `backend/app/avionics/`, `backend/app/radio/`, `backend/bench/`                      | Avionics verification, schematic/library tools, radio telemetry and C++ benches |

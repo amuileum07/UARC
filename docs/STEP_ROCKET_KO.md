@@ -4,10 +4,9 @@
 
 ## 데스크톱에서 사용하기
 
-1. [소스 환경](DEVELOPMENT.md)에서 프런트엔드를 빌드한 뒤 `backend` 폴더에서 아래 명령으로 앱을 연다. STEP을 처음 해석할 때 Python용 Open CASCADE가 필요하며, 전체 기체 SU2 CFD까지 실행하려면 `gmsh` Python 패키지와 SU2 8.x(`SU2_CFD` 경로 또는 `SU2_RUN` 환경 변수)를 함께 준비한다. 배포용 실행 파일에서는 변환·해석이 끝난 `.uarc`를 연다.
+1. [소스 환경](DEVELOPMENT.md)에서 프런트엔드를 빌드한 뒤 `backend` 폴더에서 아래 명령으로 앱을 연다. STEP을 처음 해석할 때 Python용 Open CASCADE가 필요하며, 전체 기체 SU2 CFD까지 실행하려면 `gmsh` Python 패키지를 함께 지정한다. SU2는 첫 해석 때 [자동으로 설치](#su2-자동-설치)된다. 배포용 실행 파일에서는 변환·해석이 끝난 `.uarc`를 연다.
 
    ```powershell
-   $env:SU2_RUN = "C:\path\to\SU2\bin"
    uv run --locked --with cadquery-ocp-novtk==8.0.1.1.0 --with gmsh uarc
    ```
 
@@ -18,6 +17,18 @@
 6. 같은 패널의 **SU2 · 전체 기체 CFD 해석**을 펼치면 변환된 외부 형상으로 Gmsh 3차원 격자 생성과 SU2 RANS-SA 해석을 자동 실행할 수 있다. 오름차순 마하수 2~16개(0.05~3, 기본 `0.05, 0.1, 0.3, 0.5`), 핀 단면 형상(`평판 사각 단면`·`대칭 이중 쐐기`·`대칭 육각 베벨`, STEP에서 자동 인식한 단면으로 초기 선택), 격자 밀도(`빠른 확인`·`표준`·`세밀`), 최대 반복 횟수(400~10,000)를 지정한다. **해석 결과 미리보기**는 적용 전 수렴 지표와 압력·마찰 항력 분해표를 먼저 보여주고, **SU2 해석 후 비행 실행**은 해석된 항력표를 설계에 반영한 뒤 곧바로 비행 시뮬레이션을 실행한다. 실행 중 **해석 취소**로 하위 프로세스를 즉시 중단할 수 있다.
 7. **로켓 전체 · 항력 · 실측값**에서 마하수별 전체·압력·마찰 항력계수, 압력중심(CP), 양력계수 기울기를 확인한다. SU2 결과가 적용된 설계에서는 **기체 항력 · SU2** 표와 **SU2 항력 해제** 버튼이 표시된다. 2D 측면도에 표시하는 CP는 Mach 0.3(해당 마하수가 없으면 가장 가까운 표본) 기준이고 CG는 모터를 뺀 기체의 무게중심이다. 두 위치 모두 꼬리에서 기수 방향으로 잰다.
 8. **설계 파일 내보내기**로 새 `.uarc`를 저장한다. 변환된 부품과 원본 파일명, SHA-256, 기체 축, 후단 원점, 솔리드 번호, 변환 당시의 가정 및 SU2 항력표(핀 단면 형상, 젖음 면적, 형상·격자 해시, 솔버·Gmsh 버전, 최소 SICN, 마하수별 전체·압력·마찰 Cd·잔차)가 함께 저장된다. 저장된 `.uarc`는 Open CASCADE·Gmsh·SU2가 없는 환경에서도 그대로 열어 비행을 재실행할 수 있다. 이후 외형 치수(동체 외경·길이·위치, 노즈 형상·길이, 핀 평면형·두께·단면·개수)를 수정하면 기존 SU2 항력표가 자동 무효화되어 재해석이나 해제를 안내하며, 내부 탑재물 질량·벽 두께·재질 밀도·모터·발사 환경 변경은 기존 SU2 항력표를 유지한다.
+
+## SU2 자동 설치
+
+SU2를 찾지 못하면 첫 해석 때 [공식 GitHub 배포판](https://github.com/su2code/SU2/releases/tag/v8.6.0) SU2 8.6.0(약 30 MB)을 내려받는다. 압축 파일과 실행 파일의 SHA-256을 확인한 뒤 `SU2_CFD` 하나만 앱 데이터 폴더의 `tools/su2-8.6.0`에 저장한다(Windows 기본 위치 `%LOCALAPPDATA%\uarc`). PATH나 시스템 설정은 바꾸지 않으며, 지우려면 이 폴더를 삭제한다. 인터넷이 없는 곳에서 쓸 때는 미리 설치해 둔다.
+
+```powershell
+uv run --locked uarc-data install-su2
+```
+
+- 찾는 순서는 `SU2_RUN` 환경 변수의 폴더, PATH, 자동 설치한 SU2다. `SU2_RUN`을 지정했는데 그 폴더에 SU2가 없으면 다른 SU2로 대신하지 않고 오류를 표시한다.
+- Windows와 x86-64 Linux, macOS를 지원한다. macOS용은 Intel 빌드여서 Apple Silicon에서는 Rosetta 2가 필요하다. 실제 설치와 해석은 Windows에서만 확인했다. 그 밖의 환경에서는 SU2 8.x를 직접 설치하고 `SU2_RUN`을 지정한다.
+- SU2의 Python 래퍼(`pysu2`)는 쓰지 않는다. PyPI에 없고 공식 배포판에도 컴파일된 모듈이 들어 있지 않다. 별도 프로세스로 실행하면 해석을 바로 취소할 수 있고 솔버 오류가 앱을 종료시키지 않는다.
 
 ## 자동 판정과 입력값
 
@@ -48,7 +59,6 @@
 uv run --locked --with cadquery-ocp-novtk==8.0.1.1.0 uarc-data import-step-rocket ../examples/rocket.step --template ../examples/design.json --output build/converted.uarc
 uv run --locked uarc --simulate build/converted.uarc --design
 
-$env:SU2_RUN = "C:\path\to\SU2\bin"
 uv run --locked --with cadquery-ocp-novtk==8.0.1.1.0 --with gmsh uarc-data su2-rocket ../examples/rocket.step --template ../examples/design.json --fin-section double_wedge --mach 0.3 0.8 1.05 1.5 2.5 --output build/rocket-su2.uarc
 uv run --locked uarc --simulate build/rocket-su2.uarc --design
 ```

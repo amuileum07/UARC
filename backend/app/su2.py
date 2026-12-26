@@ -34,6 +34,7 @@ from app.schemas.design import (
 from app.schemas.rocket import EllipticalFinsConfig
 from app.storage import MAX_PAYLOAD_BYTES
 from app.su2_drag import PRESSURE, TEMPERATURE, friction_drag, geometry_hash
+from app.su2_install import install, installed
 
 WINDOW = 60
 
@@ -382,26 +383,36 @@ def read_history(
     )
 
 
-def executable():
+def executable(tools: Path | None = None) -> str | None:
+    """Explicit SU2_RUN, then PATH, then the solver UARC installed itself."""
     name = "SU2_CFD.exe" if sys.platform == "win32" else "SU2_CFD"
     folder = os.environ.get("SU2_RUN")
     resolved = shutil.which(str(Path(folder) / name) if folder else name)
-    if not resolved:
+    if resolved:
+        return str(Path(resolved).resolve())
+    if folder:
         raise ValueError(
-            "SU2_CFD를 찾지 못했습니다. SU2_RUN을 SU2의 bin 폴더로 설정하세요."
+            "SU2_CFD를 찾지 못했습니다. SU2_RUN을 SU2의 bin 폴더로 설정하거나, "
+            "자동 설치를 쓰려면 SU2_RUN을 지우세요."
         )
-    return str(Path(resolved).resolve())
+    managed = installed(tools)
+    return str(managed) if managed else None
 
 
 class Su2Job:
-    def __init__(self, folder: Path):
+    def __init__(self, folder: Path, tools: Path | None = None):
         self.folder = folder
+        self.tools = tools
         self.cancel = Event()
         self.status = "준비 중"
 
     def _check(self):
         if self.cancel.is_set():
             raise ValueError("SU2 해석을 취소했습니다.")
+
+    def _progress(self, status: str):
+        self._check()
+        self.status = status
 
     def _run(self, command, log, seconds):
         self._check()
@@ -443,7 +454,7 @@ class Su2Job:
         if getattr(sys, "frozen", False):
             raise ValueError("Python 버전에서 SU2 해석 후 .uarc로 저장하세요.")
         self._check()
-        solver = executable()
+        solver = executable(self.tools)
         target_design = design
         if options.fin_section is not None:
             updated_components = []
@@ -465,6 +476,10 @@ class Su2Job:
         shape = exterior(target_design, fin_section=options.fin_section)
         surfaces = [DragSurface.model_validate(s) for s in shape["surfaces"]]
         reference_area = math.pi * shape["radius"] ** 2
+        # Reject unsupported shapes before downloading anything.
+        if solver is None:
+            solver = str(install(self.tools, self._progress))
+            self._check()
         self.folder.mkdir(parents=True, exist_ok=False)
         self.status = "Gmsh · 3차원 외부 유동 격자 생성"
         (self.folder / "geometry.json").write_text(

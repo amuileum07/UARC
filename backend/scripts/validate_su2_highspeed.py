@@ -1,6 +1,6 @@
 """Reproducible offline high-speed SU2 CFD validation & benchmark audit.
 
-Run from backend/ with OCP, Gmsh, and SU2_RUN configured:
+Run from backend/ with OCP and Gmsh (SU2 is downloaded when absent):
     python scripts/validate_su2_highspeed.py --output ../docs/validation/su2_highspeed_audit.json
 
 Executes the real UARC STEP-import, Gmsh 3D sector meshing, SU2 8.x RANS-SA

@@ -71,6 +71,10 @@ def main() -> None:
         choices=["square", "double_wedge", "hexagonal"],
         help="Override 3D fin airfoil cross-section for high-speed CFD",
     )
+    commands.add_parser(
+        "install-su2",
+        help="Download and verify the official SU2 solver used by su2-rocket",
+    )
     command = commands.add_parser(
         "check-assembly", help="Report overlapping solids in a design file"
     )
@@ -90,6 +94,12 @@ def main() -> None:
     command.add_argument("--source", choices=get_args(CsvSource), default="telemetry")
     args = parser.parse_args()
     try:
+        if args.command == "install-su2":
+            from app.su2_install import VERSION, install
+
+            path = install(args.data_dir / "tools")
+            print(json.dumps({"path": str(path), "version": VERSION}))
+            return
         if args.command == "check-assembly":
             from app.design_files import validate_design_file
             from app.interference import check_assembly
@@ -133,7 +143,9 @@ def main() -> None:
                     fin_section=args.fin_section,
                 )
                 folder = args.work_dir or target.with_suffix(".su2-run")
-                converted = Su2Job(folder).solve(design, options)
+                converted = Su2Job(folder, args.data_dir / "tools").solve(
+                    design, options
+                )
                 extra["work_dir"] = str(folder)
             path = write_design_file(args.output, converted.design.model_dump_json())
             print(

@@ -82,8 +82,8 @@ fins):
 
 ### Transonic and supersonic validation audit (2026-12-25)
 
-Reproduce all 85 live 3D RANS-SA benchmark runs offline (with Open CASCADE,
-Gmsh, and `SU2_RUN` configured) from `backend/`:
+Reproduce all 85 live 3D RANS-SA benchmark runs (with Open CASCADE and Gmsh;
+SU2 8.6.0 is downloaded when absent) from `backend/`:
 
 ```powershell
 python scripts/validate_su2_highspeed.py --output ../docs/validation/su2_highspeed_audit.json

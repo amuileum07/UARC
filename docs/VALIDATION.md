@@ -1,5 +1,14 @@
 # Backend verification — 2026-10-25
 
+## On-demand SU2 installation (2026-12-26)
+
+On Windows without SU2, `uarc-data su2-rocket` downloaded and verified the
+official SU2 8.6.0 archive into an empty data directory, meshed
+`examples/rocket.step` and converged at Mach 0.3 and 0.8. Hermetic tests cover
+corrupt, truncated, oversized and offline downloads, cancellation and repair of a
+damaged executable. The Linux and macOS archives were checked for layout and
+digests only; they were not run.
+
 ## CAD assembly and extended STEP recognition (2026-12-26)
 
 - **Off-axis mass:** the airframe tensor and RocketPy's dry tensor (with an axial

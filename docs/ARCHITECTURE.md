@@ -50,7 +50,7 @@ flowchart TD
     subgraph Children["Isolated Child Processes"]
         Worker["simulation/worker.py (spawn)\n-> engine.py + monte_carlo.py + RocketPy"]
         StepProc["importers/step_worker.py (optional OCP)"]
-        CfdProc["su2_mesh.py (Gmsh) + SU2_CFD (optional SU2 8.x)"]
+        CfdProc["su2_mesh.py (Gmsh) + SU2_CFD (SU2 8.x, installed on demand)"]
         Bench["avionics/ + radio/ + bench/ (C++ / virtual hardware)"]
     end
 
@@ -136,7 +136,7 @@ sequenceDiagram
 | --- | --- | --- |
 | **DTO Schemas** (`app/schemas/`) | `common.py`, `aerodynamics.py`, `analysis.py`, `circuit.py`, `design.py`, `diagnostics.py`, `environment.py`, `libraries.py`, `propulsion.py`, `radio.py`, `rocket.py`, `simulation.py`, `terrain.py`, `weather.py` | Authoritative Pydantic V2 models (`EngineConfig`), strict validation, JSON Schema & TypeScript DTO source |
 | **Design & Materials** | `design.py`, `design_files.py`, `cad.py`, `interference.py`, `materials.py`, `sensor_presets.py` | Editable component design → joint placement and mass/CG/inertia compilation, on-demand overlap check, `.uarc` validation/export, STL/CAD mass properties, offline material & sensor catalogues |
-| **Aerodynamics & SU2 CFD** | `aerodynamics.py`, `compressible_drag.py`, `component_drag.py`, `su2_drag.py`, `su2.py`, `su2_mesh.py` | `subsonic_v1`, `compressible_v1`, paired CFD increments, portable `su2_rans_sa_v1` lookup, local Gmsh/SU2 job runner |
+| **Aerodynamics & SU2 CFD** | `aerodynamics.py`, `compressible_drag.py`, `component_drag.py`, `su2_drag.py`, `su2.py`, `su2_mesh.py`, `su2_install.py` | `subsonic_v1`, `compressible_v1`, paired CFD increments, portable `su2_rans_sa_v1` lookup, local Gmsh/SU2 job runner, pinned SU2 download |
 | **Importers** (`app/importers/`) | `openrocket.py`, `stl.py`, `step.py`, `step_worker.py`, `airframe.py`, `step_rocket.py`, `weather.py`, `measurements.py` | Bounded offline importers for `.ork`, `.stl`, `.step`/`.stp` parts and whole rockets, CSV/XLSX weather and Monte Carlo measurement CSVs |
 | **Simulation Engine & Jobs** (`app/simulation/`) | `engine.py`, `terrain_flight.py`, `monte_carlo.py`, `worker.py`, `jobs.py`, `__main__.py` | RocketPy assembly, terrain-contact adapter, sequential Monte Carlo & sensor simulation, `spawn` worker entry point, bounded host queue |
 | **Environment (Terrain & Weather)** | `terrain.py`, `terrain_sources.py`, `weather.py`, `http.py` | AWS Terrarium / OpenTopography / local GeoTIFF DEM grids, Open-Meteo / Wyoming soundings, fixed-endpoint TLS HTTP client |

@@ -63,7 +63,7 @@ class CadCfdBridgeMixin:
         options = Su2Options.model_validate_json(options_json)
         if self._su2_root is None:
             raise ValueError("SU2 작업 폴더가 없습니다.")
-        job = Su2Job(self._su2_root / uuid4().hex)
+        job = Su2Job(self._su2_root / uuid4().hex, self._su2_root.parent / "tools")
         with self._su2_lock:
             if self._su2_job is not None:
                 raise ValueError("다른 SU2 해석이 진행 중입니다.")

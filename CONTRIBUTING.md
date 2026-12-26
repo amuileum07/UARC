@@ -37,8 +37,9 @@ root) and `uv run --locked uarc --dev-url http://localhost:5173` in another
 (`backend/`).
 
 Optional CAD/CFD work (whole-rocket STEP recognition and local SU2 solving)
-additionally uses `--with cadquery-ocp-novtk==8.0.1.1.0 --with gmsh` and
-`SU2_RUN` pointing to a local SU2 8.x `bin/` directory; see
+additionally uses `--with cadquery-ocp-novtk==8.0.1.1.0 --with gmsh`. SU2 is
+installed on the first solve or by `uarc-data install-su2`; `SU2_RUN` selects
+another SU2 8.x `bin/` directory. See
 [docs/STEP_ROCKET_KO.md](docs/STEP_ROCKET_KO.md). Core CI runs without those
 optional dependencies, so any test requiring `OCP`, `gmsh`, or `SU2_CFD` must
 skip cleanly when absent.
