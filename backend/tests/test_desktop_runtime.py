@@ -4,16 +4,19 @@ import ctypes
 import os
 import sys
 import tempfile
+import threading
 import unittest
 from http.client import HTTPConnection
 from pathlib import Path
 from queue import Queue
+from threading import Event
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from app.desktop_runtime import (
     _glibcxx_version,
     encode_webview_url,
+    end_calls_on_close,
     log_webview_document,
     open_external_url,
     prepare_desktop_runtime,
@@ -244,6 +247,56 @@ class WebviewURLTests(unittest.TestCase):
         window.real_url = None
         encode_webview_url(window, "wkwebview")
         self.assertIsNone(window.real_url)
+
+    def _window(self, evaluate_js):
+        from webview.window import Window
+
+        api = SimpleNamespace(preview=lambda: {"ok": True})
+        window = Window("main", "UARC", url="http://127.0.0.1:1/", js_api=api)
+        window.gui = SimpleNamespace(renderer="wkwebview", evaluate_js=evaluate_js)
+        for name in ("shown", "before_load", "_pywebviewready", "loaded"):
+            getattr(window.events, name).set()
+        return window
+
+    def test_a_reply_pending_when_the_window_closes_does_not_keep_the_process(self):
+        from webview.util import js_bridge_call
+
+        asked, answer = Event(), Event()
+        self.addCleanup(answer.set)
+
+        def silent(*_):
+            # Cocoa waits like this once its event loop has stopped.
+            asked.set()
+            answer.wait()
+
+        window = self._window(silent)
+        end_calls_on_close(window)
+        before = set(threading.enumerate())
+        js_bridge_call(window, "preview", [], "1")
+        self.assertTrue(asked.wait(5))
+        # Python joins every non-daemon thread before the process can exit.
+        blocking = [t for t in set(threading.enumerate()) - before if not t.daemon]
+        self.assertEqual(len(blocking), 1)
+        blocking[0].join(0.3)
+        self.assertTrue(blocking[0].is_alive(), "An open window must be waited for")
+        window.events.closed.set()
+        blocking[0].join(5)
+        self.assertFalse(blocking[0].is_alive())
+        self.assertIsNone(window.run_js("late()"))
+
+    def test_calls_in_an_open_window_keep_their_values_and_errors(self):
+        from webview.errors import JavascriptException
+
+        replies = Queue()
+        window = self._window(lambda *_: replies.get_nowait())
+        end_calls_on_close(window)
+        replies.put({"answer": 42})
+        self.assertEqual(window.evaluate_js("value"), {"answer": 42})
+        replies.put("ran")
+        self.assertEqual(window.run_js("value"), "ran")
+        replies.put({"pywebviewJavascriptError420": True, "message": "broken"})
+        with self.assertRaises(JavascriptException):
+            window.evaluate_js("broken()")
 
     def test_debug_log_records_the_actual_document_and_bridge_state(self):
         details = {"url": "http://127.0.0.1:8123/missing", "title": "Error: 404"}

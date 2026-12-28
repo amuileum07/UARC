@@ -11,6 +11,7 @@ from app.desktop_runtime import (
     attach_history_events,
     attach_ui_check,
     encode_webview_url,
+    end_calls_on_close,
     log_webview_document,
     prepare_desktop_runtime,
 )
@@ -124,6 +125,7 @@ def main() -> None:
                     width=1280,
                     height=800,
                 )
+                end_calls_on_close(window)
                 window.events.initialized += encode_webview_url
                 window.events.loaded += restore_native_output
                 stop_history_events = attach_history_events(

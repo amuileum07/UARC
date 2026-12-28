@@ -18,6 +18,8 @@ Portable desktop builds for Windows x64, Linux x64 and macOS Apple Silicon.
   5–95% range.
 - **Rail exit speed and maximum ascent acceleration** in the flight results.
 - **Undo and redo**, and an **English interface** next to Korean.
+- **Closing on macOS.** The app no longer stays running in the background when its
+  window closes while a calculation is returning its result.
 
 See the [comparison with real flights](https://github.com/amuileum07/UARC/blob/v0.7.0/docs/VALIDATION.md).
 

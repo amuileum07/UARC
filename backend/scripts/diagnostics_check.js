@@ -39,7 +39,10 @@
     try { await api.validate_config("environment", "{}"); }
     catch { rejected = true; }
     if (!rejected) throw Error("Invalid IPC input unexpectedly passed validation");
-    return {ok: true, phase, kinds: [...received]};
+    // Keep bridge replies pending until the window is gone: the process must exit anyway.
+    setInterval(() => void api.get_example_design().catch(() => {}), 1);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    return {ok: true, phase, kinds: [...received], calls_until_close: true};
   } catch (error) {
     return {ok: false, phase, error: String(error), kinds: [...received]};
   } finally {

@@ -1862,3 +1862,21 @@ Single-stage/axis-centered geometry, the 64-component limit and Python 3.13.x
 native packaging support remain explicit boundaries. Unsupported stages/pods and
 off-axis design surfaces already fail validation. No staging physics, new Python
 support range or runtime-library migration is implied by this performance work.
+
+## macOS exit with a pending bridge reply (2026-12-29)
+
+[Release run 52350487382](https://github.com/amuileum07/UARC/actions/runs/52350487382)
+at `3440e97` passed every job except macOS arm64, whose `diagnostics` phase did not
+exit within 180 seconds. Its report was `ok`, and the application log ended normally:
+`preview_design` completed at 17:53:01.954, the native event loop stopped at 01.958
+and `Application stopped` followed. Nothing was published.
+
+pywebview 6.2.1 returns each bridge result with `evaluate_js()` on a non-daemon
+thread. Its Cocoa backend waits for the answer without a limit, so a window that
+closes first leaves a thread that Python joins forever. A stand-in window that never
+answers reproduced this locally with pywebview's own `js_bridge_call`; the hang itself
+was not reproduced on a Mac. v0.6.0 has the same path and passed by timing.
+
+`end_calls_on_close` now stops waiting once the window's `closed` event is set. The
+diagnostics phase issues bridge calls until the window disappears, on all three
+platforms. The Windows app exited normally in this situation with and without the change.

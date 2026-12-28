@@ -8,6 +8,7 @@ import subprocess
 import sys
 import sysconfig
 import webbrowser
+from functools import wraps
 from pathlib import Path
 from socketserver import TCPServer
 from threading import Event, Lock, Thread
@@ -54,6 +55,44 @@ def attach_history_events(window, changed: Event):
     window.events.loaded += start
     window.events.closed += stop
     return stop
+
+
+def end_calls_on_close(window) -> None:
+    """Stop waiting for JavaScript once the window is gone, so the process can exit.
+
+    pywebview returns every bridge result through evaluate_js() on a non-daemon
+    thread, and its backends wait for the page's answer without a limit. On macOS a
+    window that closes in between never answers, so Python joins that thread forever.
+    """
+    closed = window.events.closed
+
+    def bounded(call):
+        @wraps(call)
+        def run(*args, **kwargs):
+            done = Event()
+            outcome = {}
+
+            def work():
+                try:
+                    outcome["value"] = call(*args, **kwargs)
+                except Exception as error:
+                    outcome["error"] = error
+                finally:
+                    done.set()
+
+            # Only this daemon thread can stay behind in the native backend.
+            Thread(target=work, name="webview-call", daemon=True).start()
+            while not done.wait(0.1):
+                if closed.is_set():
+                    return None
+            if "error" in outcome:
+                raise outcome["error"]
+            return outcome["value"]
+
+        return run
+
+    window.evaluate_js = bounded(window.evaluate_js)
+    window.run_js = bounded(window.run_js)
 
 
 class _LoopbackWSGIServer(WSGIServer):
