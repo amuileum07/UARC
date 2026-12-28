@@ -22,7 +22,7 @@ export const runStateLabels: Record<string, string> = {
   cancelling: "취소 중",
   succeeded: "완료",
   failed: "실패",
-  cancelled: "취소",
+  cancelled: "취소됨",
   timed_out: "시간 초과",
   interrupted: "중단",
 };

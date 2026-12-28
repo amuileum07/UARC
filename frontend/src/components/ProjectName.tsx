@@ -1,3 +1,4 @@
+import { t } from "../lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useWorkspace } from "../workspace";
@@ -26,8 +27,8 @@ export function ProjectName() {
     <input
       ref={input}
       className="project-name-input"
-      aria-label="로켓 프로젝트 이름"
-      title="Enter로 적용 · Esc로 취소"
+      aria-label={t("로켓 프로젝트 이름")}
+      title={t("Enter로 적용 · Esc로 취소")}
       defaultValue={w.design.name}
       required
       maxLength={128}
@@ -61,8 +62,8 @@ export function ProjectName() {
       ref={button}
       type="button"
       className="project-name-button"
-      aria-label={`${w.design.name} · 이름 변경`}
-      title="클릭하여 프로젝트 이름 변경"
+      aria-label={t("{0} · 이름 변경", w.design.name)}
+      title={t("클릭하여 프로젝트 이름 변경")}
       onClick={() => {
         finished.current = false;
         setEditing(true);

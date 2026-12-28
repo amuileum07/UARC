@@ -1,3 +1,4 @@
+import { translateMessage } from "./i18n.ts";
 import type {
   ArduinoInstall,
   AssemblyCheck,
@@ -128,17 +129,36 @@ declare global {
   }
 }
 
+/** Show the engine's errors in the chosen language, keeping their type. */
+function translateErrors(api: DesktopApi): DesktopApi {
+  return new Proxy(api, {
+    get(target, key) {
+      const method = Reflect.get(target, key);
+      if (typeof method !== "function") return method;
+      return async (...args: unknown[]) => {
+        try {
+          return await method.apply(target, args);
+        } catch (error) {
+          if (error instanceof Error)
+            error.message = translateMessage(error.message);
+          throw error;
+        }
+      };
+    },
+  });
+}
+
 export function desktopApi(): Promise<DesktopApi> {
   // pywebview may publish an empty API object before registering its methods.
   if (window.pywebview?.api && Object.keys(window.pywebview.api).length)
-    return Promise.resolve(window.pywebview.api);
+    return Promise.resolve(translateErrors(window.pywebview.api));
   return new Promise((resolve, reject) => {
     const ready = () => {
       if (!window.pywebview?.api || !Object.keys(window.pywebview.api).length)
         return;
       clearTimeout(timeout);
       window.removeEventListener("pywebviewready", ready);
-      resolve(window.pywebview.api);
+      resolve(translateErrors(window.pywebview.api));
     };
     const timeout = setTimeout(() => {
       window.removeEventListener("pywebviewready", ready);

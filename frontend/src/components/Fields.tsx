@@ -1,3 +1,4 @@
+import { t } from "../lib/i18n";
 import { useEffect, useId, useState } from "react";
 import { useWorkspaceActions } from "../workspace";
 
@@ -28,7 +29,10 @@ export function NumberField({
     if (!focused || readOnly) setText(String(value));
   }, [value, focused, readOnly]);
   useEffect(() => {
-    fieldIssue(`field:${id}`, valid ? "" : `${label}: 유효한 수를 입력하세요.`);
+    fieldIssue(
+      `field:${id}`,
+      valid ? "" : t("{0}: 유효한 수를 입력하세요.", label),
+    );
     return () => fieldIssue(`field:${id}`, "");
   }, [valid, id, label, fieldIssue]);
   return (
@@ -57,7 +61,9 @@ export function NumberField({
         />
         <small>{unit}</small>
       </span>
-      {!valid && <small className="field-error">유효한 수를 입력하세요.</small>}
+      {!valid && (
+        <small className="field-error">{t("유효한 수를 입력하세요.")}</small>
+      )}
     </label>
   );
 }

@@ -1,3 +1,4 @@
+import { t } from "../../lib/i18n.ts";
 import * as Cesium from "cesium";
 import type { TerrainGrid } from "../../lib/types";
 import { webglContextAttributes } from "../../lib/webgl";
@@ -63,7 +64,7 @@ export function attachImageryLayer(
   if (imagery !== "none") {
     if (imagery === "vworld" && !vworldKey) {
       onError(
-        "VWorld API 키를 입력하고 연결을 누르세요. 고도 자료는 유지됩니다.",
+        t("VWorld API 키를 입력하고 연결을 누르세요. 고도 자료는 유지됩니다."),
       );
       viewer.scene.requestRender();
       return undefined;
@@ -74,7 +75,9 @@ export function attachImageryLayer(
             url: `https://api.vworld.kr/req/wmts/1.0.0/${encodeURIComponent(vworldKey)}/Satellite/{z}/{y}/{x}.jpeg`,
             maximumLevel: 19,
             credit: new Cesium.Credit(
-              '<a href="https://www.vworld.kr/">공간정보 오픈플랫폼 VWorld</a>',
+              t(
+                '<a href="https://www.vworld.kr/">공간정보 오픈플랫폼 VWorld</a>',
+              ),
               true,
             ),
           })
@@ -89,8 +92,10 @@ export function attachImageryLayer(
     removeError = provider.errorEvent.addEventListener(() =>
       onError(
         imagery === "vworld"
-          ? "VWorld 배경 요청 실패. API 키·WMTS 권한·등록 서비스 주소를 확인하세요. 고도 자료는 유지됩니다."
-          : "배경 지도 연결 실패. 고도 자료·좌표·궤적은 별도로 표시됩니다.",
+          ? t(
+              "VWorld 배경 요청 실패. API 키·WMTS 권한·등록 서비스 주소를 확인하세요. 고도 자료는 유지됩니다.",
+            )
+          : t("배경 지도 연결 실패. 고도 자료·좌표·궤적은 별도로 표시됩니다."),
       ),
     );
     const layer = viewer.imageryLayers.addImageryProvider(provider);
@@ -137,7 +142,7 @@ export function renderMapEntities(
       disableDepthTestDistance: Infinity,
     },
     label: {
-      text: result ? "실행 발사점" : "발사점",
+      text: result ? t("실행 발사점") : t("발사점"),
       font: "12px sans-serif",
       pixelOffset: new Cesium.Cartesian2(0, -18),
       fillColor: Cesium.Color.BLACK,
@@ -221,7 +226,7 @@ export function renderMapEntities(
         disableDepthTestDistance: Infinity,
       },
       label: {
-        text: "예측 착륙",
+        text: t("예측 착륙"),
         font: "12px sans-serif",
         pixelOffset: new Cesium.Cartesian2(0, -20),
         showBackground: true,

@@ -1,3 +1,4 @@
+import { t } from "./i18n.ts";
 import type {
   ComponentMassProperties,
   DesignReport,
@@ -5,6 +6,8 @@ import type {
   ResolvedPose,
   RocketDesign,
 } from "./types";
+
+import { partDefinition } from "./parts.ts";
 
 export type Anchor = "aft" | "center" | "fore";
 export function station(part: ComponentMassProperties, anchor: Anchor): number {
@@ -32,7 +35,7 @@ const offsetOf = (part: Component): [number, number] =>
 
 /** Tubes and aerodynamic surfaces stay on the body axis. */
 export function axialOnly(part: Component): boolean {
-  return "surface" in part || part.component_type === "body_tube";
+  return partDefinition(part).airframe;
 }
 
 export function placed(part: Component, pose: ResolvedPose): Component {
@@ -99,7 +102,7 @@ export function createJoint(
   const own = report.components.find((c) => c.id === id);
   const base = report.components.find((c) => c.id === targetId);
   if (!part || !target || !own || !base)
-    throw new Error("구속할 부품을 찾을 수 없습니다.");
+    throw new Error(t("구속할 부품을 찾을 수 없습니다."));
   const [x, y] = offsetOf(part);
   const [x0, y0] = offsetOf(target);
   const anchor = previous?.anchor ?? "aft";

@@ -51,7 +51,26 @@ The workspace includes component/material/motor editing, SVG and Three.js rocket
 views, a Cesium site map, saved design snapshots, job status/cancellation, result
 charts, CSV export, and synchronized trajectory time selection. Advanced input
 and thrust curves can be edited in the validated JSON panel. Save with Ctrl+S;
-run with F5. Tabs can be rearranged and the layout can be reset.
+run with F5. Undo and redo design changes with Ctrl+Z and Ctrl+Y (or
+Ctrl+Shift+Z); one typing session in a field is one step. Automatic terrain and
+weather updates add no undo step. Tabs can be rearranged and the layout can be reset. A closed panel
+reopens in its usual place from **보기**.
+
+When a run is not possible, the header states why next to the disabled run
+button; click the reason to open **작업 · 문제**. The status bar shows the same
+state. Failed actions such as saving or importing appear above the status bar
+until dismissed, even when **작업 · 문제** is closed.
+
+The rocket view always shows the center of pressure at Mach 0.3 and the stability
+margin from ignition to burnout: motor-inclusive CG minus CP, divided by the
+largest diameter. A negative margin, a margin below 1 cal, or a design without a
+usable CP adds a warning to the header without blocking the run.
+
+The list at the right end of the navigation bar switches between Korean and
+English without losing open edits. This guide names controls in Korean, the
+default. Material library names and notes, saved design names and avionics bench
+reports keep their original text, and validation details from Pydantic are in
+English.
 
 Under **프로젝트 → 비행 설정**, enable **몬테카를로 분석** for additional
 flights or select individual instruments under **센서 기록 · 기준 비행**.
@@ -137,7 +156,9 @@ The editor has **위치 · 지형** and **시각 · 기상** tabs. Search Korean
 names or road addresses with Photon/OpenStreetMap, select a result, or enable
 **지도에서 발사점 선택** and click the globe. Escape cancels picking; coordinate
 inputs provide a keyboard alternative. Selections use WGS84 and invalidate the
-previous terrain/geoid data. New editor projects default to **발사 고도 설정 →
+previous terrain/geoid data. New editor projects start at UNIST in the
+`Asia/Seoul` timezone; change the site before planning a launch elsewhere. They
+default to **발사 고도 설정 →
 지형 + 발사대 · 자동**: loading terrain sets the launch height to the sampled
 surface plus the pad height and adopts its vertical reference. Changing the pad
 height, location, or terrain recalculates it before online weather is requested.

@@ -8,7 +8,7 @@ import {
   variants,
   fieldUnit,
 } from "./forms.ts";
-import { createComponent, createMotor, createTank } from "./templates.ts";
+import { createMotor, createTank } from "./templates.ts";
 import { editDesign } from "./edit.ts";
 
 test("backend schema refs, nullable choices, fixed tuple variants and defaults remain distinct", () => {
@@ -89,19 +89,6 @@ test("variant templates cover all serializable motors/surfaces and preserve comm
     const motor = createMotor(kind, old);
     assert.equal(motor.motor_type, kind);
     assert.deepEqual(motor.thrust_source, old.thrust_source);
-  }
-  for (const kind of [
-    "body_tube",
-    "mass",
-    "parachute",
-    "nose",
-    "tail",
-    "trapezoidal_fins",
-    "elliptical_fins",
-  ]) {
-    const part = createComponent(kind, "part", "stock");
-    assert.equal(part.id, "part");
-    if ("surface" in part) assert.equal(part.surface.surface_type, kind);
   }
   assert.equal(createTank().liquid_mass.length, 2);
   assert.equal(fieldUnit("dry_inertia"), "kg·m²");

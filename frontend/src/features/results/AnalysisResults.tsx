@@ -1,3 +1,4 @@
+import { t, useLanguage } from "../../lib/i18n";
 import { memo } from "react";
 import { landingPlot, sensorOptions } from "../../lib/analysis";
 import { desktopApi } from "../../lib/bridge";
@@ -18,15 +19,15 @@ function Dispersion({ report }: { report: MonteCarloReport }) {
       <div className="dispersion">
         <div className="distribution-table">
           <table>
-            <caption>관측된 비행 사건별 분포 (m)</caption>
+            <caption>{t("관측된 비행 사건별 분포 (m)")}</caption>
             <thead>
               <tr>
-                <th scope="col">항목</th>
-                <th scope="col">표본 수</th>
-                <th scope="col">평균</th>
-                <th scope="col">표준편차</th>
+                <th scope="col">{t("항목")}</th>
+                <th scope="col">{t("표본 수")}</th>
+                <th scope="col">{t("평균")}</th>
+                <th scope="col">{t("표준편차")}</th>
                 <th scope="col">5%</th>
-                <th scope="col">중앙값</th>
+                <th scope="col">{t("중앙값")}</th>
                 <th scope="col">95%</th>
               </tr>
             </thead>
@@ -35,7 +36,7 @@ function Dispersion({ report }: { report: MonteCarloReport }) {
                 const stats = report[key];
                 return (
                   <tr key={key}>
-                    <th scope="row">{name}</th>
+                    <th scope="row">{t(name)}</th>
                     <td>{stats?.count ?? 0}</td>
                     {stats ? (
                       <>
@@ -46,7 +47,7 @@ function Dispersion({ report }: { report: MonteCarloReport }) {
                         <td>{stats.p95.toFixed(2)}</td>
                       </>
                     ) : (
-                      <td colSpan={5}>관측값 없음</td>
+                      <td colSpan={5}>{t("관측값 없음")}</td>
                     )}
                   </tr>
                 );
@@ -59,7 +60,10 @@ function Dispersion({ report }: { report: MonteCarloReport }) {
             className="landing-plot"
             viewBox="0 0 320 208"
             role="img"
-            aria-label={`발사점 기준 착륙 위치 ${plot.points.length}개, 동쪽과 북쪽 좌표(m)`}
+            aria-label={t(
+              "발사점 기준 착륙 위치 {0}개, 동쪽과 북쪽 좌표(m)",
+              plot.points.length,
+            )}
           >
             <rect
               x="65"
@@ -76,7 +80,7 @@ function Dispersion({ report }: { report: MonteCarloReport }) {
               {plot.south.toFixed(2)}
             </text>
             <text x="60" y="94" textAnchor="end">
-              북쪽 (m)
+              {t("북쪽 (m)")}
             </text>
             <text x="65" y="180" textAnchor="middle">
               {plot.west.toFixed(2)}
@@ -85,19 +89,27 @@ function Dispersion({ report }: { report: MonteCarloReport }) {
               {plot.east.toFixed(2)}
             </text>
             <text x="175" y="198" textAnchor="middle">
-              동쪽 (m)
+              {t("동쪽 (m)")}
             </text>
             {plot.points.map(({ trial, x, y, px, py }) => (
               <circle key={trial} cx={px} cy={py} r="3" opacity="0.7">
-                <title>{`${trial}회 · 동쪽 ${x.toFixed(2)} m · 북쪽 ${y.toFixed(2)} m`}</title>
+                <title>
+                  {t(
+                    "{0}회 · 동쪽 {1} m · 북쪽 {2} m",
+                    trial,
+                    x.toFixed(2),
+                    y.toFixed(2),
+                  )}
+                </title>
               </circle>
             ))}
           </svg>
         )}
       </div>
       <p className="caption">
-        기준 비행은 통계에서 제외합니다. 5%와 95%는 각 항목의 백분위수입니다.
-        최고점 또는 착륙에 도달하지 않은 비행은 해당 항목에서 제외합니다.
+        {t(
+          "기준 비행은 통계에서 제외합니다. 5%와 95%는 각 항목의 백분위수입니다. 최고점 또는 착륙에 도달하지 않은 비행은 해당 항목에서 제외합니다.",
+        )}
       </p>
     </>
   );
@@ -110,6 +122,7 @@ export const AnalysisResults = memo(function AnalysisResults({
   runId: string;
   summary: FlightSummary;
 }) {
+  useLanguage(); // memo() would otherwise keep the previous language.
   const { act } = useWorkspaceActions();
   const { monte_carlo: report, sensor_samples: devices } = summary;
   function exportData(source: "monte_carlo" | "sensors") {
@@ -122,10 +135,10 @@ export const AnalysisResults = memo(function AnalysisResults({
       {report && (
         <section>
           <div className="panel-toolbar">
-            <h2>몬테카를로 · {report.trials.length}회</h2>
-            <span>시드 {report.settings.seed ?? 0}</span>
+            <h2>{t("몬테카를로 · {0}회", report.trials.length)}</h2>
+            <span>{t("시드 {0}", report.settings.seed ?? 0)}</span>
             <button type="button" onClick={() => exportData("monte_carlo")}>
-              표본별 CSV 내보내기
+              {t("표본별 CSV 내보내기")}
             </button>
           </div>
           <Dispersion report={report} />
@@ -133,15 +146,22 @@ export const AnalysisResults = memo(function AnalysisResults({
       )}
       {devices && devices.length > 0 && (
         <div className="panel-toolbar">
-          <h2>기준 비행 센서</h2>
+          <h2>{t("기준 비행 센서")}</h2>
           {devices.map(({ kind, sampling_rate_hz, rows }) => (
             <span key={kind}>
-              {sensorOptions.find((item) => item.kind === kind)?.label ?? kind}{" "}
-              · {sampling_rate_hz} Hz · {rows}개
+              {t(
+                "{0} · {1} Hz · {2}개",
+                t(
+                  sensorOptions.find((item) => item.kind === kind)?.label ??
+                    kind,
+                ),
+                sampling_rate_hz,
+                rows,
+              )}
             </span>
           ))}
           <button type="button" onClick={() => exportData("sensors")}>
-            센서 CSV 내보내기
+            {t("센서 CSV 내보내기")}
           </button>
         </div>
       )}

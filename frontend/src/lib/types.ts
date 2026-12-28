@@ -123,6 +123,8 @@ export type CompressibleGeometry = {
 export type DesignPreview = {
   simulation: SimulationConfig;
   mass_properties: DesignReport;
+  stability: StabilityReport | null;
+  stability_error?: string;
 };
 
 export type DesignReport = {
@@ -870,6 +872,23 @@ export type SolidMotorConfig = {
   throat_radius?: number;
   only_radial_burn?: boolean;
   motor_type?: "solid";
+};
+
+export type StabilityPoint = {
+  center_of_mass_m: number;
+  margin_calibers: number | null;
+};
+
+export type StabilityReport = {
+  mach: number;
+  reference_diameter_m: number;
+  includes_motor: boolean;
+  center_of_pressure_m: number | null;
+  lift_slope_per_rad: number;
+  ignition: StabilityPoint;
+  burnout: StabilityPoint;
+  minimum_margin_calibers: number | null;
+  status: "stable" | "marginal" | "unstable" | "undefined";
 };
 
 export type StepAirframe = {

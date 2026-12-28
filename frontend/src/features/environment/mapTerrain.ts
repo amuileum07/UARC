@@ -1,3 +1,4 @@
+import { t } from "../../lib/i18n.ts";
 import * as Cesium from "cesium";
 import { terrainTile } from "../../lib/terrain.ts";
 import type { TerrainGrid } from "../../lib/types";
@@ -115,7 +116,9 @@ export function terrainProvider(
 ): Cesium.CustomHeightmapTerrainProvider {
   if (grid.heights.some((row) => row.some((height) => height === null)))
     throw new Error(
-      "결측 고도가 있어 3D 지형을 만들 수 없습니다. 위치·조회 반경을 바꿔 다시 가져오세요.",
+      t(
+        "결측 고도가 있어 3D 지형을 만들 수 없습니다. 위치·조회 반경을 바꿔 다시 가져오세요.",
+      ),
     );
   const tilingScheme = new Cesium.GeographicTilingScheme();
   return heightmapProvider({
@@ -125,7 +128,9 @@ export function terrainProvider(
     credit:
       grid.provider === "aws"
         ? new Cesium.Credit(
-            'Terrain Tiles · USGS and contributors · <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">출처·이용 조건</a>',
+            t(
+              'Terrain Tiles · USGS and contributors · <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">출처·이용 조건</a>',
+            ),
             true,
           )
         : grid.provider === "opentopography"

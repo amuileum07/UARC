@@ -1,3 +1,4 @@
+import { t } from "../../lib/i18n";
 import { useState } from "react";
 import { desktopApi } from "../../lib/bridge";
 import { runStateLabels } from "../../lib/telemetry";
@@ -38,7 +39,7 @@ export function TerrainMap() {
     <section className="view-panel">
       <div className="panel-toolbar">
         <label>
-          표시 자료{" "}
+          {t("표시 자료")}{" "}
           <select
             value={w.mapMode}
             onChange={(event) => {
@@ -48,13 +49,13 @@ export function TerrainMap() {
               );
             }}
           >
-            <option value="design">편집 중인 발사장</option>
+            <option value="design">{t("편집 중인 발사장")}</option>
             <option value="result" disabled={!w.result}>
-              선택 실행 결과
+              {t("선택 실행 결과")}
             </option>
           </select>
         </label>
-        <fieldset className="segmented" aria-label="지도 보기">
+        <fieldset className="segmented" aria-label={t("지도 보기")}>
           {(["2D", "3D"] as const).map((view) => (
             <button
               type="button"
@@ -67,11 +68,11 @@ export function TerrainMap() {
           ))}
         </fieldset>
         <button type="button" disabled={!map.ready} onClick={map.frameSite}>
-          발사장 맞춤
+          {t("발사장 맞춤")}
         </button>
         {result && (
           <button type="button" disabled={!map.ready} onClick={map.frameAll}>
-            전체 궤적
+            {t("전체 궤적")}
           </button>
         )}
         <label>
@@ -80,7 +81,7 @@ export function TerrainMap() {
             checked={showGrid}
             onChange={(event) => setShowGrid(event.target.checked)}
           />{" "}
-          고도 격자
+          {t("고도 격자")}
         </label>
         <button
           type="button"
@@ -90,10 +91,10 @@ export function TerrainMap() {
             w.setPickingSite(!w.pickingSite);
           }}
         >
-          {w.pickingSite ? "선택 취소 · Esc" : "발사점 선택"}
+          {w.pickingSite ? t("선택 취소 · Esc") : t("발사점 선택")}
         </button>
         <label>
-          배경 지도{" "}
+          {t("배경 지도")}{" "}
           <select
             value={imagery}
             onChange={(event) => {
@@ -107,15 +108,15 @@ export function TerrainMap() {
                 });
             }}
           >
-            <option value="none">없음</option>
+            <option value="none">{t("없음")}</option>
             <option value="osm">OpenStreetMap</option>
-            <option value="vworld">VWorld · 위성영상 · API 키</option>
+            <option value="vworld">{t("VWorld · 위성영상 · API 키")}</option>
           </select>
         </label>
         {imagery === "vworld" && (
           <>
             <label>
-              VWorld API 키{" "}
+              {t("VWorld API 키")}{" "}
               <input
                 type="password"
                 autoComplete="off"
@@ -130,7 +131,7 @@ export function TerrainMap() {
               disabled={!vworldDraft.trim()}
               onClick={() => w.setVworldKey(vworldDraft.trim())}
             >
-              연결
+              {t("연결")}
             </button>
             <button
               type="button"
@@ -140,21 +141,23 @@ export function TerrainMap() {
                 })
               }
             >
-              키 발급 사이트
+              {t("키 발급 사이트")}
             </button>
           </>
         )}
       </div>
       {imagery === "vworld" && (
         <p className="caption">
-          키는 현재 앱 메모리에서만 사용합니다. VWorld에서 등록한 서비스
-          URL·허용 도메인과 이 앱의 실행 주소가 맞아야 합니다.
+          {t(
+            "키는 현재 앱 메모리에서만 사용합니다. VWorld에서 등록한 서비스 URL·허용 도메인과 이 앱의 실행 주소가 맞아야 합니다.",
+          )}
         </p>
       )}
       {w.pickingSite && (
         <p className="notice" role="status">
-          지표면을 클릭하면 발사점으로 지정합니다. 발사 고도는 유지됩니다. 취소:
-          Esc.
+          {t(
+            "지표면을 클릭하면 발사점으로 지정합니다. 발사 고도는 유지됩니다. 취소: Esc.",
+          )}
         </p>
       )}
       {[
@@ -173,19 +176,26 @@ export function TerrainMap() {
         ))}
       {map.renderError && (
         <button type="button" onClick={map.retryViewer}>
-          지도 다시 시작
+          {t("지도 다시 시작")}
         </button>
       )}
       {waiting && (
         <p className="empty" role="status">
           {w.selectedRun
-            ? `실행 ${w.selectedRun.slice(0, 8)} · ${runStateLabels[w.selectedRunState ?? ""] || "상태 확인 중"}${w.selectedRunState === "succeeded" ? " · 궤적 불러오는 중…" : ""}`
-            : "실행 이력에서 결과를 선택하세요."}
+            ? t(
+                "실행 {0} · {1}{2}",
+                w.selectedRun.slice(0, 8),
+                t(runStateLabels[w.selectedRunState ?? ""] || "상태 확인 중"),
+                w.selectedRunState === "succeeded"
+                  ? t(" · 궤적 불러오는 중…")
+                  : "",
+              )
+            : t("실행 이력에서 결과를 선택하세요.")}
         </p>
       )}
       {w.terrainBusy && (
         <p className="caption map-status" role="status">
-          AWS/선택한 소스의 계산용 고도를 가져오는 중…
+          {t("AWS/선택한 소스의 계산용 고도를 가져오는 중…")}
         </p>
       )}
       <div
@@ -194,72 +204,93 @@ export function TerrainMap() {
         hidden={waiting}
         data-picking={w.pickingSite}
         role="img"
-        aria-label="발사장 지형과 비행 궤적"
+        aria-label={t("발사장 지형과 비행 궤적")}
       />
       {!waiting && (
         <details className="map-info">
           <summary>
-            지도 정보 · 도움말
-            {map.streamFallback ? " · 일부 낮은 해상도 지형" : ""}
-            {map.heightApproximate ? " · 고도 기준 미확인" : ""}
+            {t(
+              "지도 정보 · 도움말{0}{1}",
+              map.streamFallback ? t(" · 일부 낮은 해상도 지형") : "",
+              map.heightApproximate ? t(" · 고도 기준 미확인") : "",
+            )}
           </summary>
           {result && (
             <p className="caption" role="status">
-              실행 {result.runId.slice(0, 8)} · {mode} 궤적 · 선택 시간{" "}
-              {w.time.toFixed(2)} s · 당시 발사 환경·고도 자료 사용
-              {result.telemetry.decimated ? " · 간추린 궤적" : ""}
+              {t(
+                "실행 {0} · {1} 궤적 · 선택 시간 {2} s · 당시 발사 환경·고도 자료 사용{3}",
+                result.runId.slice(0, 8),
+                mode,
+                w.time.toFixed(2),
+                result.telemetry.decimated ? t(" · 간추린 궤적") : "",
+              )}
             </p>
           )}
           <p className="caption">
             {env.latitude.toFixed(5)}°, {env.longitude.toFixed(5)}° ·{" "}
             {map.terrainError
-              ? "3D 지형 사용 불가 · 타원체 표면 표시"
+              ? t("3D 지형 사용 불가 · 타원체 표면 표시")
               : grid
-                ? `${mode === "3D" ? "3D 지형 · 높이 배율 1× · " : ""}${grid.source.split(";")[0]} · 고도 ${map.terrainRange} · 표본 간격 ${grid.sampling_distance_m.toFixed(0)} m · ${streamAWS ? "경계 밖 AWS 참고 지형" : "격자 밖 기준 타원체"}`
+                ? t(
+                    "{0}{1} · 고도 {2} · 표본 간격 {3} m · {4}",
+                    mode === "3D" ? t("3D 지형 · 높이 배율 1× · ") : "",
+                    grid.source.split(";")[0],
+                    map.terrainRange,
+                    grid.sampling_distance_m.toFixed(0),
+                    streamAWS
+                      ? t("경계 밖 AWS 참고 지형")
+                      : t("격자 밖 기준 타원체"),
+                  )
                 : streamAWS
-                  ? "AWS 주변 지형 · 계산용 고도 영역 없음"
-                  : "고도 자료 없음 · 타원체 표면 표시"}
+                  ? t("AWS 주변 지형 · 계산용 고도 영역 없음")
+                  : t("고도 자료 없음 · 타원체 표면 표시")}
             {map.heightApproximate
-              ? " · 고도 기준/N 미확인: 3D 절대 높이는 근사 표시"
+              ? t(" · 고도 기준/N 미확인: 3D 절대 높이는 근사 표시")
               : ""}
           </p>
           {streamAWS && (
             <p className="caption">
-              AWS 실제 고도 · 높이 배율 1×. 경계 안은 저장된 계산용 고도, 경계
-              밖은 주변 지형 표시입니다. 사진처럼 보이는 표면은 VWorld
-              위성영상을 추가하세요.
+              {t(
+                "AWS 실제 고도 · 높이 배율 1×. 경계 안은 저장된 계산용 고도, 경계 밖은 주변 지형 표시입니다. 사진처럼 보이는 표면은 VWorld 위성영상을 추가하세요.",
+              )}
             </p>
           )}
           {streamAWS && map.streamFallback && (
             <p className="caption" role="status">
-              일부 AWS 주변 지형은 정상적인 낮은 해상도 자료로 표시합니다.
-              저장된 계산용 고도는 유지됩니다.
+              {t(
+                "일부 AWS 주변 지형은 정상적인 낮은 해상도 자료로 표시합니다. 저장된 계산용 고도는 유지됩니다.",
+              )}
             </p>
           )}
           {imagery === "none" && (
             <p className="caption">
-              배경 지도 꺼짐 · 도로·지명은 OpenStreetMap, 위성영상은 VWorld를
-              선택하세요.
+              {t(
+                "배경 지도 꺼짐 · 도로·지명은 OpenStreetMap, 위성영상은 VWorld를 선택하세요.",
+              )}
             </p>
           )}
           {!grid && !streamAWS && (
             <p className={mode === "3D" ? "notice" : "caption"} role="status">
-              고도 자료가 없어 산·계곡이 표시되지 않습니다. 발사 환경 →
-              위치·지형에서 고도 자료를 가져오세요. 온라인 배경 지도에는 지형
-              높이가 포함되지 않습니다.
+              {t(
+                "고도 자료가 없어 산·계곡이 표시되지 않습니다. 발사 환경 → 위치·지형에서 고도 자료를 가져오세요. 온라인 배경 지도에는 지형 높이가 포함되지 않습니다.",
+              )}
             </p>
           )}
           <p className="caption">
-            이동: 드래그 · 확대/축소: 휠 · 3D 회전/기울기: Ctrl+드래그 또는
-            가운데 버튼. 시점은 발사장 맞춤으로 복원합니다.
+            {t(
+              "이동: 드래그 · 확대/축소: 휠 · 3D 회전/기울기: Ctrl+드래그 또는 가운데 버튼. 시점은 발사장 맞춤으로 복원합니다.",
+            )}
           </p>
           {result?.summary.landed && (
             <p className="caption">
-              예측 착륙 {result.summary.impact_latitude?.toFixed(6)}°,{" "}
-              {result.summary.impact_longitude?.toFixed(6)}° ·{" "}
-              {result.summary.ground_model === "terrain"
-                ? "지형 지면"
-                : "발사 고도 평면"}
+              {t(
+                "예측 착륙 {0}°, {1}° · {2}",
+                result.summary.impact_latitude?.toFixed(6),
+                result.summary.impact_longitude?.toFixed(6),
+                result.summary.ground_model === "terrain"
+                  ? t("지형 지면")
+                  : t("발사 고도 평면"),
+              )}
             </p>
           )}
         </details>

@@ -56,6 +56,10 @@ skip cleanly when absent.
 | Modify terrain or weather providers | `backend/app/terrain*.py`, `weather.py`, `frontend/src/features/environment/` | `backend/tests/test_terrain_sources.py`, `test_weather.py`, `frontend/src/lib/terrain.test.mjs`, `weather.test.mjs` |
 | Update desktop IPC bridge or native window lifecycle | `backend/app/bridge.py`, `main.py`, `desktop_runtime.py`, `frontend/src/lib/bridge.ts` | `backend/tests/test_desktop.py`, `test_logging.py`, `frontend/src/lib/bridge.test.mjs` |
 | Edit UI panels, 2D/3D previews, or workspace state | `frontend/src/features/`, `components/`, `lib/`, `workspace*.tsx` | `frontend/src/lib/*.test.mjs`, `frontend/scripts/desktop_check.test.mjs` |
+| Add an airframe part type | `backend/app/schemas/design.py`, `design.py`, then its entry in `frontend/src/lib/parts.ts` (TypeScript reports a missing one) | `backend/tests/test_design.py`, `frontend/src/lib/parts.test.mjs` |
+| Add or change interface text | `t("한국어 원문")` in the component and `frontend/src/locales/en.ts` | `frontend/src/lib/i18n.test.mjs` |
+| Add or change a message the backend shows | The Korean string in `backend/app/` and `frontend/src/locales/en.backend.json` | `backend/tests/test_translations.py` |
+| Change the stability margin | `backend/app/stability.py`, `frontend/src/lib/stability.ts` | `backend/tests/test_stability.py`, `frontend/src/lib/stability.test.mjs` |
 | Work on avionics/radio benches or virtual hardware | `backend/app/avionics/`, `app/radio/`, `backend/bench/` | `backend/tests/test_avionics*.py`, `test_radio.py`, `test_libraries.py` |
 
 ## 4. Non-negotiable architectural rules
@@ -73,6 +77,8 @@ skip cleanly when absent.
   vs AGL and tail-to-nose body coordinates explicitly.
 - **Hermetic offline tests:** unit tests must never hit the live network or
   modify user data directories. Validate both valid paths and boundary errors.
+- **One path for design changes:** use `edit` or `change` from the workspace, so
+  that undo and the edited state stay correct.
 - **Honest physics scope:** never tune empirical constants to mimic another
   simulator, and document verified ranges and limitations in
   [docs/AERODYNAMICS.md](docs/AERODYNAMICS.md) and

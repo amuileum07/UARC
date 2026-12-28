@@ -1,3 +1,4 @@
+import { t } from "../../lib/i18n.ts";
 import { useRef, useState } from "react";
 import { useWorkspace } from "../../workspace";
 
@@ -22,7 +23,7 @@ export function useDesignImport() {
       if (result == null) return;
       if (latest.current !== design)
         throw new Error(
-          "파일을 읽는 동안 설계가 바뀌었습니다. 다시 선택하세요.",
+          t("파일을 읽는 동안 설계가 바뀌었습니다. 다시 선택하세요."),
         );
       apply(result);
     } catch (reason) {

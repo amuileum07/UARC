@@ -287,6 +287,10 @@ class DesktopBridge(
         design = RocketDesign.model_validate_json(
             bundled_file("examples/design.json").read_text(encoding="utf-8")
         )
+        # Automatic terrain at the example's 0°, 0° would be Atlantic seabed.
+        design.environment.latitude = 35.573527
+        design.environment.longitude = 129.1898563
+        design.environment.timezone = "Asia/Seoul"
         design.environment.elevation_mode = "terrain"
         # The synthetic constants in the starter design represent Cd at 0°.
         design.angle_of_attack_drag = "niskanen_v1"

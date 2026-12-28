@@ -1,3 +1,4 @@
+import { t } from "../../lib/i18n.ts";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as Cesium from "cesium";
 import { reportFrontendError } from "../../lib/diagnostics";
@@ -146,14 +147,17 @@ export function useCesiumMap({
       container.current.replaceChildren();
       reportFrontendError("renderer", reason, "Cesium initialization");
       setRenderError(
-        `지도를 시작할 수 없습니다: ${String(reason)}. 환경 패널의 좌표 입력은 계속 사용할 수 있습니다.`,
+        t(
+          "지도를 시작할 수 없습니다: {0}. 환경 패널의 좌표 입력은 계속 사용할 수 있습니다.",
+          String(reason),
+        ),
       );
       return;
     }
     const removeError = current.scene.renderError.addEventListener(
       (_scene: Cesium.Scene, reason: unknown) => {
         reportFrontendError("renderer", reason, "Cesium render");
-        setRenderError(`지도 렌더링 실패: ${String(reason)}`);
+        setRenderError(t("지도 렌더링 실패: {0}", String(reason)));
       },
     );
     const removeRendered = current.scene.postRender.addEventListener(() => {
@@ -209,7 +213,10 @@ export function useCesiumMap({
                   "AWS terrain streaming",
                 );
                 setStreamError(
-                  `AWS 주변 지형 표시 실패: ${String(reason)}. 저장된 고도 영역은 유지되며, 가져오지 못한 영역은 기준 타원체로 표시됩니다.`,
+                  t(
+                    "AWS 주변 지형 표시 실패: {0}. 저장된 고도 영역은 유지되며, 가져오지 못한 영역은 기준 타원체로 표시됩니다.",
+                    String(reason),
+                  ),
                 );
               }
             },
@@ -252,7 +259,9 @@ export function useCesiumMap({
         const picked = pickLaunchLocation(current, event.position);
         if (!picked) {
           setDataError(
-            "지표면을 선택하세요. 환경 패널에서 위도·경도를 직접 입력할 수도 있습니다.",
+            t(
+              "지표면을 선택하세요. 환경 패널에서 위도·경도를 직접 입력할 수도 있습니다.",
+            ),
           );
           return;
         }

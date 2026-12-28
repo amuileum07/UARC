@@ -1,3 +1,4 @@
+import { t } from "./i18n.ts";
 import type {
   EnvironmentConfig,
   RocketDesign,
@@ -79,8 +80,8 @@ export function weatherRequest(
   const issue = launchElevationIssue(env);
   if (issue) throw new Error(issue);
   if (env.datum !== "WGS84")
-    throw new Error("기상 조회에는 WGS84 좌표가 필요합니다.");
-  if (!env.date) throw new Error("발사 날짜와 시각을 먼저 지정하세요.");
+    throw new Error(t("기상 조회에는 WGS84 좌표가 필요합니다."));
+  if (!env.date) throw new Error(t("발사 날짜와 시각을 먼저 지정하세요."));
   const date = Array.isArray(env.date)
     ? `${localDateInput(env.date, env.timezone)}:00`
     : env.date;
@@ -195,7 +196,7 @@ export function applyWeather(
 ): EnvironmentConfig {
   if (!weatherMatches(design.environment, profile))
     throw new Error(
-      "요청 뒤 발사장·고도·시각이 바뀌었습니다. 기상을 다시 가져오세요.",
+      t("요청 뒤 발사장·고도·시각이 바뀌었습니다. 기상을 다시 가져오세요."),
     );
   if (
     design.environment.elevation < profile.levels[0].altitude_m ||
@@ -203,7 +204,9 @@ export function applyWeather(
       profile.levels[profile.levels.length - 1].altitude_m
   )
     throw new Error(
-      "자료 고도 범위에 발사 고도가 포함되지 않습니다. 다른 자료를 사용하세요.",
+      t(
+        "자료 고도 범위에 발사 고도가 포함되지 않습니다. 다른 자료를 사용하세요.",
+      ),
     );
   return {
     ...design.environment,

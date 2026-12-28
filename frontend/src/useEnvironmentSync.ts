@@ -1,3 +1,4 @@
+import { t } from "./lib/i18n.ts";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import { checkElevation, desktopApi } from "./lib/bridge";
@@ -17,8 +18,9 @@ interface UseEnvironmentSyncOptions {
   initial: RocketDesign;
   environment: RocketDesign["environment"];
   latest: MutableRefObject<RocketDesign>;
-  setDesign: Dispatch<SetStateAction<RocketDesign>>;
-  setDirty: Dispatch<SetStateAction<boolean>>;
+  change: Workspace["change"];
+  /** Applies fetched data without adding an undo step. */
+  applyAutomatic: (update: (design: RocketDesign) => RocketDesign) => void;
   setMapMode: Dispatch<SetStateAction<"design" | "result">>;
   setPickingSite: Dispatch<SetStateAction<boolean>>;
   act: Workspace["act"];
@@ -38,8 +40,8 @@ export function useEnvironmentSync({
   initial,
   environment,
   latest,
-  setDesign,
-  setDirty,
+  change,
+  applyAutomatic,
   setMapMode,
   setPickingSite,
   act,
@@ -84,12 +86,11 @@ export function useEnvironmentSync({
 
   const placeSite = useCallback(
     (latitude: number, longitude: number) => {
-      setDesign((old) => placeLaunchSite(old, latitude, longitude));
-      setDirty(true);
+      change((old) => placeLaunchSite(old, latitude, longitude));
       setMapMode("design");
       setPickingSite(false);
     },
-    [setDesign, setDirty, setMapMode, setPickingSite],
+    [change, setMapMode, setPickingSite],
   );
 
   const autoTerrain = useMemo(
@@ -111,13 +112,8 @@ export function useEnvironmentSync({
           }
         },
         (response) => {
-          if (
-            !response ||
-            latest.current.environment.terrain ||
-            !terrainMatchesSite(latest.current.environment, response.area)
-          )
-            return;
-          setDesign((old) =>
+          if (!response) return;
+          applyAutomatic((old) =>
             old.environment.terrain ||
             !terrainMatchesSite(old.environment, response.area)
               ? old
@@ -127,15 +123,16 @@ export function useEnvironmentSync({
                   terrain_mode: "terrain",
                 }),
           );
-          setDirty(true);
         },
         () =>
           setTerrainAutoError(
-            "AWS 기본 지형을 가져오지 못했습니다. 네트워크를 확인하고 다시 가져오거나 다른 소스를 선택하세요.",
+            t(
+              "AWS 기본 지형을 가져오지 못했습니다. 네트워크를 확인하고 다시 가져오거나 다른 소스를 선택하세요.",
+            ),
           ),
         600,
       ),
-    [latest, setDesign, setDirty],
+    [applyAutomatic],
   );
 
   const { latitude, longitude, datum, terrain } = environment;
@@ -185,20 +182,22 @@ export function useEnvironmentSync({
             ) === current
           )
             return;
-          setDesign((old) =>
+          applyAutomatic((old) =>
             applyAutomaticWeather(old, response.request, response.profile),
           );
-          setDirty(true);
           fieldIssue("weather", "");
         },
         (error) =>
           fieldIssue(
             "weather",
-            `기상 자동 갱신 실패: ${error instanceof Error ? error.message : String(error)} 시각 · 기상에서 다시 가져오세요.`,
+            t(
+              "기상 자동 갱신 실패: {0} 시각 · 기상에서 다시 가져오세요.",
+              error instanceof Error ? error.message : String(error),
+            ),
           ),
         600,
       ),
-    [fieldIssue, latest, setDesign, setDirty],
+    [applyAutomatic, fieldIssue, latest],
   );
 
   const weatherQuery = JSON.stringify(automaticWeatherRequest(environment));
@@ -217,7 +216,9 @@ export function useEnvironmentSync({
         const currentEnvironment = latest.current.environment;
         if (currentEnvironment.datum !== "WGS84")
           throw new Error(
-            "지형 조회 전에 좌표 기준을 WGS84로 지정해 주세요. 기존 좌표는 자동 변환하지 않습니다.",
+            t(
+              "지형 조회 전에 좌표 기준을 WGS84로 지정해 주세요. 기존 좌표는 자동 변환하지 않습니다.",
+            ),
           );
         setTerrainBusy(true);
         pendingTerrain.current = true;
@@ -234,9 +235,11 @@ export function useEnvironmentSync({
           if (!grid) return;
           if (latest.current.environment !== currentEnvironment)
             throw new Error(
-              "조회 중 발사 환경이 변경되어 지형을 적용하지 않았습니다. 다시 가져오세요.",
+              t(
+                "조회 중 발사 환경이 변경되어 지형을 적용하지 않았습니다. 다시 가져오세요.",
+              ),
             );
-          setDesign((old) =>
+          change((old) =>
             editDesign(old, ["environment"], {
               ...old.environment,
               terrain: grid,
@@ -244,13 +247,12 @@ export function useEnvironmentSync({
             }),
           );
           setMapMode("design");
-          setDirty(true);
         } finally {
           pendingTerrain.current = false;
           setTerrainBusy(false);
         }
       }, "terrain"),
-    [act, autoTerrain, latest, setDesign, setDirty, setMapMode],
+    [act, autoTerrain, change, latest, setMapMode],
   );
 
   const changeTerrainSource = useCallback(
@@ -265,6 +267,12 @@ export function useEnvironmentSync({
     },
     [latest, loadTerrain, terrainArea],
   );
+
+  /** Undo can bring back terrain from another source than the selected one. */
+  const { provider } = terrain ?? {};
+  useEffect(() => {
+    if (provider) setTerrainSource(provider === "unknown" ? "local" : provider);
+  }, [provider]);
 
   const resetForDesign = useCallback(
     (value: RocketDesign) => {

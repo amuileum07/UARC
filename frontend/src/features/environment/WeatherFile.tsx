@@ -1,3 +1,4 @@
+import { t } from "../../lib/i18n";
 import { useRef, useState } from "react";
 import { desktopApi } from "../../lib/bridge";
 import type {
@@ -96,7 +97,7 @@ export function WeatherFile({
     setTable(data);
     setColumns(suggestWeatherColumns(data.columns));
     revision.current += 1;
-    setMessage("열과 단위를 확인하세요. 단위는 자동 판별하지 않습니다.");
+    setMessage(t("열과 단위를 확인하세요. 단위는 자동 판별하지 않습니다."));
   };
   const selected = [
     columns.altitude,
@@ -113,7 +114,7 @@ export function WeatherFile({
       label={label}
       value={columns[key] || ""}
       options={[
-        ["", "열 선택"],
+        ["", t("열 선택")],
         ...(table?.columns.map((name) => [name, name] as const) || []),
       ]}
       onChange={(value) => {
@@ -140,7 +141,7 @@ export function WeatherFile({
 
   return (
     <div>
-      <h3>기상 파일 가져오기</h3>
+      <h3>{t("기상 파일 가져오기")}</h3>
       <button
         type="button"
         disabled={busy}
@@ -156,21 +157,20 @@ export function WeatherFile({
           });
         }}
       >
-        {busy ? "파일 처리 중…" : "CSV · Excel (.xlsx) 선택"}
+        {busy ? t("파일 처리 중…") : t("CSV · Excel (.xlsx) 선택")}
       </button>
       <p className="muted">
-        첫 행에 열 이름, 다음 행부터 고도·기압·기온·바람 수치를 넣으세요. 최대 8
-        MiB·4096행입니다. 수식은 값으로 붙여넣고, .xls는 .xlsx로 저장하세요.
+        {t(
+          "첫 행에 열 이름, 다음 행부터 고도·기압·기온·바람 수치를 넣으세요. 최대 8 MiB·4096행입니다. 수식은 값으로 붙여넣고, .xls는 .xlsx로 저장하세요.",
+        )}
       </p>
       {table && asset && (
         <>
-          <p>
-            {asset.original_name} · {table.row_count}행
-          </p>
+          <p>{t("{0} · {1}행", asset.original_name, table.row_count)}</p>
           {table.sheet && (
             <Choice
               disabled={busy}
-              label="Excel 시트"
+              label={t("Excel 시트")}
               value={table.sheet}
               options={table.sheets.map((sheet) => [sheet, sheet])}
               onChange={(sheet) => {
@@ -186,11 +186,11 @@ export function WeatherFile({
             />
           )}
           <details>
-            <summary>원본 표 미리보기 · 처음 5행</summary>
+            <summary>{t("원본 표 미리보기 · 처음 5행")}</summary>
             <div className="weather-table">
               <table>
                 <caption className="sr-only">
-                  선택한 기상 파일의 원본 열과 수치
+                  {t("선택한 기상 파일의 원본 열과 수치")}
                 </caption>
                 <thead>
                   <tr>
@@ -214,50 +214,50 @@ export function WeatherFile({
               </table>
             </div>
           </details>
-          {column("altitude", "고도 열")}
-          {unit("height_unit", "고도 단위", [
+          {column("altitude", t("고도 열"))}
+          {unit("height_unit", t("고도 단위"), [
             ["m", "m"],
             ["ft", "ft"],
           ])}
-          {unit("height_reference", "파일 고도 기준", [
-            ["ASL", "해수면 기준 · 기하 고도"],
-            ["AGL", "발사대 지면 기준 (AGL)"],
-            ["geopotential", "해수면 기준 · 지오포텐셜 고도"],
+          {unit("height_reference", t("파일 고도 기준"), [
+            ["ASL", t("해수면 기준 · 기하 고도")],
+            ["AGL", t("발사대 지면 기준 (AGL)")],
+            ["geopotential", t("해수면 기준 · 지오포텐셜 고도")],
           ])}
-          {column("pressure", "기압 열")}
-          {unit("pressure_unit", "기압 단위", [
+          {column("pressure", t("기압 열"))}
+          {unit("pressure_unit", t("기압 단위"), [
             ["Pa", "Pa"],
             ["hPa", "hPa / mbar"],
           ])}
-          {column("temperature", "기온 열")}
-          {unit("temperature_unit", "기온 단위", [
+          {column("temperature", t("기온 열"))}
+          {unit("temperature_unit", t("기온 단위"), [
             ["K", "K"],
             ["C", "°C"],
           ])}
-          {unit("wind_format", "바람 형식", [
-            ["uv", "동쪽 u · 북쪽 v 성분"],
-            ["speed_direction", "풍속 · 풍향 (불어오는 방향, °)"],
+          {unit("wind_format", t("바람 형식"), [
+            ["uv", t("동쪽 u · 북쪽 v 성분")],
+            ["speed_direction", t("풍속 · 풍향 (불어오는 방향, °)")],
           ])}
           {units.wind_format === "uv" ? (
             <>
-              {column("wind_u", "동쪽 바람 u 열")}
-              {column("wind_v", "북쪽 바람 v 열")}
+              {column("wind_u", t("동쪽 바람 u 열"))}
+              {column("wind_v", t("북쪽 바람 v 열"))}
             </>
           ) : (
             <>
-              {column("wind_speed", "풍속 열")}
-              {column("wind_direction", "풍향 열 · 북풍 0°, 동풍 90°")}
+              {column("wind_speed", t("풍속 열"))}
+              {column("wind_direction", t("풍향 열 · 북풍 0°, 동풍 90°"))}
             </>
           )}
-          {unit("wind_unit", "풍속 단위", [
+          {unit("wind_unit", t("풍속 단위"), [
             ["m/s", "m/s"],
             ["km/h", "km/h"],
             ["knots", "knots"],
           ])}
           <p className="muted">
-            파일의 적용 위치·시각은 현재 발사 설정에 연결됩니다. 실제 자료의
-            관측 위치·시각과 고도 기준을 확인하세요. 자료는 고도순으로 정렬하며,
-            결측·중복 고도·기압 역전은 오류로 표시합니다.
+            {t(
+              "파일의 적용 위치·시각은 현재 발사 설정에 연결됩니다. 실제 자료의 관측 위치·시각과 고도 기준을 확인하세요. 자료는 고도순으로 정렬하며, 결측·중복 고도·기압 역전은 오류로 표시합니다.",
+            )}
           </p>
           <button
             type="button"
@@ -283,10 +283,14 @@ export function WeatherFile({
                     weatherMatches(latest.current, profile)
                   ) {
                     onPreview(profile);
-                    setMessage("아래 고도별 미리보기를 확인한 뒤 적용하세요.");
+                    setMessage(
+                      t("아래 고도별 미리보기를 확인한 뒤 적용하세요."),
+                    );
                   } else
                     setMessage(
-                      "처리 중 설정이 바뀌었습니다. 미리보기를 다시 만드세요.",
+                      t(
+                        "처리 중 설정이 바뀌었습니다. 미리보기를 다시 만드세요.",
+                      ),
                     );
                 } finally {
                   setBusy(false);
@@ -294,7 +298,7 @@ export function WeatherFile({
               });
             }}
           >
-            파일 기상 미리보기 만들기
+            {t("파일 기상 미리보기 만들기")}
           </button>
         </>
       )}

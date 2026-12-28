@@ -1,3 +1,5 @@
+import { t } from "./i18n.ts";
+
 /** The subset of Pydantic JSON Schema used by the existing configuration DTOs. */
 export interface InputSchema {
   $ref?: string;
@@ -26,7 +28,7 @@ export function resolveSchema(
   if (!schema.$ref) return schema;
   const name = schema.$ref.split("/").at(-1) || "";
   const resolved = root.$defs?.[name];
-  if (!resolved) throw new Error(`설정 정의를 찾을 수 없습니다: ${name}`);
+  if (!resolved) throw new Error(t("설정 정의를 찾을 수 없습니다: {0}", name));
   return resolved;
 }
 export function variants(
@@ -105,18 +107,18 @@ export function parseNumericTable(text: string): [number, number][] {
     .split(/\r?\n/)
     .filter((line) => line.trim());
   if (rows.length < 2 || rows.length > 4096)
-    throw new Error("표는 2~4096행이어야 합니다.");
+    throw new Error(t("표는 2~4096행이어야 합니다."));
   const points: [number, number][] = rows.map((line, i) => {
     const cells = line.trim().split(/[\s,;]+/);
     if (
       cells.length !== 2 ||
       cells.some((cell) => !Number.isFinite(Number(cell)))
     )
-      throw new Error(`${i + 1}행: 두 개의 유효한 숫자가 필요합니다.`);
+      throw new Error(t("{0}행: 두 개의 유효한 숫자가 필요합니다.", i + 1));
     return [Number(cells[0]), Number(cells[1])];
   });
   if (points.some((row, i) => i > 0 && row[0] <= points[i - 1][0]))
-    throw new Error("첫 번째 열은 중복 없이 증가해야 합니다.");
+    throw new Error(t("첫 번째 열은 중복 없이 증가해야 합니다."));
   return points;
 }
 export const finSectionLabels = {
@@ -227,9 +229,9 @@ export const fieldLabels: Record<string, string> = {
   spherical_caps: "탱크 양 끝 구면 캡",
   flux_time: "유량 시간 범위",
   liquid: "액체",
-  gas: "기체",
+  gas: "가스",
   liquid_mass: "액체 질량",
-  gas_mass: "기체 질량",
+  gas_mass: "가스 질량",
   discretize: "탱크 계산 분할 수",
   gravity: "중력 가속도 직접 지정",
   max_expected_height: "대기 계산 상한 고도",

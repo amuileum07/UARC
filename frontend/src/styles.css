@@ -148,6 +148,54 @@ p {
   margin-left: auto;
   font-size: 10px;
 }
+.app-nav > .language {
+  width: auto;
+  margin-left: auto;
+  padding: 3px 6px;
+  font-size: 11px;
+}
+.run-issue {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 45%;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.app-header > button:not(.run-issue) {
+  flex-shrink: 0;
+}
+.alerts {
+  position: fixed;
+  bottom: 35px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  display: grid;
+  gap: 6px;
+  width: min(560px, calc(100% - 24px));
+  max-height: 40%;
+  overflow-y: auto;
+}
+.alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid #444444;
+  border-left-width: 4px;
+  background: #fff;
+}
+.alert p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  align-self: center;
+  overflow-wrap: anywhere;
+}
 .dock-host {
   min-height: 0;
   min-width: 0;

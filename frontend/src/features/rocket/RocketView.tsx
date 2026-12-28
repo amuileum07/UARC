@@ -1,3 +1,4 @@
+import { t, useLanguage } from "../../lib/i18n";
 import { lazy, Suspense, useId, useMemo, useState } from "react";
 import {
   PART_COLORS,
@@ -6,6 +7,11 @@ import {
   previewParts,
 } from "../../lib/geometry";
 import { applyPoses } from "../../lib/assembly";
+import {
+  marginText,
+  stabilityIssue,
+  stabilityLabels,
+} from "../../lib/stability";
 import { useWorkspace } from "../../workspace";
 
 const Rocket3D = lazy(() =>
@@ -29,16 +35,11 @@ export function RocketView() {
   const driven = !!w.design.joints?.some(
     (joint) => joint.component_id === w.selection,
   );
-  const aeroSamples = preview?.result.mass_properties.aerodynamics?.samples;
-  const cpSample =
-    aeroSamples?.find((sample) => sample.mach === 0.3) ??
-    aeroSamples
-      ?.filter((sample) => sample.cp_m != null)
-      .reduce<
-        (typeof aeroSamples)[number] | undefined
-      >((best, row) => (!best || Math.abs(row.mach - 0.3) < Math.abs(best.mach - 0.3) ? row : best), undefined);
-  const cp = cpSample?.cp_m;
-  const cpMach = cpSample?.mach ?? 0.3;
+  const stability = preview?.result.stability;
+  const cp = stability?.center_of_pressure_m;
+  const issue = stabilityIssue(preview?.result);
+  const language = useLanguage();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the guide text is translated, so it must be rebuilt for a new language.
   const guide = useMemo(() => {
     if (!preview || !shown) return null;
     const current = geometryGuide(
@@ -49,7 +50,7 @@ export function RocketView() {
     return current?.componentId && current.componentId !== w.selection
       ? null
       : current;
-  }, [preview, shown, w.geometryField, w.selection]);
+  }, [preview, shown, w.geometryField, w.selection, language]);
   const marker = useId().replaceAll(":", "");
   const parts =
     preview && shown ? previewParts(shown, preview.result.mass_properties) : [];
@@ -74,7 +75,7 @@ export function RocketView() {
   return (
     <section className="view-panel">
       <div className="panel-toolbar">
-        <fieldset className="segmented" aria-label="로켓 보기">
+        <fieldset className="segmented" aria-label={t("로켓 보기")}>
           {(["2D", "3D"] as const).map((view) => (
             <button
               type="button"
@@ -96,10 +97,10 @@ export function RocketView() {
             disabled={!!cad}
             onChange={(e) => setInterior(e.target.checked)}
           />{" "}
-          내부 표시
+          {t("내부 표시")}
         </label>
         {mode === "3D" && cad && !driven && (
-          <fieldset className="segmented" aria-label="CAD 조립 도구">
+          <fieldset className="segmented" aria-label={t("CAD 조립 도구")}>
             {(["orbit", "translate", "rotate"] as const).map((key) => (
               <button
                 key={key}
@@ -107,17 +108,21 @@ export function RocketView() {
                 aria-pressed={key === tool}
                 onClick={() => setTool(key)}
               >
-                {{ orbit: "보기", translate: "이동", rotate: "회전" }[key]}
+                {
+                  { orbit: t("보기"), translate: t("이동"), rotate: t("회전") }[
+                    key
+                  ]
+                }
               </button>
             ))}
           </fieldset>
         )}
         <span className="muted" role="status">
           {w.previewState === "ready"
-            ? "최신 설계"
+            ? t("최신 설계")
             : w.previewState === "pending"
-              ? "계산 중 · 이전 형상"
-              : "입력 확인 · 이전 형상"}
+              ? t("계산 중 · 이전 형상")
+              : t("입력 확인 · 이전 형상")}
         </span>
       </div>
       {error && <p className="notice">{error}</p>}
@@ -126,7 +131,9 @@ export function RocketView() {
           <div className="viewport">
             {mode === "3D" ? (
               <Suspense
-                fallback={<p className="empty">3D 엔진을 불러오는 중…</p>}
+                fallback={
+                  <p className="empty">{t("3D 엔진을 불러오는 중…")}</p>
+                }
               >
                 <Rocket3D
                   design={shown}
@@ -160,7 +167,7 @@ export function RocketView() {
               <svg
                 className="rocket-svg"
                 viewBox={`${low - length * 0.08} ${-radius * (guide ? 2.1 : 1.7)} ${length * (guide ? 1.3 : 1.16)} ${radius * (guide ? 4.2 : 3.4)}`}
-                aria-label="로켓 2D 측면도"
+                aria-label={t("로켓 2D 측면도")}
               >
                 <line
                   x1={low - length * 0.04}
@@ -244,11 +251,30 @@ export function RocketView() {
                   fontSize={length / 45}
                   fill="#333333"
                 >
-                  CG · 기체만
+                  {t("CG · 기체만")}
                 </text>
+                {stability?.includes_motor && !guide && (
+                  <g aria-label={t("점화 시 무게중심")} pointerEvents="none">
+                    <circle
+                      cx={stability.ignition.center_of_mass_m}
+                      cy={0}
+                      r={length / 128}
+                      fill="#b65400"
+                    />
+                    <text
+                      x={stability.ignition.center_of_mass_m}
+                      y={radius * 1.5 - length / 35}
+                      textAnchor="middle"
+                      fontSize={length / 45}
+                      fill="#b65400"
+                    >
+                      {t("CG · 점화 시")}
+                    </text>
+                  </g>
+                )}
                 {cp != null && !guide && (
                   <g
-                    aria-label={`압력중심 · Mach ${cpMach}`}
+                    aria-label={t("압력중심 · Mach {0}", stability?.mach)}
                     pointerEvents="none"
                     fill="#006b68"
                   >
@@ -267,14 +293,14 @@ export function RocketView() {
                       textAnchor="middle"
                       fontSize={length / 45}
                     >
-                      CP · M {cpMach}
+                      CP · M {stability?.mach}
                     </text>
                   </g>
                 )}
                 {guide && (
                   <g
                     className="geometry-axes"
-                    aria-label="좌표와 치수 안내"
+                    aria-label={t("좌표와 치수 안내")}
                     pointerEvents="none"
                     data-guide-field={guide.field}
                   >
@@ -366,7 +392,7 @@ export function RocketView() {
               >
                 <button
                   type="button"
-                  aria-label="좌표 안내 닫기"
+                  aria-label={t("좌표 안내 닫기")}
                   title="Esc"
                   onClick={() => w.setGeometryField(null)}
                 >
@@ -377,16 +403,21 @@ export function RocketView() {
                 </strong>
                 <span>{guide.reference}</span>
                 <span>
-                  기준점 · z = {Number(guide.origin[1].toPrecision(6))} m · r ={" "}
-                  {Number(guide.origin[0].toPrecision(6))} m
+                  {t(
+                    "기준점 · z = {0} m · r = {1} m",
+                    Number(guide.origin[1].toPrecision(6)),
+                    Number(guide.origin[0].toPrecision(6)),
+                  )}
                 </span>
                 <span>
-                  <b className="guide-z">+z</b> 꼬리 → 노즈 ·{" "}
-                  <b className="guide-r">+r</b> 중심축 → 바깥
+                  <b className="guide-z">+z</b> {t("꼬리 → 노즈 ·")}{" "}
+                  <b className="guide-r">+r</b> {t("중심축 → 바깥")}
                 </span>
                 {mode === "2D" && guide.from[2] !== guide.to[2] && (
                   <span>
-                    2D는 측면 투영입니다. 면에 수직인 치수는 3D에서 확인하세요.
+                    {t(
+                      "2D는 측면 투영입니다. 면에 수직인 치수는 3D에서 확인하세요.",
+                    )}
                   </span>
                 )}
               </div>
@@ -394,13 +425,13 @@ export function RocketView() {
           </div>
           <div className="metrics">
             <span>
-              기체 질량{" "}
+              {t("기체 질량")}{" "}
               <strong>
                 {preview.result.mass_properties.effective.mass_kg.toFixed(3)} kg
               </strong>
             </span>
             <span>
-              기체 CG{" "}
+              {t("기체 CG")}{" "}
               <strong>
                 {preview.result.mass_properties.effective.center_of_mass_m.toFixed(
                   4,
@@ -410,7 +441,7 @@ export function RocketView() {
             </span>
             {(lateral[0] !== 0 || lateral[1] !== 0) && (
               <span>
-                CG 축 외 X · Y{" "}
+                {t("CG 축 외 X · Y")}{" "}
                 <strong>
                   {(lateral[0] * 1000).toFixed(2)} ·{" "}
                   {(lateral[1] * 1000).toFixed(2)} mm
@@ -418,7 +449,7 @@ export function RocketView() {
               </span>
             )}
             <span>
-              관성 I₁₁{" "}
+              {t("관성 I₁₁")}{" "}
               <strong>
                 {preview.result.mass_properties.effective.inertia_kg_m2[0].toPrecision(
                   4,
@@ -426,20 +457,40 @@ export function RocketView() {
                 kg·m²
               </strong>
             </span>
-            {cp != null && (
-              <span>
-                압력중심 · M {cpMach}
-                <strong>{cp.toFixed(4)} m</strong>
-              </span>
+            {stability && (
+              <>
+                <span>
+                  {t("압력중심 CP · M {0}", stability.mach)}
+                  <strong>{cp == null ? "—" : `${cp.toFixed(4)} m`}</strong>
+                </span>
+                <span>
+                  {t(
+                    "안정 여유{0}",
+                    stability.includes_motor
+                      ? t(" · 점화 → 연소 종료")
+                      : t(" · 모터 없음"),
+                  )}
+                  <strong>
+                    {marginText(stability)} ·{" "}
+                    {t(stabilityLabels[stability.status])}
+                  </strong>
+                </span>
+              </>
             )}
           </div>
+          {issue && (
+            <p className="notice warning" role="status">
+              {issue}
+            </p>
+          )}
           <p className="caption">
-            CG·관성은 모터 제외. 내부 형상은 배치 확인용 근사이며 구조·열 해석을
-            나타내지 않습니다.
+            {t(
+              "안정 여유 = (모터 포함 CG − CP) ÷ 최대 지름. 작은 받음각의 저속 값이며 1 cal 이상을 권장합니다. 기체 CG·관성은 모터 제외. 내부 형상은 배치 확인용 근사이며 구조·열 해석을 나타내지 않습니다.",
+            )}
           </p>
         </>
       ) : (
-        <p className="empty">설계 형상을 계산하고 있습니다.</p>
+        <p className="empty">{t("설계 형상을 계산하고 있습니다.")}</p>
       )}
     </section>
   );

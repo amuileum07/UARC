@@ -1,3 +1,5 @@
+import { parts } from "./parts.ts";
+import type { PartKind } from "./parts.ts";
 import type {
   MaterialConfig,
   RocketDesign,
@@ -50,12 +52,9 @@ export function materialInUse(design: RocketDesign, id: string): boolean {
 }
 export function compatibleMaterial(
   material: MaterialConfig,
-  kind: RocketDesign["components"][number]["component_type"],
+  kind: PartKind,
 ): boolean {
-  const density = material.density_type || "bulk";
-  if (kind === "line") return density === "line";
-  if (kind === "parachute") return density === "bulk" || density === "surface";
-  return kind !== "mass" && density === "bulk";
+  return parts[kind].densities.includes(material.density_type || "bulk");
 }
 export function materialFromPreset(preset: MaterialPreset): MaterialConfig {
   return {

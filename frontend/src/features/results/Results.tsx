@@ -1,6 +1,8 @@
+import { currentLanguage, t, translateMessage } from "../../lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import { desktopApi } from "../../lib/bridge";
 import {
+  useWorkspace,
   useWorkspaceActions,
   useSimulation,
   usePlayback,
@@ -10,19 +12,39 @@ import { runStateLabels, telemetryLabels } from "../../lib/telemetry";
 import { TelemetryQuery } from "./Query";
 import { AnalysisResults } from "./AnalysisResults";
 
+function InputStatus() {
+  const { problems, runStatus } = useWorkspace();
+  const messages = new Set(Object.values(problems));
+  // Terrain and launch-height issues block a run without being field problems.
+  if (runStatus.state === "blocked" && !Object.keys(problems).length)
+    messages.add(runStatus.message);
+  return (
+    <div aria-live="polite">
+      {[...messages].map((message) => (
+        <p className="notice warning" key={message}>
+          {message}
+        </p>
+      ))}
+      {messages.size === 0 && (
+        <p className="muted">{t("보고된 입력 오류 없음")}</p>
+      )}
+    </div>
+  );
+}
+
 export function Jobs() {
   const w = { ...useWorkspaceActions(), ...useSimulation() };
   return (
     <div className="panel scroll">
       <table>
-        <caption className="sr-only">시뮬레이션 실행 이력</caption>
+        <caption className="sr-only">{t("시뮬레이션 실행 이력")}</caption>
         <thead>
           <tr>
-            <th>실행</th>
-            <th>상태</th>
-            <th>단계</th>
-            <th>최대 RSS</th>
-            <th>작업</th>
+            <th>{t("실행")}</th>
+            <th>{t("상태")}</th>
+            <th>{t("단계")}</th>
+            <th>{t("최대 RSS")}</th>
+            <th>{t("작업")}</th>
           </tr>
         </thead>
         <tbody>
@@ -40,8 +62,8 @@ export function Jobs() {
                   {run.run_id.slice(0, 8)}
                 </button>
               </td>
-              <td>{runStateLabels[run.state]}</td>
-              <td>{run.stage}</td>
+              <td>{t(runStateLabels[run.state])}</td>
+              <td>{translateMessage(run.stage)}</td>
               <td>{(run.peak_rss_bytes / 1048576).toFixed(0)} MiB</td>
               <td>
                 {["queued", "running", "cancelling"].includes(run.state) ? (
@@ -54,11 +76,13 @@ export function Jobs() {
                       })
                     }
                   >
-                    취소
+                    {t("취소")}
                   </button>
                 ) : (
                   <span className="muted">
-                    {new Date(run.created_at).toLocaleTimeString()}
+                    {new Date(run.created_at).toLocaleTimeString(
+                      currentLanguage(),
+                    )}
                   </span>
                 )}
               </td>
@@ -67,24 +91,19 @@ export function Jobs() {
         </tbody>
       </table>
       {!w.runs.length && (
-        <p className="empty">실행하면 이곳에 상태와 이력이 표시됩니다.</p>
+        <p className="empty">
+          {t("실행하면 이곳에 상태와 이력이 표시됩니다.")}
+        </p>
       )}
       {w.runs.find((run) => run.run_id === w.selectedRun)?.error && (
         <p className="notice warning">
-          {w.runs.find((run) => run.run_id === w.selectedRun)?.error}
+          {translateMessage(
+            w.runs.find((run) => run.run_id === w.selectedRun)?.error ?? "",
+          )}
         </p>
       )}
-      <h3>입력·연결 상태</h3>
-      <div aria-live="polite">
-        {Object.entries(w.problems).map(([key, message]) => (
-          <p className="notice warning" key={key}>
-            {message}
-          </p>
-        ))}
-        {Object.keys(w.problems).length === 0 && (
-          <p className="muted">보고된 입력 오류 없음</p>
-        )}
-      </div>
+      <h3>{t("입력·연결 상태")}</h3>
+      <InputStatus />
     </div>
   );
 }
@@ -117,16 +136,29 @@ export function Results() {
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
   }, [playing, w.result, w.setTime]);
+  const failure = w.runs.find((run) => run.run_id === w.selectedRun)?.error;
   if (!w.result)
     return (
       <div className="empty">
-        <h2>비행 결과</h2>
+        <h2>{t("비행 결과")}</h2>
         <p role="status">
           {w.selectedRun
-            ? `실행 ${w.selectedRun.slice(0, 8)} · ${runStateLabels[w.selectedRunState ?? ""] || "상태 확인 중"}${w.selectedRunState === "succeeded" ? " · 결과 불러오는 중…" : ""}`
-            : "하단 실행 이력에서 완료된 실행을 선택하세요."}
+            ? t(
+                "실행 {0} · {1}{2}",
+                w.selectedRun.slice(0, 8),
+                t(runStateLabels[w.selectedRunState ?? ""] || "상태 확인 중"),
+                w.selectedRunState === "succeeded"
+                  ? t(" · 결과 불러오는 중…")
+                  : "",
+              )
+            : t("하단 실행 이력에서 완료된 실행을 선택하세요.")}
         </p>
-        <p className="muted">결과는 당시 입력 스냅샷을 사용합니다.</p>
+        {failure && (
+          <p className="notice warning" role="alert">
+            {translateMessage(failure)}
+          </p>
+        )}
+        <p className="muted">{t("결과는 당시 입력 스냅샷을 사용합니다.")}</p>
       </div>
     );
   const { summary } = w.result;
@@ -145,12 +177,13 @@ export function Results() {
         `${45 + ((row[0] - summary.start_time_s) / duration) * 680},${260 - ((row[column] - min) / range) * 220}`,
     )
     .join(" ");
-  const label =
-    telemetryLabels[telemetry.columns[column]] || telemetry.columns[column];
+  const label = t(
+    telemetryLabels[telemetry.columns[column]] || telemetry.columns[column],
+  );
   return (
     <div className="panel scroll">
       <div className="panel-toolbar">
-        <h2>비행 결과 · {w.selectedRun.slice(0, 8)}</h2>
+        <h2>{t("비행 결과 · {0}", w.selectedRun.slice(0, 8))}</h2>
         <button
           type="button"
           onClick={() =>
@@ -159,7 +192,7 @@ export function Results() {
             })
           }
         >
-          CSV 내보내기
+          {t("CSV 내보내기")}
         </button>
         <button
           type="button"
@@ -177,7 +210,7 @@ export function Results() {
             })
           }
         >
-          {rerunning ? "재실행 요청 중…" : "동일 입력 재실행"}
+          {rerunning ? t("재실행 요청 중…") : t("동일 입력 재실행")}
         </button>
         <button
           type="button"
@@ -187,30 +220,32 @@ export function Results() {
             )
           }
         >
-          이 설계 불러오기
+          {t("이 설계 불러오기")}
         </button>
       </div>
       <div className="metrics">
         <span>
-          최고 고도 <strong>{summary.max_altitude_agl_m.toFixed(1)} m</strong>
+          {t("최고 고도")}{" "}
+          <strong>{summary.max_altitude_agl_m.toFixed(1)} m</strong>
         </span>
         <span>
-          최대 속도 <strong>{summary.max_speed_m_s.toFixed(1)} m/s</strong>
+          {t("최대 속도")}{" "}
+          <strong>{summary.max_speed_m_s.toFixed(1)} m/s</strong>
         </span>
         <span>
-          비행 시간 <strong>{summary.duration_s.toFixed(2)} s</strong>
+          {t("비행 시간")} <strong>{summary.duration_s.toFixed(2)} s</strong>
         </span>
       </div>
       <AnalysisResults runId={w.result.runId} summary={summary} />
       <label className="field chart-select">
-        그래프 변수
+        {t("그래프 변수")}
         <select
           value={telemetry.columns[column]}
           onChange={(e) => setVariable(e.target.value)}
         >
           {telemetry.columns.slice(1).map((key) => (
             <option value={key} key={key}>
-              {telemetryLabels[key] || key}
+              {t(telemetryLabels[key] || key)}
             </option>
           ))}
         </select>
@@ -221,14 +256,14 @@ export function Results() {
       />
       {data.length === 0 && (
         <p role="status">
-          선택한 구간에 자료가 없습니다. 조회 범위를 변경하세요.
+          {t("선택한 구간에 자료가 없습니다. 조회 범위를 변경하세요.")}
         </p>
       )}
       <svg
         className="chart"
         viewBox="0 0 760 300"
         role="img"
-        aria-label={`${label} 시계열`}
+        aria-label={t("{0} 시계열", label)}
       >
         <line x1="45" y1="260" x2="725" y2="260" stroke="#bcbcbc" />
         <line x1="45" y1="40" x2="45" y2="260" stroke="#bcbcbc" />
@@ -268,10 +303,10 @@ export function Results() {
             setPlaying(!playing);
           }}
         >
-          {playing ? "일시 정지" : "재생"}
+          {playing ? t("일시 정지") : t("재생")}
         </button>
         <label className="time-slider">
-          선택 시간
+          {t("선택 시간")}
           <input
             type="range"
             min={summary.start_time_s}
@@ -288,15 +323,23 @@ export function Results() {
       </div>
       <p className="notice">
         {summary.landed
-          ? `예측 착륙 · ${summary.ground_model === "terrain" ? "지형 충돌" : "발사 고도 평면"} · ${summary.impact_latitude?.toFixed(6)}°, ${summary.impact_longitude?.toFixed(6)}°`
-          : `착륙 위치 없음 · 종료 사유: ${summary.termination_reason}`}
+          ? t(
+              "예측 착륙 · {0} · {1}°, {2}°",
+              summary.ground_model === "terrain"
+                ? t("지형 충돌")
+                : t("발사 고도 평면"),
+              summary.impact_latitude?.toFixed(6),
+              summary.impact_longitude?.toFixed(6),
+            )
+          : t("착륙 위치 없음 · 종료 사유: {0}", summary.termination_reason)}
       </p>
       <p className="caption">
-        AGL은 발사 고도 기준. 위치는 예측값이며 바람·모델·지형 해상도 오차가
-        포함됩니다.
+        {t(
+          "AGL은 발사 고도 기준. 위치는 예측값이며 바람·모델·지형 해상도 오차가 포함됩니다.",
+        )}
       </p>
       <details>
-        <summary>선택 시간의 수치 / 키보드 접근</summary>
+        <summary>{t("선택 시간의 수치 / 키보드 접근")}</summary>
         <table>
           <tbody>
             {(() => {

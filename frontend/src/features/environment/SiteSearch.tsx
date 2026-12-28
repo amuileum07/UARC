@@ -1,3 +1,4 @@
+import { t, translateMessage } from "../../lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import { desktopApi } from "../../lib/bridge";
 import type { LocationResult } from "../../lib/types";
@@ -18,7 +19,7 @@ export function SiteSearch() {
     [],
   );
   return (
-    <section aria-label="발사장 선택">
+    <section aria-label={t("발사장 선택")}>
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -35,8 +36,10 @@ export function SiteSearch() {
                 setResults(found);
                 setMessage(
                   found.length
-                    ? `${found.length}개 장소 · 사용할 위치를 선택하세요.`
-                    : "검색 결과가 없습니다. 시·군·구를 함께 입력하거나 지도에서 선택하세요.",
+                    ? t("{0}개 장소 · 사용할 위치를 선택하세요.", found.length)
+                    : t(
+                        "검색 결과가 없습니다. 시·군·구를 함께 입력하거나 지도에서 선택하세요.",
+                      ),
                 );
               }
             } catch (error) {
@@ -51,12 +54,12 @@ export function SiteSearch() {
         }}
       >
         <label className="field">
-          장소명 검색
+          {t("장소명 검색")}
           <input
             type="search"
             maxLength={120}
             value={query}
-            placeholder="예: 울산, UNIST, 유니스트길 50"
+            placeholder={t("예: 울산, UNIST, 유니스트길 50")}
             onKeyDown={(event) => {
               if (event.key === "Enter" && event.nativeEvent.isComposing)
                 event.preventDefault();
@@ -70,7 +73,7 @@ export function SiteSearch() {
           />
         </label>
         <label className="field">
-          검색 범위
+          {t("검색 범위")}
           <select
             value={country}
             onChange={(event) => {
@@ -80,17 +83,18 @@ export function SiteSearch() {
               setMessage("");
             }}
           >
-            <option value="KR">대한민국</option>
-            <option value="all">전 세계</option>
+            <option value="KR">{t("대한민국")}</option>
+            <option value="all">{t("전 세계")}</option>
           </select>
         </label>
         <button type="submit" disabled={busy || query.trim().length < 2}>
-          {busy ? "검색 중…" : "장소 검색"}
+          {busy ? t("검색 중…") : t("장소 검색")}
         </button>
       </form>
       <p className="muted">
-        한국어·영문 장소명과 도로명 주소를 검색합니다. 검색 위치는 장소의
-        대표점이므로 정확한 발사점은 지도에서 선택하세요.
+        {t(
+          "한국어·영문 장소명과 도로명 주소를 검색합니다. 검색 위치는 장소의 대표점이므로 정확한 발사점은 지도에서 선택하세요.",
+        )}
       </p>
       <p className="caption">
         Photon / ©{" "}
@@ -101,8 +105,8 @@ export function SiteSearch() {
           rel="noreferrer"
         >
           OpenStreetMap
-        </a>
-        {" · "}도시 검색 보완: Open-Meteo / GeoNames
+        </a>{" "}
+        {t("· 도시 검색 보완: Open-Meteo / GeoNames")}
       </p>
       <p role="status">{message}</p>
       {results.map((place) => (
@@ -114,18 +118,21 @@ export function SiteSearch() {
             w.placeSite(place.latitude, place.longitude);
             setResults([]);
             setMessage(
-              `${place.name} 위치를 적용했습니다. 고도 설정과 시간대를 확인하세요.`,
+              t(
+                "{0} 위치를 적용했습니다. 고도 설정과 시간대를 확인하세요.",
+                place.name,
+              ),
             );
           }}
         >
           {place.name}
           <small>
-            {place.category && `${place.category} · `}
+            {place.category && `${translateMessage(place.category)} · `}
             {place.region}
           </small>
           <small>
             {place.latitude.toFixed(5)}°, {place.longitude.toFixed(5)}° ·{" "}
-            {place.timezone || "시간대 확인 필요"} · {place.source}
+            {place.timezone || t("시간대 확인 필요")} · {place.source}
           </small>
         </button>
       ))}
@@ -137,11 +144,12 @@ export function SiteSearch() {
           w.setPickingSite(!w.pickingSite);
         }}
       >
-        {w.pickingSite ? "지도 선택 취소" : "지도에서 발사점 선택"}
+        {w.pickingSite ? t("지도 선택 취소") : t("지도에서 발사점 선택")}
       </button>
       <p className="muted">
-        위치 선택은 WGS84로 적용합니다. 자동 모드는 새 지형을 가져온 뒤 발사
-        고도를 맞추고, 수동 모드는 입력 고도를 유지합니다.
+        {t(
+          "위치 선택은 WGS84로 적용합니다. 자동 모드는 새 지형을 가져온 뒤 발사 고도를 맞추고, 수동 모드는 입력 고도를 유지합니다.",
+        )}
       </p>
     </section>
   );

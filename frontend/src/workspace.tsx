@@ -1,6 +1,15 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { t, useLanguage } from "./lib/i18n";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 import type { ReactNode } from "react";
 import { desktopApi, previewDesign, submitDesign } from "./lib/bridge";
+import { designHistory, startHistory } from "./lib/designHistory";
 import {
   componentRemovalIssue,
   editDesign,
@@ -8,6 +17,7 @@ import {
 } from "./lib/edit";
 import type { InputSchema } from "./lib/forms";
 import { previewQueue } from "./lib/preview";
+import { runStatus as currentRunStatus } from "./lib/runStatus";
 import { defaultTerrainRequest } from "./lib/terrain";
 import type { RocketDesign } from "./lib/types";
 import { automaticWeatherRequest } from "./lib/weather";
@@ -29,6 +39,16 @@ export {
   usePlayback,
 } from "./workspaceContexts";
 
+function isTextEntry(
+  element: Element | null,
+): element is HTMLInputElement | HTMLTextAreaElement {
+  return (
+    element instanceof HTMLTextAreaElement ||
+    (element instanceof HTMLInputElement &&
+      ["text", "search"].includes(element.type))
+  );
+}
+
 export function WorkspaceProvider({
   initial,
   schema,
@@ -38,24 +58,27 @@ export function WorkspaceProvider({
   schema: InputSchema;
   children: ReactNode;
 }) {
-  const [design, setDesign] = useState(() =>
-    editDesign(initial, ["environment"], initial.environment),
+  const [history, dispatch] = useReducer(designHistory, initial, (value) =>
+    startHistory(
+      editDesign(value, ["environment"], value.environment),
+      value.components[0].id,
+    ),
   );
+  const { design, selection } = history.present;
+  const dirty = design !== history.saved;
   const latest = useRef(design);
   latest.current = design;
   const [preview, setPreview] = useState<Workspace["preview"]>(null);
   const [previewState, setPreviewState] =
     useState<Workspace["previewState"]>("pending");
-  const [selection, setSelectedComponent] = useState(initial.components[0].id);
   const [propertiesView, setPropertiesView] = useState(0);
   const [geometryField, setGeometryField] = useState<string[] | null>(null);
   const setSelection = useCallback((id: string) => {
-    setSelectedComponent(id);
+    dispatch({ type: "select", selection: id });
     setGeometryField(null);
     // Re-selecting the same component must also reveal its properties tab.
     setPropertiesView((value) => value + 1);
   }, []);
-  const [dirty, setDirty] = useState(false);
   const [problems, setProblems] = useState<Record<string, string>>({});
   const [mapMode, setMapMode] = useState<"design" | "result">("design");
   const [pickingSite, setPickingSite] = useState(false);
@@ -114,6 +137,15 @@ export function WorkspaceProvider({
   }, [design, queue]);
   useEffect(() => () => queue.dispose(), [queue]);
 
+  const change: Workspace["change"] = useCallback(
+    (update) => dispatch({ type: "change", update }),
+    [],
+  );
+  const applyAutomatic = useCallback(
+    (update: (design: RocketDesign) => RocketDesign) =>
+      dispatch({ type: "automatic", update }),
+    [],
+  );
   const onRunSelected = useCallback(() => {
     setMapMode("result");
     setPickingSite(false);
@@ -135,8 +167,8 @@ export function WorkspaceProvider({
     initial,
     environment: design.environment,
     latest,
-    setDesign,
-    setDirty,
+    change,
+    applyAutomatic,
     setMapMode,
     setPickingSite,
     act,
@@ -161,9 +193,50 @@ export function WorkspaceProvider({
     resetForDesign,
   } = envSync;
 
+  const terrainPending =
+    terrainBusy ||
+    terrainAutoBusy ||
+    (terrainSource === "aws" &&
+      !terrainAutoError &&
+      !!defaultTerrainRequest(
+        design.environment,
+        terrainArea.radius_m,
+        terrainArea.spacing_m,
+      ));
+  const weatherStale = !!automaticWeatherRequest(design.environment);
+  const language = useLanguage();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the message is translated, so it must be rebuilt for a new language.
+  const runStatus = useMemo(
+    () =>
+      currentRunStatus({
+        problems,
+        previewState,
+        elevationIssue,
+        terrainBusy: terrainPending,
+        terrainError: terrainAutoError,
+        weatherStale,
+      }),
+    [
+      problems,
+      previewState,
+      elevationIssue,
+      terrainPending,
+      terrainAutoError,
+      weatherStale,
+      language,
+    ],
+  );
+  // Drop a refused run's alert once the inputs it described have changed.
+  useEffect(() => {
+    if (runStatus.message) fieldIssue("run", "");
+  }, [runStatus.message, fieldIssue]);
+
   const edit = useCallback((path: string[], value: unknown) => {
-    setDesign((old) => editDesign(old, path, value));
-    setDirty(true);
+    dispatch({
+      type: "change",
+      update: (old) => editDesign(old, path, value),
+      typing: isTextEntry(document.activeElement) ? path.join(".") : undefined,
+    });
     if (path[0] === "environment") setMapMode("design");
   }, []);
 
@@ -181,25 +254,42 @@ export function WorkspaceProvider({
       const remaining = current.components.filter(
         (component) => component.id !== id,
       );
-      setDesign((old) => removeDesignComponent(old, id));
+      change((old) => removeDesignComponent(old, id));
       setSelection(remaining[Math.min(index, remaining.length - 1)].id);
-      setDirty(true);
       fieldIssue("action", "");
     },
-    [fieldIssue, setSelection],
+    [change, fieldIssue, setSelection],
   );
+
+  const travel = useCallback((type: "undo" | "redo") => {
+    // A focused number field keeps its own draft until it loses focus.
+    if (isTextEntry(document.activeElement)) document.activeElement.blur();
+    setGeometryField(null);
+    dispatch({ type });
+  }, []);
+  const undo = useCallback(() => travel("undo"), [travel]);
+  const redo = useCallback(() => travel("redo"), [travel]);
+  useEffect(() => {
+    const seal = () => dispatch({ type: "seal" });
+    window.addEventListener("focusout", seal);
+    return () => window.removeEventListener("focusout", seal);
+  }, []);
 
   const replace: Workspace["replace"] = useCallback(
     (value: RocketDesign, isSaved = false, stepAction?: "apply" | "run") => {
-      if (dirty && !window.confirm("저장하지 않은 편집 내용을 바꿀까요?"))
+      if (dirty && !window.confirm(t("저장하지 않은 편집 내용을 바꿀까요?")))
         return;
       // A STEP conversion keeps the current site and pending weather requests.
       if (!stepAction) resetForDesign(value);
       const normalized = editDesign(value, ["environment"], value.environment);
       importedRun.current = stepAction === "run" ? normalized : null;
       setPreviewState("pending");
-      setDesign(normalized);
-      setDirty(!isSaved || normalized.environment !== value.environment);
+      const unchanged = normalized.environment === value.environment;
+      dispatch({
+        type: "open",
+        design: normalized,
+        saved: isSaved && unchanged ? normalized : undefined,
+      });
       setSelection(stepAction ? "assembly" : value.components[0].id);
       setMapMode("design");
       setPickingSite(false);
@@ -211,10 +301,12 @@ export function WorkspaceProvider({
     () =>
       act(async () => {
         if (Object.keys(problems).some((key) => key.startsWith("field:")))
-          throw new Error("편집 중인 입력을 적용하거나 수정한 뒤 저장하세요.");
+          throw new Error(
+            t("편집 중인 입력을 적용하거나 수정한 뒤 저장하세요."),
+          );
         const snapshot = design;
         await (await desktopApi()).save_design(JSON.stringify(snapshot));
-        if (latest.current === snapshot) setDirty(false);
+        dispatch({ type: "saved", design: snapshot });
       }),
     [act, design, problems],
   );
@@ -223,31 +315,7 @@ export function WorkspaceProvider({
     () =>
       act(async () => {
         if (pendingRun.current) return;
-        if (elevationIssue) throw new Error(terrainAutoError || elevationIssue);
-        if (automaticWeatherRequest(design.environment))
-          throw new Error(
-            problems.weather ||
-              "기상 자료를 자동 갱신 중입니다. 완료한 뒤 실행하세요.",
-          );
-        if (
-          terrainBusy ||
-          terrainAutoBusy ||
-          (terrainSource === "aws" &&
-            !terrainAutoError &&
-            defaultTerrainRequest(
-              design.environment,
-              terrainArea.radius_m,
-              terrainArea.spacing_m,
-            ))
-        )
-          throw new Error(
-            "계산용 지형을 가져오는 중입니다. 완료한 뒤 실행하세요.",
-          );
-        if (
-          previewState !== "ready" ||
-          Object.keys(problems).some((k) => k.startsWith("field:"))
-        )
-          throw new Error("입력과 미리보기를 먼저 확인해 주세요.");
+        if (runStatus.state !== "ready") throw new Error(runStatus.message);
         pendingRun.current = true;
         try {
           const record = await submitDesign(design);
@@ -256,21 +324,8 @@ export function WorkspaceProvider({
         } finally {
           pendingRun.current = false;
         }
-      }),
-    [
-      act,
-      elevationIssue,
-      terrainAutoError,
-      design,
-      problems,
-      terrainBusy,
-      terrainAutoBusy,
-      terrainSource,
-      terrainArea,
-      previewState,
-      selectRun,
-      setRuns,
-    ],
+      }, "run"),
+    [act, design, runStatus, selectRun, setRuns],
   );
 
   useEffect(() => {
@@ -321,6 +376,12 @@ export function WorkspaceProvider({
       setGeometryField,
       setSelection,
       edit,
+      change,
+      undo,
+      redo,
+      canUndo: history.past.length > 0,
+      canRedo: history.future.length > 0,
+      typing: history.typing !== null,
       removeComponent,
       replace,
       dirty,
@@ -329,6 +390,7 @@ export function WorkspaceProvider({
       act,
       save,
       run,
+      runStatus,
       saved,
     }),
     [
@@ -341,6 +403,10 @@ export function WorkspaceProvider({
       geometryField,
       setSelection,
       edit,
+      change,
+      undo,
+      redo,
+      history,
       removeComponent,
       replace,
       dirty,
@@ -349,6 +415,7 @@ export function WorkspaceProvider({
       act,
       save,
       run,
+      runStatus,
       saved,
     ],
   );

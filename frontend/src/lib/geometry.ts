@@ -1,5 +1,7 @@
+import { t } from "./i18n.ts";
 import type { DesignReport, RocketDesign } from "./types";
 import { fieldLabels } from "./forms.ts";
+import { partDefinition } from "./parts.ts";
 
 export const PART_COLORS = {
   body: "#bcbcbc",
@@ -11,7 +13,7 @@ export interface PreviewPart {
   id: string;
   name: string;
   profile: number[][];
-  type: "body" | "fin" | "internal";
+  type: keyof typeof PART_COLORS;
   thickness: number;
   count: number;
   cant: number;
@@ -41,13 +43,7 @@ export function previewParts(
       id: component.id,
       name: component.name || component.id,
       profile: properties.outline_z_radius_m,
-      type: fin
-        ? "fin"
-        : "mass" in component ||
-            "packed_radius" in component ||
-            "solid" in component
-          ? "internal"
-          : "body",
+      type: partDefinition(component).drawing,
       thickness: "thickness" in component ? component.thickness : 0,
       count: fin ? surface.n : 1,
       cant: fin ? surface.cant_angle || 0 : 0,
@@ -106,12 +102,12 @@ export function geometryGuide(
   let origin: GuidePoint = [0, 0, 0];
   let from: GuidePoint = [0, 0, 0];
   let to: GuidePoint = [0, 0, 0];
-  let reference = "기체 원점 → 노즈 방향이 +z";
+  let reference = t("기체 원점 → 노즈 방향이 +z");
   if (path.length === 1 && key === "motor_position") {
     value = design.motor_position ?? 0;
     if (typeof value !== "number") return null;
     to = [0, value, 0];
-    reference = "기체 원점 → 모터 장착 원점";
+    reference = t("기체 원점 → 모터 장착 원점");
   } else if (
     (path.length === 2 &&
       path[0] === "overrides" &&
@@ -125,7 +121,7 @@ export function geometryGuide(
     value = object && Reflect.get(object, key);
     if (typeof value !== "number") return null;
     to = [0, value, 0];
-    reference = "기체 원점 기준의 축 방향 위치";
+    reference = t("기체 원점 기준의 축 방향 위치");
   } else if (
     path[0] === "components" &&
     (path.length === 3 || path.length === 4)
@@ -133,6 +129,7 @@ export function geometryGuide(
     const component = design.components[Number(path[1])];
     if (!component) return null;
     componentId = component.id;
+    const definition = partDefinition(component);
     const surface = "surface" in component ? component.surface : null;
     const nested = path.length === 4 && path[2] === "surface";
     if (path.length === 4 && !nested) return null;
@@ -157,16 +154,8 @@ export function geometryGuide(
       to = [0, value, 0];
       reference =
         key === "attachment_position"
-          ? "기체 원점 → 낙하산 부착점"
-          : surface?.surface_type === "nose"
-            ? "기체 원점 → 노즈 끝"
-            : surface?.surface_type === "tail"
-              ? "기체 원점 → 테일 앞끝"
-              : surface
-                ? "기체 원점 → 핀 루트 앞전"
-                : "outer_radius" in component
-                  ? "기체 원점 → 동체 뒤끝"
-                  : "기체 원점 → 부품 중심";
+          ? t("기체 원점 → 낙하산 부착점")
+          : t(definition.positionReference);
     } else if (surface && "n" in surface) {
       const cant = ((surface.cant_angle || 0) * Math.PI) / 180;
       const local = (
@@ -189,24 +178,24 @@ export function geometryGuide(
       if (key === "root_chord") {
         from = local(0, 0);
         to = local(0, -value);
-        reference = "핀 루트 앞전 → 루트 뒷전";
+        reference = t("핀 루트 앞전 → 루트 뒷전");
       } else if (key === "tip_chord") {
         from = local(surface.span, -sweep);
         to = local(surface.span, -sweep - value);
-        reference = "핀 끝단 앞전 → 끝단 뒷전";
+        reference = t("핀 끝단 앞전 → 끝단 뒷전");
       } else if (key === "span") {
         from = local(0, -sweep);
         to = local(value, -sweep);
-        reference = "장착 기체 표면 → 핀 끝단의 반경 방향 거리";
+        reference = t("장착 기체 표면 → 핀 끝단의 반경 방향 거리");
       } else if (key === "sweep_length") {
         from = local(0, 0);
         to = local(0, -value);
-        reference = "핀 루트 앞전 기준의 끝단 앞전 후퇴 거리";
+        reference = t("핀 루트 앞전 기준의 끝단 앞전 후퇴 거리");
       } else if (key === "rocket_radius") {
         origin = [0, position, 0];
         from = [...origin];
         to = [value, position, 0];
-        reference = "기체 중심축 → 핀 장착 표면";
+        reference = t("기체 중심축 → 핀 장착 표면");
       } else if (key === "thickness") {
         const middle =
           "tip_chord" in surface
@@ -214,25 +203,24 @@ export function geometryGuide(
             : -surface.root_chord / 2;
         from = local(surface.span / 3, middle, -value / 2);
         to = local(surface.span / 3, middle, value / 2);
-        reference = "핀 판의 양쪽 면 사이 두께";
+        reference = t("핀 판의 양쪽 면 사이 두께");
       } else return null;
-      reference = `첫 번째 핀 기준 · ${reference}`;
+      reference = t("첫 번째 핀 기준 · {0}", reference);
     } else if (key === "length" || key === "packed_length") {
+      reference = t(
+        definition.lengthReference ?? "부품 중심 기준으로 앞뒤에 길이의 절반씩",
+      );
       if (surface) {
         to = [0, position - value, 0];
-        reference =
-          surface.surface_type === "nose"
-            ? "노즈 끝 → 밑면 · −z 방향"
-            : "테일 앞끝 → 뒤끝 · −z 방향";
         if (surface.surface_type === "nose" && surface.bluffness)
-          reference = "입력 명목 길이 · 둔화된 실제 형상 길이와 다를 수 있음";
+          reference = t(
+            "입력 명목 길이 · 둔화된 실제 형상 길이와 다를 수 있음",
+          );
       } else if ("outer_radius" in component) {
         to = [0, position + value, 0];
-        reference = "동체 뒤끝 → 앞끝 · +z 방향";
       } else {
         from = [0, position - value / 2, 0];
         to = [0, position + value / 2, 0];
-        reference = "부품 중심 기준으로 앞뒤에 길이의 절반씩";
       }
     } else if (
       [
@@ -256,8 +244,8 @@ export function geometryGuide(
       to = [value, axial, 0];
       reference =
         key === "rocket_radius"
-          ? "기체 중심축 → 기준 기체 반경"
-          : "중심축 → 바깥 표면 · +r 방향";
+          ? t("기체 중심축 → 기준 기체 반경")
+          : t("중심축 → 바깥 표면 · +r 방향");
     } else if (key === "thickness") {
       const radius =
         "outer_radius" in component
@@ -275,7 +263,7 @@ export function geometryGuide(
       origin = [0, axial, 0];
       from = [radius - value, axial, 0];
       to = [radius, axial, 0];
-      reference = "안쪽 표면 → 바깥 표면 · 반경 방향 벽 두께";
+      reference = t("안쪽 표면 → 바깥 표면 · 반경 방향 벽 두께");
     } else return null;
   } else return null;
   if (
@@ -287,7 +275,7 @@ export function geometryGuide(
   return {
     field: path.join("."),
     componentId,
-    label: fieldLabels[key] || key,
+    label: t(fieldLabels[key] || key),
     value,
     reference,
     origin,

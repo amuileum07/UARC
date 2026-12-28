@@ -47,7 +47,7 @@ test("bulk/surface/line materials cannot be silently interchanged or deleted whi
   assert.equal(compatibleMaterial(surface, "parachute"), true);
   assert.equal(compatibleMaterial(line, "line"), true);
   assert.equal(compatibleMaterial(line, "body_tube"), false);
-  assert.equal(compatibleMaterial(surface, "surface"), false);
+  assert.equal(compatibleMaterial(surface, "nose"), false);
   const design = {
     components: [
       {

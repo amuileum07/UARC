@@ -545,9 +545,34 @@ class DesignReport(EngineConfig):
     aerodynamics: DragReport | None = None
 
 
+class StabilityPoint(EngineConfig):
+    center_of_mass_m: Number
+    margin_calibers: Number | None = Field(
+        description="(CG - CP) / diameter; positive when the CP is behind the CG."
+    )
+
+
+class StabilityReport(EngineConfig):
+    """Small-angle static margin; undefined without a positive net lift slope."""
+
+    mach: NonNegative
+    reference_diameter_m: Positive
+    includes_motor: bool
+    center_of_pressure_m: Number | None
+    lift_slope_per_rad: Number
+    ignition: StabilityPoint
+    burnout: StabilityPoint
+    minimum_margin_calibers: Number | None
+    status: Literal["stable", "marginal", "unstable", "undefined"]
+
+
 class DesignPreview(EngineConfig):
     simulation: SimulationConfig
     mass_properties: DesignReport
+    stability: StabilityReport | None
+    stability_error: str = Field(
+        default="", description="Why the margin is missing; the preview stays usable."
+    )
 
 
 class AssemblyBody(EngineConfig):

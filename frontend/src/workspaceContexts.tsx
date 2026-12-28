@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import type { ElevationCheck } from "./lib/bridge";
 import type { InputSchema } from "./lib/forms";
+import type { RunStatus } from "./lib/runStatus";
 import type {
   DesignPreview,
   FlightSummary,
@@ -23,7 +24,16 @@ export interface Workspace {
   geometryField: string[] | null;
   setGeometryField: (path: string[] | null) => void;
   setSelection: (id: string) => void;
+  /** Set one field; typing in the same text field is one undo step. */
   edit: (path: string[], value: unknown) => void;
+  /** Apply a compound change as one undo step. */
+  change: (update: (design: RocketDesign) => RocketDesign) => void;
+  undo: () => void;
+  redo: () => void;
+  canUndo: boolean;
+  canRedo: boolean;
+  /** The focused text field has already changed the design. */
+  typing: boolean;
   removeComponent: (id: string) => void;
   replace: (
     design: RocketDesign,
@@ -36,6 +46,7 @@ export interface Workspace {
   act: (operation: () => Promise<void>, problem?: string) => Promise<void>;
   save: () => Promise<void>;
   run: () => Promise<void>;
+  runStatus: RunStatus;
   saved: SavedDesignRecord[];
   runs: RunRecord[];
   selectedRun: string;
@@ -83,6 +94,12 @@ type DesignWorkspace = Pick<
   | "setGeometryField"
   | "setSelection"
   | "edit"
+  | "change"
+  | "undo"
+  | "redo"
+  | "canUndo"
+  | "canRedo"
+  | "typing"
   | "removeComponent"
   | "replace"
   | "dirty"
@@ -91,6 +108,7 @@ type DesignWorkspace = Pick<
   | "act"
   | "save"
   | "run"
+  | "runStatus"
   | "saved"
 >;
 type SimulationWorkspace = Pick<

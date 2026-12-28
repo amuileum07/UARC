@@ -79,7 +79,7 @@ sequenceDiagram
 
     UI->>Bridge: preview_design(design_json)
     Bridge->>Design: RocketDesign.validate -> compile_design()
-    Design-->>UI: DesignPreview (SimulationConfig + mass/CG/inertia + Cd0/CP report)
+    Design-->>UI: DesignPreview (SimulationConfig + mass/CG/inertia + Cd0/CP report + stability margin)
 
     UI->>Bridge: submit_design(design_json)
     Bridge->>Jobs: enqueue(design, compiled SimulationConfig)
@@ -124,7 +124,7 @@ sequenceDiagram
 | `backend/app/simulation/engine.py` | `app.schemas`, `aerodynamics`, `su2_drag`, `component_drag`, `terrain_flight`, RocketPy, NumPy/SciPy | `pywebview`, `app.bridge`, `app.storage`, `app.design` |
 | `backend/app/su2_drag.py`, `aerodynamics.py`, `compressible_drag.py` | `app.schemas`, stdlib, NumPy/SciPy | `gmsh`, `OCP`, `SU2_CFD`, `pywebview`, `app.storage` |
 | `backend/app/bridge.py`, `backend/app/bridge_handlers/` | `app.schemas`, domain modules, `JobManager`, `LibraryStore` | RocketPy runtime objects (`Flight`, `Rocket`, `Motor`, `Tank`) |
-| `frontend/src/lib/*.ts` | pure TypeScript / browser-free helpers + generated `lib/types.ts` | React state/DOM (except `bridge.ts`, `diagnostics.ts`, `webgl.ts`) so Node unit tests run headless |
+| `frontend/src/lib/*.ts` | pure TypeScript / browser-free helpers + generated `lib/types.ts` | React state/DOM (except `bridge.ts`, `diagnostics.ts`, `i18n.ts`, `webgl.ts`) so Node unit tests run headless |
 | `frontend/src/lib/types.ts` | Generated strictly by `backend/scripts/export_frontend_types.py` | Hand edits (overwritten by CI DTO check) |
 
 ---
@@ -137,7 +137,7 @@ sequenceDiagram
 | --- | --- | --- |
 | **DTO Schemas** (`app/schemas/`) | `common.py`, `aerodynamics.py`, `analysis.py`, `circuit.py`, `design.py`, `diagnostics.py`, `environment.py`, `libraries.py`, `propulsion.py`, `radio.py`, `rocket.py`, `simulation.py`, `terrain.py`, `weather.py` | Authoritative Pydantic V2 models (`EngineConfig`), strict validation, JSON Schema & TypeScript DTO source |
 | **Design & Materials** | `design.py`, `design_files.py`, `cad.py`, `interference.py`, `materials.py`, `sensor_presets.py` | Editable component design → joint placement and mass/CG/inertia compilation, on-demand overlap check, `.uarc` validation/export, STL/CAD mass properties, offline material & sensor catalogues |
-| **Aerodynamics & SU2 CFD** | `aerodynamics.py`, `compressible_drag.py`, `component_drag.py`, `su2_drag.py`, `su2.py`, `su2_mesh.py`, `su2_install.py` | `subsonic_v1`, `compressible_v1`, paired CFD increments, portable `su2_rans_sa_v1` lookup, local Gmsh/SU2 job runner, pinned SU2 download |
+| **Aerodynamics & SU2 CFD** | `aerodynamics.py`, `compressible_drag.py`, `component_drag.py`, `stability.py`, `su2_drag.py`, `su2.py`, `su2_mesh.py`, `su2_install.py` | Preview stability margin, `subsonic_v1`, `compressible_v1`, paired CFD increments, portable `su2_rans_sa_v1` lookup, local Gmsh/SU2 job runner, pinned SU2 download |
 | **Importers** (`app/importers/`) | `openrocket.py`, `stl.py`, `step.py`, `step_worker.py`, `airframe.py`, `step_rocket.py`, `weather.py`, `measurements.py` | Bounded offline importers for `.ork`, `.stl`, `.step`/`.stp` parts and whole rockets, CSV/XLSX weather and Monte Carlo measurement CSVs |
 | **Simulation Engine & Jobs** (`app/simulation/`) | `engine.py`, `terrain_flight.py`, `monte_carlo.py`, `worker.py`, `jobs.py`, `__main__.py` | RocketPy assembly, terrain-contact adapter, sequential Monte Carlo & sensor simulation, `spawn` worker entry point, bounded host queue |
 | **Environment (Terrain & Weather)** | `terrain.py`, `terrain_sources.py`, `weather.py`, `http.py` | AWS Terrarium / OpenTopography / local GeoTIFF DEM grids, Open-Meteo / Wyoming soundings, fixed-endpoint TLS HTTP client |
@@ -149,12 +149,13 @@ sequenceDiagram
 | Path | Responsibility |
 | --- | --- |
 | `App.tsx`, `main.tsx`, `styles.css` | Top-level Dockview workspace composition, header controls, global CSS tokens |
-| `workspace.tsx`, `workspaceContexts.tsx`, `useRunHistory.ts`, `useEnvironmentSync.ts` | Application state split across 4 render-isolated contexts (`Design`, `Environment`, `Simulation`, `Playback`) with dedicated run-history and terrain/weather sync hooks |
-| `components/` | Reusable schema-driven form controls (`ConfigFields.tsx`, `Fields.tsx`), validated JSON editor (`DesignJson.tsx`), error boundary |
+| `workspace.tsx`, `workspaceContexts.tsx`, `useRunHistory.ts`, `useEnvironmentSync.ts` | Application state split across 4 render-isolated contexts (`Design`, `Environment`, `Simulation`, `Playback`) with dedicated run-history and terrain/weather sync hooks. Design changes and undo go through the `lib/designHistory.ts` reducer |
+| `locales/` | English text by Korean source: `en.ts` for the interface, `en.backend.json` for engine messages |
+| `components/` | Reusable schema-driven form controls (`ConfigFields.tsx`, `Fields.tsx`), alerts and panel menu (`Alerts.tsx`, `ViewMenu.tsx`), validated JSON editor (`DesignJson.tsx`), error boundary |
 | `features/rocket/` | Rocket design editor (`Editor.tsx`, `Settings.tsx`, `Materials.tsx`, `DragEditor.tsx`, `CadAssembly.tsx`, `StepRocket.tsx`, `Su2Controls.tsx`, `OpenRocket.tsx`, `CircuitImport.tsx`, `FlightAnalysis.tsx`, `SensorSettings.tsx`, `LibraryManager.tsx`, `RocketView.tsx` [2D SVG], `Rocket3D.tsx` [Three.js]) |
 | `features/environment/` | Launch site search, weather forecasts/files (`Environment.tsx`, `Weather.tsx`, `WeatherFile.tsx`, `SiteSearch.tsx`), terrain sources & Cesium 3D globe (`TerrainSources.tsx`, `TerrainMap.tsx`, `useCesiumMap.ts`, `cesiumScene.ts`, `awsTerrain.ts`, `mapTerrain.ts`) |
 | `features/results/` | Run history, summary metrics, SVG charts, Monte Carlo/sensor summaries & CSV export (`Results.tsx`, `Query.tsx`, `AnalysisResults.tsx`) |
-| `lib/` | Pure logic (`geometry.ts`, `assembly.ts`, `cadMesh.ts`, `edit.ts`, `forms.ts`, `templates.ts`, `materials.ts`, `sensorPresets.ts`, `analysis.ts`, `telemetry.ts`, `geography.ts`, `terrain.ts`, `weather.ts`, `preview.ts`, `history.ts`), IPC/runtime helpers (`bridge.ts`, `diagnostics.ts`, `webgl.ts`), generated `types.ts`, and `*.test.mjs` unit tests |
+| `lib/` | Pure logic (`geometry.ts`, `assembly.ts`, `cadMesh.ts`, `edit.ts`, `designHistory.ts`, `parts.ts` [part type registry], `forms.ts`, `templates.ts`, `stability.ts`, `i18n.ts`, `panels.ts`, `runStatus.ts`, `materials.ts`, `sensorPresets.ts`, `analysis.ts`, `telemetry.ts`, `geography.ts`, `terrain.ts`, `weather.ts`, `preview.ts`, `history.ts`), IPC/runtime helpers (`bridge.ts`, `diagnostics.ts`, `webgl.ts`), generated `types.ts`, and `*.test.mjs` unit tests |
 
 ### Scripts (`backend/scripts/`)
 

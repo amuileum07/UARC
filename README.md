@@ -129,12 +129,18 @@ See [platform setup and packaging](./docs/PACKAGING.md) and
 
 ## First steps
 
+The interface opens in Korean. Choose **English** at the right end of the
+navigation bar; the choice is kept for the next launch.
+
 1. Open UARC and edit the starting design with your actual component and motor
    specifications. Example values describe synthetic hardware.
-2. Open **발사장**, choose the launch position and load terrain. New GUI projects
-   set launch elevation to terrain plus the editable pad height.
+2. Open **Launch site** (the second button in the top navigation), choose the
+   launch position and load terrain. New GUI projects start at UNIST and set
+   launch elevation to terrain plus the editable pad height.
 3. Set the launch time and timezone, preview a weather source and apply it.
-4. Run with **F5**, then select the result to inspect charts and the mapped
+4. Check the stability margin under the rocket preview. The header warns when it
+   is negative or below 1 cal; the warning does not block a run.
+5. Run with **F5**, then select the result to inspect charts and the mapped
    trajectory. Save the design with **Ctrl+S**.
 
 Saved designs and runs retain their applied terrain/weather snapshots and input

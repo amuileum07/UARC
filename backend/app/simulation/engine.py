@@ -35,6 +35,7 @@ from app.schemas import (
     EnvironmentConfig,
     FlightConfig,
     FlightSummary,
+    MassBasedTankConfig,
     MonteCarloDraw,
     MotorConfig,
     NoseConeConfig,
@@ -164,6 +165,29 @@ def build_environment(config: EnvironmentConfig) -> Environment:
         GroundSurface(config) if config.terrain_mode == "terrain" else None
     )
     return env
+
+
+def build_tanks(tanks: Sequence[MassBasedTankConfig]) -> list[tuple[Tank, float]]:
+    return [
+        (
+            MassBasedTank(
+                name=tank.name,
+                geometry=CylindricalTank(
+                    radius_function=tank.radius,
+                    height=tank.height,
+                    spherical_caps=tank.spherical_caps,
+                ),
+                flux_time=tank.flux_time,
+                liquid=Fluid(**tank.liquid.model_dump()),
+                gas=Fluid(**tank.gas.model_dump()),
+                liquid_mass=tank.liquid_mass,
+                gas_mass=tank.gas_mass,
+                discretize=tank.discretize,
+            ),
+            tank.position,
+        )
+        for tank in tanks
+    ]
 
 
 def build_motor(
@@ -528,30 +552,14 @@ def build_simulation(
     config: SimulationConfig, *, draw: MonteCarloDraw | None = None
 ) -> tuple[Rocket, Environment]:
     """Build all runtime objects locally; only the config crosses processes."""
-    tanks = [
-        (
-            MassBasedTank(
-                name=tank.name,
-                geometry=CylindricalTank(
-                    radius_function=tank.radius,
-                    height=tank.height,
-                    spherical_caps=tank.spherical_caps,
-                ),
-                flux_time=tank.flux_time,
-                liquid=Fluid(**tank.liquid.model_dump()),
-                gas=Fluid(**tank.gas.model_dump()),
-                liquid_mass=tank.liquid_mass,
-                gas_mass=tank.gas_mass,
-                discretize=tank.discretize,
-            ),
-            tank.position,
-        )
-        for tank in config.tanks
-    ]
     surfaces = [
         (build_surface(surface), surface.position) for surface in config.surfaces
     ]
-    motor = build_motor(config.motor, tanks=tanks) if config.motor is not None else None
+    motor = (
+        build_motor(config.motor, tanks=build_tanks(config.tanks))
+        if config.motor is not None
+        else None
+    )
     body = config.rocket
     if draw is not None and draw.mass_factor != 1:
         # Preserve the airframe mass distribution. Motor and propellant stay fixed.

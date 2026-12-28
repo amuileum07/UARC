@@ -1,16 +1,20 @@
+import { currentLanguage, t } from "../../lib/i18n";
 import { desktopApi } from "../../lib/bridge";
-import { componentRemovalIssue } from "../../lib/edit";
+import { addComponent, componentRemovalIssue, newId } from "../../lib/edit";
 import type { ReactNode } from "react";
 import { ConfigFields } from "../../components/ConfigFields";
 import { NumberField } from "../../components/Fields";
 import { ProjectName } from "../../components/ProjectName";
 import {
-  createComponent,
-  createSurface,
-  surfaceLabels,
-} from "../../lib/templates";
-import type { ComponentKind } from "../../lib/templates";
-import type { SurfaceDesign } from "../../lib/types";
+  changeSurface,
+  creatableKinds,
+  partDefinition,
+  partKind,
+  parts,
+  surfaceKinds,
+} from "../../lib/parts";
+import type { PartKind } from "../../lib/parts";
+import type { ParachuteDesign, SurfaceDesign } from "../../lib/types";
 import { finSectionLabels } from "../../lib/forms";
 import { compatibleMaterial, densityUnits } from "../../lib/materials";
 import { useWorkspace } from "../../workspace";
@@ -31,10 +35,10 @@ function DeleteComponent() {
         type="button"
         className="danger"
         disabled={!!issue}
-        title={issue || "선택한 부품을 설계에서 삭제합니다."}
+        title={issue || t("선택한 부품을 설계에서 삭제합니다.")}
         onClick={() => w.removeComponent(w.selection)}
       >
-        선택 부품 삭제
+        {t("선택 부품 삭제")}
       </button>
       {issue && <p className="muted">{issue}</p>}
     </div>
@@ -43,33 +47,16 @@ function DeleteComponent() {
 
 export function Explorer() {
   const w = useWorkspace();
-  const add = (kind: ComponentKind) => {
-    const materials = w.design.materials || {};
-    const componentKind =
-      kind in surfaceLabels
-        ? "surface"
-        : (kind as "body_tube" | "mass" | "line" | "parachute");
-    const material =
-      Object.entries(materials).find(([, entry]) =>
-        compatibleMaterial(entry, componentKind),
-      )?.[0] || crypto.randomUUID().replaceAll("-", "");
-    if (kind !== "mass" && !Object.hasOwn(materials, material))
-      w.edit(["materials"], {
-        ...materials,
-        [material]:
-          kind === "line"
-            ? { name: "사용자 줄", density: 0.001, density_type: "line" }
-            : { name: "사용자 재질", density: 1000 },
-      });
-    const radius = w.preview?.result.simulation.rocket.radius || 0.025;
-    const part = createComponent(
-      kind,
-      crypto.randomUUID().replaceAll("-", ""),
-      material,
-      radius,
-    );
-    w.edit(["components"], [...w.design.components, part]);
-    w.setSelection(part.id);
+  const add = (kind: PartKind) => {
+    const id = newId();
+    const inputs = {
+      id,
+      name: t(parts[kind].label),
+      material: newId(),
+      radius: w.preview?.result.simulation.rocket.radius || 0.025,
+    };
+    w.change((old) => addComponent(old, kind, inputs, t("사용자 재질")));
+    w.setSelection(id);
   };
   return (
     <div className="panel scroll">
@@ -87,7 +74,7 @@ export function Explorer() {
             })
           }
         >
-          설계 파일 열기
+          {t("설계 파일 열기")}
         </button>
         <button
           type="button"
@@ -103,16 +90,16 @@ export function Explorer() {
             })
           }
         >
-          설계 파일 내보내기
+          {t("설계 파일 내보내기")}
         </button>
       </div>
-      <fieldset className="tree" aria-label="로켓 부품">
+      <fieldset className="tree" aria-label={t("로켓 부품")}>
         <button
           type="button"
           className={w.selection === "assembly" ? "selected" : ""}
           onClick={() => w.setSelection("assembly")}
         >
-          로켓 전체 · 항력 · 실측값
+          {t("로켓 전체 · 항력 · 실측값")}
         </button>
         {w.design.components.map((component) => (
           <button
@@ -129,49 +116,43 @@ export function Explorer() {
           className={w.selection === "motor" ? "selected" : ""}
           onClick={() => w.setSelection("motor")}
         >
-          ◈ 모터 · 추진제
+          {t("◈ 모터 · 추진제")}
         </button>
         <button
           type="button"
           className={w.selection === "flight" ? "selected" : ""}
           onClick={() => w.setSelection("flight")}
         >
-          ↗ 비행 설정
+          {t("↗ 비행 설정")}
         </button>
         <button
           type="button"
           className={w.selection === "materials" ? "selected" : ""}
           onClick={() => w.setSelection("materials")}
         >
-          ▦ 재질
+          {t("▦ 재질")}
         </button>
       </fieldset>
       <DeleteComponent />
-      <h3>부품 추가</h3>
+      <h3>{t("부품 추가")}</h3>
       <div className="button-row">
-        {Object.entries({
-          body_tube: "동체",
-          ...surfaceLabels,
-          mass: "질량",
-          line: "줄 · 웨빙",
-          parachute: "낙하산",
-        }).map(([kind, label]) => (
+        {creatableKinds.map((kind) => (
           <button
             type="button"
             key={kind}
             disabled={w.design.components.length >= 64}
-            onClick={() => add(kind as ComponentKind)}
+            onClick={() => add(kind)}
           >
-            {label}
+            {t(parts[kind].label)}
           </button>
         ))}
       </div>
       <StepRocket />
       <CadImporter />
       <OpenRocketImporter />
-      <h3>저장한 설계</h3>
+      <h3>{t("저장한 설계")}</h3>
       {w.saved.length === 0 && (
-        <p className="muted">저장하면 여기에 표시됩니다.</p>
+        <p className="muted">{t("저장하면 여기에 표시됩니다.")}</p>
       )}
       {w.saved.map((item) => (
         <button
@@ -188,7 +169,9 @@ export function Explorer() {
           }
         >
           {item.name}
-          <small>{new Date(item.created_at).toLocaleString()}</small>
+          <small>
+            {new Date(item.created_at).toLocaleString(currentLanguage())}
+          </small>
         </button>
       ))}
     </div>
@@ -199,9 +182,9 @@ function FinSection({ part, path }: { part: SurfaceDesign; path: string[] }) {
   const profile = part.fin_profile;
   return (
     <fieldset>
-      <legend>핀 단면</legend>
+      <legend>{t("핀 단면")}</legend>
       <label className="field">
-        형상
+        {t("형상")}
         <select
           value={part.fin_section ?? "square"}
           onChange={(event) =>
@@ -213,7 +196,7 @@ function FinSection({ part, path }: { part: SurfaceDesign; path: string[] }) {
         >
           {Object.entries(finSectionLabels).map(([key, label]) => (
             <option key={key} value={key}>
-              {label}
+              {t(label)}
             </option>
           ))}
         </select>
@@ -221,22 +204,81 @@ function FinSection({ part, path }: { part: SurfaceDesign; path: string[] }) {
       {profile ? (
         <>
           <p className="muted">
-            STEP에서 측정한 단면으로 질량을 계산합니다. 측정점{" "}
-            {profile.stations.length}개 · 끝단/뿌리 두께 비{" "}
-            {Number((profile.tip_ratio ?? 1).toFixed(3))}. 두께는 스팬 중앙의
-            최댓값입니다. 형상을 바꾸면 측정 단면이 지워집니다.
+            {t(
+              "STEP에서 측정한 단면으로 질량을 계산합니다. 측정점 {0}개 · 끝단/뿌리 두께 비 {1}. 두께는 스팬 중앙의 최댓값입니다. 형상을 바꾸면 측정 단면이 지워집니다.",
+              profile.stations.length,
+              Number((profile.tip_ratio ?? 1).toFixed(3)),
+            )}
           </p>
           <button
             type="button"
             onClick={() => w.edit([...path, "fin_profile"], null)}
           >
-            측정 단면 지우고 평판 질량 사용
+            {t("측정 단면 지우고 평판 질량 사용")}
           </button>
         </>
       ) : (
         <p className="muted">
-          측정 단면이 없으면 질량은 일정한 두께의 평판으로 계산합니다.
+          {t("측정 단면이 없으면 질량은 일정한 두께의 평판으로 계산합니다.")}
         </p>
+      )}
+    </fieldset>
+  );
+}
+function ParachuteFabric({
+  part,
+  path,
+}: {
+  part: ParachuteDesign;
+  path: string[];
+}) {
+  const w = useWorkspace();
+  return (
+    <fieldset>
+      <legend>{t("낙하산 원단 · 줄")}</legend>
+      <p className="muted">
+        {t(
+          "원단의 면밀도(kg/m²)는 원단 면적과 곱하며 두께는 사용하지 않습니다. 줄은 수동 질량 또는 선밀도 × 전체 길이로 계산합니다.",
+        )}
+      </p>
+      <label className="field">
+        {t("줄 재질")}
+        <select
+          value={part.line_material || ""}
+          onChange={(event) =>
+            w.edit(path, {
+              ...part,
+              line_material: event.target.value || null,
+              line_length: event.target.value
+                ? part.line_length || 1
+                : part.line_length,
+            })
+          }
+        >
+          <option value="">{t("수동 줄 질량")}</option>
+          {Object.entries(w.design.materials || {})
+            .filter(([, entry]) => entry.density_type === "line")
+            .map(([id, entry]) => (
+              <option key={id} value={id}>
+                {entry.name} · {entry.density} kg/m
+              </option>
+            ))}
+        </select>
+      </label>
+      {part.line_material ? (
+        <NumberField
+          label={t("줄 전체 길이 · 모든 줄의 합")}
+          unit="m"
+          value={part.line_length || 0}
+          onChange={(number) => w.edit([...path, "line_length"], number)}
+        />
+      ) : (
+        <NumberField
+          label={t("줄 질량")}
+          unit="kg"
+          value={part.line_mass || 0}
+          onChange={(number) => w.edit([...path, "line_mass"], number)}
+        />
       )}
     </fieldset>
   );
@@ -259,17 +301,11 @@ export function Properties() {
   else if (w.selection === "flight") content = <FlightEditor />;
   else if (w.selection === "motor") content = <MotorEditor />;
   else if (w.selection === "assembly") content = <AssemblyEditor />;
-  else if (!component) content = <p>부품을 선택하세요.</p>;
+  else if (!component) content = <p>{t("부품을 선택하세요.")}</p>;
   else {
     const base = ["components", String(index)];
-    const schemaName = {
-      cad: "CadPartDesign",
-      body_tube: "BodyTubeDesign",
-      surface: "SurfaceDesign",
-      mass: "MassComponentDesign",
-      line: "LineDesign",
-      parachute: "ParachuteDesign",
-    }[component.component_type || "mass"];
+    const kind = partKind(component);
+    const definition = partDefinition(component);
     content = (
       <>
         <p className="eyebrow">COMPONENT PROPERTIES</p>
@@ -277,7 +313,7 @@ export function Properties() {
         <DeleteComponent />
         {"material" in component && (
           <label className="field">
-            재질
+            {t("재질")}
             <select
               value={component.material}
               onChange={(event) =>
@@ -286,7 +322,7 @@ export function Properties() {
             >
               {Object.entries(w.design.materials || {}).map(
                 ([id, material]) =>
-                  compatibleMaterial(material, component.component_type) && (
+                  compatibleMaterial(material, kind) && (
                     <option key={id} value={id}>
                       {material.name} ·{" "}
                       {densityUnits[material.density_type || "bulk"]}
@@ -298,27 +334,25 @@ export function Properties() {
         )}
         {"material" in component && (
           <button type="button" onClick={() => w.setSelection("materials")}>
-            재질 라이브러리 열기
+            {t("재질 라이브러리 열기")}
           </button>
         )}
         {"surface" in component && (
           <label className="field">
-            공력면 종류
+            {t("공력면 종류")}
             <select
-              value={component.surface.surface_type || "nose"}
+              value={kind}
               onChange={(event) => {
-                if (!Object.hasOwn(surfaceLabels, event.target.value)) return;
-                const next = createSurface(
-                  event.target.value as keyof typeof surfaceLabels,
-                  component.surface.rocket_radius,
+                const next = surfaceKinds.find(
+                  (item) => item === event.target.value,
                 );
-                next.position = component.surface.position;
-                w.edit([...base, "surface"], next);
+                if (next)
+                  w.edit([...base, "surface"], changeSurface(component, next));
               }}
             >
-              {Object.entries(surfaceLabels).map(([kind, label]) => (
-                <option key={kind} value={kind}>
-                  {label}
+              {surfaceKinds.map((item) => (
+                <option key={item} value={item}>
+                  {t(parts[item].label)}
                 </option>
               ))}
             </select>
@@ -327,7 +361,7 @@ export function Properties() {
         <ConfigFields
           key={`fields:${component.id}`}
           object={component}
-          schemaName={schemaName}
+          schemaName={definition.schema}
           path={base}
           omit={[
             "material",
@@ -342,9 +376,7 @@ export function Properties() {
             ...(w.design.joints?.some((j) => j.component_id === component.id)
               ? ["position", "offset_m"]
               : []),
-            ...(component.component_type === "parachute"
-              ? ["line_length", "line_mass"]
-              : []),
+            ...(definition.omit ?? []),
             ...(component.component_type === "parachute" &&
             w.design.materials?.[component.material]?.density_type === "surface"
               ? ["thickness"]
@@ -355,73 +387,26 @@ export function Properties() {
           component.surface.surface_type === "trapezoidal_fins" && (
             <FinSection part={component} path={base} />
           )}
-        <JointEditor
-          key={`joint:${component.id}`}
-          part={component}
-          index={index}
-        />
+        <JointEditor key={`joint:${component.id}`} part={component} />
         {component.component_type === "cad" && (
           <CadPlacement key={component.id} part={component} path={base} />
         )}
-        {(component.component_type === "body_tube" ||
-          component.component_type === "surface") && (
+        {definition.airframe && (
           <SurfaceFinishEditor
             key={`finish:${component.id}`}
-            value={component.surface_finish}
+            value={
+              "surface_finish" in component ? component.surface_finish : null
+            }
             path={[...base, "surface_finish"]}
           />
         )}
         {component.component_type === "parachute" && (
-          <fieldset>
-            <legend>낙하산 원단 · 줄</legend>
-            <p className="muted">
-              원단의 면밀도(kg/m²)는 원단 면적과 곱하며 두께는 사용하지
-              않습니다. 줄은 수동 질량 또는 선밀도 × 전체 길이로 계산합니다.
-            </p>
-            <label className="field">
-              줄 재질
-              <select
-                value={component.line_material || ""}
-                onChange={(event) =>
-                  w.edit(base, {
-                    ...component,
-                    line_material: event.target.value || null,
-                    line_length: event.target.value
-                      ? component.line_length || 1
-                      : component.line_length,
-                  })
-                }
-              >
-                <option value="">수동 줄 질량</option>
-                {Object.entries(w.design.materials || {})
-                  .filter(([, entry]) => entry.density_type === "line")
-                  .map(([id, entry]) => (
-                    <option key={id} value={id}>
-                      {entry.name} · {entry.density} kg/m
-                    </option>
-                  ))}
-              </select>
-            </label>
-            {component.line_material ? (
-              <NumberField
-                label="줄 전체 길이 · 모든 줄의 합"
-                unit="m"
-                value={component.line_length || 0}
-                onChange={(number) => w.edit([...base, "line_length"], number)}
-              />
-            ) : (
-              <NumberField
-                label="줄 질량"
-                unit="kg"
-                value={component.line_mass || 0}
-                onChange={(number) => w.edit([...base, "line_mass"], number)}
-              />
-            )}
-          </fieldset>
+          <ParachuteFabric part={component} path={base} />
         )}
         <p className="muted">
-          위치 기준: 동체 뒤끝 / 노즈 끝 / 트랜지션 앞끝 / 핀 루트 앞전 / 수납
-          부품 CG / CAD 부피 중심. 단위 m. 실측 관성은 부품 자체 CG 기준입니다.
+          {t(
+            "위치 기준: 동체 뒤끝 / 노즈 끝 / 트랜지션 앞끝 / 핀 루트 앞전 / 수납 부품 CG / CAD 부피 중심. 단위 m. 실측 관성은 부품 자체 CG 기준입니다.",
+          )}
         </p>
       </>
     );

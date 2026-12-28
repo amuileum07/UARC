@@ -1,22 +1,58 @@
-import type { RocketDesign } from "./types";
+import { t } from "./i18n.ts";
+import { compatibleMaterial } from "./materials.ts";
+import { createPart, partDefinition, parts } from "./parts.ts";
+import type { PartKind } from "./parts.ts";
+import type { MaterialConfig, RocketDesign } from "./types";
 import { preserveFileWeather } from "./weather.ts";
 import { alignLaunchElevation } from "./terrain.ts";
+
+export const newId = () => crypto.randomUUID().replaceAll("-", "");
+
+/** Add a default part, reusing a compatible material or creating one. */
+export function addComponent(
+  design: RocketDesign,
+  kind: PartKind,
+  inputs: { id: string; name: string; material: string; radius: number },
+  materialName: string,
+): RocketDesign {
+  const materials = design.materials || {};
+  const [density_type] = parts[kind].densities;
+  const existing = Object.entries(materials).find(([, entry]) =>
+    compatibleMaterial(entry, kind),
+  )?.[0];
+  const material = existing ?? inputs.material;
+  const added: MaterialConfig = {
+    name: materialName,
+    density: density_type === "line" ? 0.001 : 1000,
+    density_type,
+  };
+  return {
+    ...design,
+    materials:
+      existing || !density_type
+        ? design.materials
+        : { ...materials, [material]: added },
+    components: [
+      ...design.components,
+      createPart(kind, { ...inputs, material }),
+    ],
+  };
+}
 
 export function componentRemovalIssue(
   design: RocketDesign,
   id: string,
 ): string {
   if (!design.components.some((component) => component.id === id))
-    return "부품 목록에서 삭제할 항목을 선택하세요.";
+    return t("부품 목록에서 삭제할 항목을 선택하세요.");
   if (
     !design.components.some(
-      (component) =>
-        component.id !== id &&
-        (component.component_type === "body_tube" ||
-          component.component_type === "surface"),
+      (component) => component.id !== id && partDefinition(component).airframe,
     )
   )
-    return "동체 또는 공력면이 하나 이상 필요합니다. 새 부품을 추가한 뒤 삭제하세요.";
+    return t(
+      "동체 또는 공력면이 하나 이상 필요합니다. 새 부품을 추가한 뒤 삭제하세요.",
+    );
   return "";
 }
 
@@ -115,7 +151,7 @@ export function placeLaunchSite(
     Math.abs(latitude) > 90 ||
     Math.abs(longitude) > 180
   )
-    throw new Error("유효한 위도·경도를 선택하세요.");
+    throw new Error(t("유효한 위도·경도를 선택하세요."));
   if (
     design.environment.datum === "WGS84" &&
     design.environment.latitude === latitude &&

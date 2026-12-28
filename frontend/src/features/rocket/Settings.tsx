@@ -1,3 +1,4 @@
+import { t } from "../../lib/i18n";
 import { useRef, useState } from "react";
 import { ConfigFields } from "../../components/ConfigFields";
 import { createMotor, createTank, motorLabels } from "../../lib/templates";
@@ -32,9 +33,9 @@ export function MotorEditor() {
   }[kind];
   return (
     <>
-      <h2>모터 · 추진제</h2>
+      <h2>{t("모터 · 추진제")}</h2>
       <label className="field">
-        모터 종류
+        {t("모터 종류")}
         <select
           value={kind}
           onChange={(event) => {
@@ -43,53 +44,47 @@ export function MotorEditor() {
               tanks: structuredClone(w.design.tanks),
             });
             const next = event.target.value;
+            const install = (
+              motor: RocketDesign["motor"],
+              tanks: RocketDesign["tanks"],
+            ) => w.change((old) => ({ ...old, motor, tanks }));
             const saved = cache.current.get(next);
-            if (saved) {
-              w.edit(["motor"], saved.motor);
-              w.edit(["tanks"], saved.tanks || []);
-              return;
+            if (saved) install(saved.motor, saved.tanks || []);
+            else if (next === "none") install(null, []);
+            else if (Object.hasOwn(motorLabels, next)) {
+              const type = next as MotorKind;
+              const canTank = type === "liquid" || type === "hybrid";
+              install(createMotor(type, motor), canTank ? [createTank()] : []);
             }
-            if (next === "none") {
-              w.edit(["motor"], null);
-              w.edit(["tanks"], []);
-              return;
-            }
-            if (!Object.hasOwn(motorLabels, next)) return;
-            const type = next as MotorKind;
-            w.edit(["motor"], createMotor(type, motor));
-            w.edit(
-              ["tanks"],
-              type === "liquid" || type === "hybrid" ? [createTank()] : [],
-            );
           }}
         >
-          <option value="none">모터 없음 · 무추진 비행</option>
+          <option value="none">{t("모터 없음 · 무추진 비행")}</option>
           {Object.entries(motorLabels).map(([type, label]) => (
             <option key={type} value={type}>
-              {label}
+              {t(label)}
             </option>
           ))}
         </select>
       </label>
       <p className="muted">
-        종류를 바꾸면 공통 입력을 유지합니다. 새로 생기는 값은 예시이므로 실제
-        모터 사양으로 수정하세요. 같은 편집 화면에서 이전 종류로 돌아가면 해당
-        설정을 복원합니다.
+        {t(
+          "종류를 바꾸면 공통 입력을 유지합니다. 새로 생기는 값은 예시이므로 실제 모터 사양으로 수정하세요. 같은 편집 화면에서 이전 종류로 돌아가면 해당 설정을 복원합니다.",
+        )}
       </p>
-      <fieldset className="segmented" aria-label="추진 설정">
+      <fieldset className="segmented" aria-label={t("추진 설정")}>
         <button
           type="button"
           aria-pressed={tab === "motor"}
           onClick={() => setTab("motor")}
         >
-          모터
+          {t("모터")}
         </button>
         <button
           type="button"
           aria-pressed={tab === "tanks"}
           onClick={() => setTab("tanks")}
         >
-          탱크
+          {t("탱크")}
         </button>
       </fieldset>
       {tab === "motor" && motor && (
@@ -107,21 +102,24 @@ export function MotorEditor() {
             path={["motor"]}
           />
           <p className="muted">
-            건조 질량·관성은 추진제를 제외합니다. 위치는 모터 좌표계 기준이며
-            장착 위치는 기체 좌표계 기준입니다.
+            {t(
+              "건조 질량·관성은 추진제를 제외합니다. 위치는 모터 좌표계 기준이며 장착 위치는 기체 좌표계 기준입니다.",
+            )}
           </p>
         </>
       )}
       {tab === "tanks" && (
         <div key={tankRevision}>
           {!canTank ? (
-            <p className="muted">탱크는 액체·하이브리드 모터에서 사용합니다.</p>
+            <p className="muted">
+              {t("탱크는 액체·하이브리드 모터에서 사용합니다.")}
+            </p>
           ) : (
             <>
               {(w.design.tanks || []).map((tank, i) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: no reordering; deleting remounts the list so drafts cannot move to another tank.
                 <fieldset key={`${kind}:${i}`}>
-                  <legend>탱크 {i + 1}</legend>
+                  <legend>{t("탱크 {0}", i + 1)}</legend>
                   <ConfigFields
                     object={tank}
                     schemaName="MassBasedTankConfig"
@@ -138,7 +136,7 @@ export function MotorEditor() {
                       );
                     }}
                   >
-                    이 탱크 삭제
+                    {t("이 탱크 삭제")}
                   </button>
                 </fieldset>
               ))}
@@ -148,11 +146,12 @@ export function MotorEditor() {
                   w.edit(["tanks"], [...(w.design.tanks || []), createTank()])
                 }
               >
-                탱크 추가
+                {t("탱크 추가")}
               </button>
               <p className="muted">
-                질량 곡선은 시간(s)·질량(kg)입니다. 밀도·질량·치수를 실제 값으로
-                지정하고 모터 연소 시간 전체를 포함하세요.
+                {t(
+                  "질량 곡선은 시간(s)·질량(kg)입니다. 밀도·질량·치수를 실제 값으로 지정하고 모터 연소 시간 전체를 포함하세요.",
+                )}
               </p>
             </>
           )}
@@ -165,7 +164,7 @@ export function AssemblyEditor() {
   const w = useWorkspace();
   return (
     <>
-      <h2>로켓 전체</h2>
+      <h2>{t("로켓 전체")}</h2>
       <ConfigFields
         schema={w.schema}
         object={w.design}
@@ -180,8 +179,9 @@ export function AssemblyEditor() {
         only={["rail_buttons", "overrides"]}
       />
       <p className="muted">
-        실측 질량·CG·관성은 모터를 제외한 기체 전체 값입니다. 실측 CG는 축 방향
-        위치이며 축 외 위치는 부품 배치에서 계산합니다.
+        {t(
+          "실측 질량·CG·관성은 모터를 제외한 기체 전체 값입니다. 실측 CG는 축 방향 위치이며 축 외 위치는 부품 배치에서 계산합니다.",
+        )}
       </p>
       <InterferenceCheck />
     </>
@@ -199,7 +199,7 @@ export function FlightEditor() {
   ];
   return (
     <>
-      <h2>비행 설정</h2>
+      <h2>{t("비행 설정")}</h2>
       <ConfigFields
         object={w.design.flight}
         schemaName="FlightConfig"
@@ -210,7 +210,7 @@ export function FlightEditor() {
       <FlightAnalysis />
       <LibraryManager />
       <details>
-        <summary>계산기 · 초기 상태</summary>
+        <summary>{t("계산기 · 초기 상태")}</summary>
         <ConfigFields
           object={w.design.flight}
           schemaName="FlightConfig"
@@ -218,13 +218,14 @@ export function FlightEditor() {
           omit={[...basic, "monte_carlo", "sensors"]}
         />
         <p className="muted">
-          초기 상태: t(s), x/y/z(m, z는 ASL), vx/vy/vz(m/s), 단위 쿼터니언
-          e0~e3, 각속도 ω1~ω3(rad/s). 허용 오차 13성분은 시간 t를 제외한 같은
-          순서입니다.
+          {t(
+            "초기 상태: t(s), x/y/z(m, z는 ASL), vx/vy/vz(m/s), 단위 쿼터니언 e0~e3, 각속도 ω1~ω3(rad/s). 허용 오차 13성분은 시간 t를 제외한 같은 순서입니다.",
+          )}
         </p>
         <p className="muted">
-          최소 시간 간격은 LSODA에서만 사용합니다. 다른 계산기에서는 적용되지
-          않습니다.
+          {t(
+            "최소 시간 간격은 LSODA에서만 사용합니다. 다른 계산기에서는 적용되지 않습니다.",
+          )}
         </p>
       </details>
     </>
@@ -247,9 +248,9 @@ export function ExternalAtmosphereFields() {
         ]}
       />
       <p className="muted">
-        RocketPy 직접 자료 모드는 실행 시 원격 자료를 읽을 수 있습니다. 현재
-        입력한 좌표·시각과 자료 변수를 확인하세요. 수치를 고정해 보존하려면 위의
-        기상 가져오기나 CSV·Excel을 사용하세요.
+        {t(
+          "RocketPy 직접 자료 모드는 실행 시 원격 자료를 읽을 수 있습니다. 현재 입력한 좌표·시각과 자료 변수를 확인하세요. 수치를 고정해 보존하려면 위의 기상 가져오기나 CSV·Excel을 사용하세요.",
+        )}
       </p>
     </>
   );

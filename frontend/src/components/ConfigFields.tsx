@@ -1,3 +1,4 @@
+import { t } from "../lib/i18n";
 import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { desktopApi } from "../lib/bridge";
@@ -42,20 +43,20 @@ const stateLabels = [
   "ω3",
 ];
 function branchLabel(schema: InputSchema, key: string) {
-  if (schema.type === "null") return "자동 · 미지정";
-  if (schema.const === false) return "사용 안함";
-  if (schema.const === "apogee") return "최고점";
+  if (schema.type === "null") return t("자동 · 미지정");
+  if (schema.const === false) return t("사용 안함");
+  if (schema.const === "apogee") return t("최고점");
   if (schema.type === "number" || schema.type === "integer")
-    return key === "trigger" ? "하강 중 지정 AGL 고도 (m)" : "단일 값";
+    return key === "trigger" ? t("하강 중 지정 AGL 고도 (m)") : t("단일 값");
   if (schema.type === "string")
-    return files.has(key) ? "파일" : "이름으로 지정";
+    return files.has(key) ? t("파일") : t("이름으로 지정");
   if (schema.type === "array") {
-    if (schema.items?.type === "array") return "수치 표";
+    if (schema.items?.type === "array") return t("수치 표");
     if (key.includes("inertia"))
-      return schema.maxItems === 3 ? "주축 3성분" : "전체 6성분";
-    return "성분별 값 · 구간";
+      return schema.maxItems === 3 ? t("주축 3성분") : t("전체 6성분");
+    return t("성분별 값 · 구간");
   }
-  return "직접 지정";
+  return t("직접 지정");
 }
 function NumericTable({
   value,
@@ -80,14 +81,14 @@ function NumericTable({
   useEffect(() => {
     w.fieldIssue(
       `field:${id}`,
-      dirty ? `${label}: 표의 변경 내용을 적용하세요.` : "",
+      dirty ? t("{0}: 표의 변경 내용을 적용하세요.", label) : "",
     );
     return () => w.fieldIssue(`field:${id}`, "");
   }, [dirty, id, label, w.fieldIssue]);
   return (
     <div>
       <label className="field">
-        {axis} · 각 행에 x, y
+        {t("{0} · 각 행에 x, y", axis)}
         <textarea
           className="numeric-table-input"
           value={text}
@@ -102,7 +103,9 @@ function NumericTable({
         />
       </label>
       <p className="muted">
-        숫자 두 열을 붙여넣을 수 있습니다. x는 증가 순서, 최대 4096행입니다.
+        {t(
+          "숫자 두 열을 붙여넣을 수 있습니다. x는 증가 순서, 최대 4096행입니다.",
+        )}
       </p>
       <button
         type="button"
@@ -117,7 +120,7 @@ function NumericTable({
           }
         }}
       >
-        표 적용
+        {t("표 적용")}
       </button>
       {error && (
         <p className="field-error" role="alert">
@@ -138,7 +141,7 @@ function Mapping({ value, path }: { value: object; path: string[] }) {
             {name}
             <input
               value={typeof item === "string" ? item : ""}
-              placeholder="미지정"
+              placeholder={t("미지정")}
               onChange={(event) =>
                 w.edit([...path, name], event.target.value || null)
               }
@@ -146,7 +149,7 @@ function Mapping({ value, path }: { value: object; path: string[] }) {
           </label>
           <button
             type="button"
-            aria-label={`${name} 매핑 삭제`}
+            aria-label={t("{0} 매핑 삭제", name)}
             onClick={() =>
               w.edit(
                 path,
@@ -156,12 +159,12 @@ function Mapping({ value, path }: { value: object; path: string[] }) {
               )
             }
           >
-            삭제
+            {t("삭제")}
           </button>
         </div>
       ))}
       <label className="field">
-        추가할 변수 이름
+        {t("추가할 변수 이름")}
         <input
           value={key}
           maxLength={128}
@@ -180,7 +183,7 @@ function Mapping({ value, path }: { value: object; path: string[] }) {
           setKey("");
         }}
       >
-        매핑 추가
+        {t("매핑 추가")}
       </button>
     </div>
   );
@@ -196,7 +199,7 @@ export function ConfigField({
 }) {
   const w = useWorkspace();
   const key = path.at(-1) || "";
-  const label = fieldLabels[key] || schema.title || key;
+  const label = t(fieldLabels[key] || schema.title || key);
   let options = variants(schema, w.schema);
   // Editable component designs are axial; 3D positions are only for raw solver assemblies.
   if (key === "position" && path[0] === "components")
@@ -219,7 +222,9 @@ export function ConfigField({
         const file = await (await desktopApi()).select_input_file();
         if (!file) return;
         if (latestDesign.current !== source)
-          throw new Error("파일 선택 중 설계가 바뀌었습니다. 다시 선택하세요.");
+          throw new Error(
+            t("파일 선택 중 설계가 바뀌었습니다. 다시 선택하세요."),
+          );
         change(file.path);
       } finally {
         setPicking(false);
@@ -328,7 +333,7 @@ export function ConfigField({
   else if (selected.type === "number" || selected.type === "integer")
     input = (
       <NumberField
-        label={options.length > 1 ? `${label} 값` : label}
+        label={options.length > 1 ? t("{0} 값", label) : label}
         value={typeof value === "number" ? value : 0}
         unit={key === "trigger" ? "m AGL" : unit}
         integer={selected.type === "integer"}
@@ -339,7 +344,7 @@ export function ConfigField({
     input = (
       <>
         <label className="field">
-          {options.length > 1 ? `${label} 값` : label}
+          {options.length > 1 ? t("{0} 값", label) : label}
           <input
             value={typeof value === "string" ? value : ""}
             readOnly={files.has(key) && key !== "atmosphere_file"}
@@ -348,7 +353,7 @@ export function ConfigField({
         </label>
         {files.has(key) && (
           <button type="button" disabled={picking} onClick={pickFile}>
-            {picking ? "선택 중…" : "자료 파일 선택"}
+            {picking ? t("선택 중…") : t("자료 파일 선택")}
           </button>
         )}
       </>
@@ -372,10 +377,10 @@ export function ConfigField({
             key.includes("drag")
               ? "Mach, Cd"
               : key === "thrust_source"
-                ? "시간 (s), 추력 (N)"
+                ? t("시간 (s), 추력 (N)")
                 : ["pressure", "temperature", "wind_u", "wind_v"].includes(key)
-                  ? `고도 (m ASL), 값 (${unit})`
-                  : `시간 (s), 값 (${unit})`
+                  ? t("고도 (m ASL), 값 ({0})", unit)
+                  : t("시간 (s), 값 ({0})", unit)
           }
         />
       );
@@ -384,13 +389,14 @@ export function ConfigField({
       if (key.includes("inertia"))
         names = ["I11", "I22", "I33", "I12", "I13", "I23"];
       if (key === "offset_m") names = ["X", "Y"];
-      if (key === "noise") names = ["평균 (Pa)", "표준편차 (Pa)", "상관계수"];
+      if (key === "noise")
+        names = [t("평균 (Pa)"), t("표준편차 (Pa)"), t("상관계수")];
       if (key === "initial_solution") names = ["t", ...stateLabels];
       if (key === "rtol" || key === "atol") names = stateLabels;
       if (key === "burn_time" || key === "flux_time")
-        names = ["시작 (s)", "종료 (s)"];
+        names = [t("시작 (s)"), t("종료 (s)")];
       if (key === "reshape_thrust_curve")
-        names = ["연소 시간 (s)", "총 임펄스 (N·s)"];
+        names = [t("연소 시간 (s)"), t("총 임펄스 (N·s)")];
       input = (
         <div>
           {value.map((item, i) => (
@@ -417,7 +423,10 @@ export function ConfigField({
         </div>
       );
     }
-  } else input = <p className="field-error">이 값의 입력 형식을 확인하세요.</p>;
+  } else
+    input = (
+      <p className="field-error">{t("이 값의 입력 형식을 확인하세요.")}</p>
+    );
   if (selected.type === "array" || selected.type === "object")
     return (
       <fieldset
@@ -459,7 +468,8 @@ export function ConfigFields({
   const w = useWorkspace();
   const definition =
     schema || (schemaName ? w.schema.$defs?.[schemaName] : w.schema);
-  if (!definition) return <p role="alert">설정 정의를 불러올 수 없습니다.</p>;
+  if (!definition)
+    return <p role="alert">{t("설정 정의를 불러올 수 없습니다.")}</p>;
   return (
     <>
       {Object.entries(resolveSchema(definition, w.schema).properties || {})

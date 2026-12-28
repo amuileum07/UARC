@@ -60,8 +60,10 @@ Support an interior-visibility toggle for fuel, hardware, and packed parachutes.
 Preserve the documented [position conventions](./DESIGN.md#coordinate-convention).
 Convert axes once at the renderer boundary: e.g. Three.js `LatheGeometry` revolves
 about Y while the design uses axial Z. View transformations must never change
-solver coordinates. Label preview CG as **airframe without motor** until a complete
-motor-inclusive mass report exists; do not present it as the loaded rocket CG.
+solver coordinates. The preview marks two centers of gravity: the **airframe
+without motor** from the design report, and the motor-inclusive CG at ignition from
+`app/stability.py`. Only the second is used for the stability margin. The margin is
+a low-speed, small-angle value from the same RocketPy surfaces as the flight.
 Material appearance is a display choice, not evidence of structural analysis.
 
 Rebuild only changed geometry, dispose replaced GPU resources, and render on
@@ -69,6 +71,29 @@ change. Pause hidden panels and release viewers when closed. Handle docking
 resizes, unavailable WebGL, and context loss without losing the editable design;
 retain a usable 2D fallback. Measure latency on supported desktop WebEngine builds
 before setting a guaranteed frame rate or response target.
+
+## Design changes and undo
+
+Every design change goes through the `designHistory` reducer in `workspace.tsx`.
+Use `edit(path, value)` for one field and `change(update)` for an edit that touches
+several fields, so that it undoes in one step. Do not add another setter.
+
+- Consecutive typing in one field is one step; leaving the field ends it.
+- Automatic terrain and weather apply to every matching snapshot. They add no step
+  and do not mark the design as edited, so undo never restores stale site data.
+- Edited state compares the current design with the saved one. Undoing back to the
+  saved design clears it.
+
+## Languages
+
+Korean text in the source is the key: `t("탱크 {0}", index)`. The engine's finished
+messages go through `translateMessage`. Components subscribe with `useLanguage()` at
+the workspace and at each Dockview panel, and their children follow; nothing is
+remounted, so drafts and running operations survive. The Cesium map is the
+exception and is rebuilt, because its labels live in the scene. Add
+`useLanguage()` to any `memo` component, and the language to any `useMemo` that
+builds text. Keep label tables at module level in Korean and translate them where
+they are displayed.
 
 ## State subscriptions and history updates
 

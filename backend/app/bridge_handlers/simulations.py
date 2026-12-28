@@ -1,5 +1,6 @@
 """Design persistence, OpenRocket import, simulation jobs, and export handlers."""
 
+import logging
 from pathlib import Path
 
 from pydantic import TypeAdapter
@@ -13,6 +14,8 @@ from app.schemas import (
     SimulationConfig,
     TelemetryQuery,
 )
+
+_LOGGER = logging.getLogger(__name__)
 
 
 class SimulationBridgeMixin:
@@ -32,12 +35,27 @@ class SimulationBridgeMixin:
             )
         try:
             config, report = compile_design(design)
+            stability, problem = self._stability(config)
             return {
                 "simulation": config.model_dump(mode="json"),
                 "mass_properties": report,
+                "stability": stability,
+                "stability_error": problem,
             }
         finally:
             self._preview_slots.release()
+
+    def _stability(self, config: SimulationConfig) -> tuple[dict | None, str]:
+        """A motor RocketPy rejects must not hide the rest of the preview."""
+        from app.stability import stability_report
+
+        resolve = self._jobs.input_path if self._jobs is not None else None
+        try:
+            report = stability_report(config, resolve=resolve)
+        except Exception as error:
+            _LOGGER.warning("Stability preview failed", exc_info=True)
+            return None, f"{type(error).__name__}: {error}"[:4096]
+        return report.model_dump(mode="json"), ""
 
     @bridge_method
     def submit_design(self, payload_json: str) -> dict:

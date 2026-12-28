@@ -1,3 +1,4 @@
+import { t } from "../../lib/i18n";
 import { useRef, useState } from "react";
 import { NumberField } from "../../components/Fields";
 import { desktopApi } from "../../lib/bridge";
@@ -21,7 +22,7 @@ export function TelemetryQuery({
   const [message, setMessage] = useState("");
   return (
     <details>
-      <summary>조회 구간 · 변수 · 표시 점 수</summary>
+      <summary>{t("조회 구간 · 변수 · 표시 점 수")}</summary>
       <label className="check">
         <input
           type="checkbox"
@@ -32,11 +33,11 @@ export function TelemetryQuery({
             )
           }
         />
-        시작 시각 제한
+        {t("시작 시각 제한")}
       </label>
       {start !== null && (
         <NumberField
-          label="조회 시작"
+          label={t("조회 시작")}
           unit="s"
           value={start}
           onChange={setStart}
@@ -52,20 +53,25 @@ export function TelemetryQuery({
             )
           }
         />
-        종료 시각 제한
+        {t("종료 시각 제한")}
       </label>
       {end !== null && (
-        <NumberField label="조회 종료" unit="s" value={end} onChange={setEnd} />
+        <NumberField
+          label={t("조회 종료")}
+          unit="s"
+          value={end}
+          onChange={setEnd}
+        />
       )}
       <NumberField
-        label="최대 표시 점 수"
+        label={t("최대 표시 점 수")}
         unit="32~10000"
         integer
         value={points}
         onChange={setPoints}
       />
       <fieldset>
-        <legend>조회 변수 · 시간은 항상 포함</legend>
+        <legend>{t("조회 변수 · 시간은 항상 포함")}</legend>
         {telemetryColumns.slice(1).map((key) => (
           <label className="check" key={key}>
             <input
@@ -79,7 +85,7 @@ export function TelemetryQuery({
                 )
               }
             />
-            {telemetryLabels[key]}
+            {t(telemetryLabels[key])}
           </label>
         ))}
       </fieldset>
@@ -112,7 +118,12 @@ export function TelemetryQuery({
                 if (latestRun.current === id) {
                   onResult(id, value);
                   setMessage(
-                    `${value.matched_rows}행 중 ${value.returned_rows}행 표시${value.decimated ? " · 축약됨" : ""}`,
+                    t(
+                      "{0}행 중 {1}행 표시{2}",
+                      value.matched_rows,
+                      value.returned_rows,
+                      value.decimated ? t(" · 축약됨") : "",
+                    ),
                   );
                 }
               } finally {
@@ -121,22 +132,23 @@ export function TelemetryQuery({
             });
           }}
         >
-          {busy ? "조회 중…" : "조회 적용"}
+          {busy ? t("조회 중…") : t("조회 적용")}
         </button>
         <button
           type="button"
           onClick={() => {
             onResult(w.selectedRun, null);
-            setMessage("전체 기본 조회를 표시합니다.");
+            setMessage(t("전체 기본 조회를 표시합니다."));
           }}
         >
-          기본 조회 표시
+          {t("기본 조회 표시")}
         </button>
       </div>
       <p role="status">{message}</p>
       <p className="muted">
-        표시 자료만 제한합니다. 저장된 원본과 CSV 내보내기는 전체 수치를
-        사용합니다.
+        {t(
+          "표시 자료만 제한합니다. 저장된 원본과 CSV 내보내기는 전체 수치를 사용합니다.",
+        )}
       </p>
     </details>
   );

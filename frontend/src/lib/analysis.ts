@@ -1,3 +1,4 @@
+import { t } from "./i18n.ts";
 import type { MonteCarloTrial, SensorSuite, SensorSummary } from "./types";
 
 export const sensorOptions = [
@@ -12,7 +13,7 @@ export function toggleSensor(
   enabled: boolean,
 ): SensorSuite | null {
   const device = sensorOptions.find((option) => option.kind === kind);
-  if (!device) throw new Error("알 수 없는 센서입니다.");
+  if (!device) throw new Error(t("알 수 없는 센서입니다."));
   const next: SensorSuite = {
     seed: suite ? (suite.seed ?? 0) : 42,
     ...suite,

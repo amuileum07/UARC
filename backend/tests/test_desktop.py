@@ -24,6 +24,11 @@ class DesktopBridgeTests(unittest.TestCase):
     def test_new_editor_design_follows_terrain_without_changing_legacy_examples(self):
         starter = DesktopBridge().get_example_design()
         self.assertEqual(starter["environment"]["elevation_mode"], "terrain")
+        # UNIST, not the synthetic example's mid-ocean 0°, 0°.
+        self.assertAlmostEqual(starter["environment"]["latitude"], 35.5735, 3)
+        self.assertAlmostEqual(starter["environment"]["longitude"], 129.1899, 3)
+        self.assertEqual(starter["environment"]["datum"], "WGS84")
+        self.assertEqual(starter["environment"]["timezone"], "Asia/Seoul")
         self.assertEqual(starter["angle_of_attack_drag"], "niskanen_v1")
         legacy = DesktopBridge().validate_config(
             "environment",

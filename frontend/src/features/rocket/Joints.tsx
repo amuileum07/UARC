@@ -1,3 +1,4 @@
+import { t } from "../../lib/i18n";
 import { useState } from "react";
 import { NumberField } from "../../components/Fields";
 import {
@@ -37,9 +38,9 @@ export function StationChoice({
     <label className="field">
       {label}
       <select value={anchor} onChange={(e) => set(e.target.value as Anchor)}>
-        <option value="aft">꼬리 쪽 끝</option>
-        <option value="center">무게중심</option>
-        <option value="fore">기수 쪽 끝</option>
+        <option value="aft">{t("꼬리 쪽 끝")}</option>
+        <option value="center">{t("무게중심")}</option>
+        <option value="fore">{t("기수 쪽 끝")}</option>
       </select>
     </label>
   );
@@ -57,13 +58,13 @@ function Limits({
   return (
     <>
       <NumberField
-        label="허용 범위 최소"
+        label={t("허용 범위 최소")}
         unit={unit}
         value={value[0]}
         onChange={(next) => set([next, value[1]])}
       />
       <NumberField
-        label="허용 범위 최대"
+        label={t("허용 범위 최대")}
         unit={unit}
         value={value[1]}
         onChange={(next) => set([value[0], next])}
@@ -74,10 +75,8 @@ function Limits({
 
 export function JointEditor({
   part,
-  index,
 }: {
   part: RocketDesign["components"][number];
-  index: number;
 }) {
   const w = useWorkspace();
   const [choice, setChoice] = useState("");
@@ -96,31 +95,36 @@ export function JointEditor({
   if (!joint && !targets.length) return null;
   return (
     <fieldset>
-      <legend>조립 구속</legend>
+      <legend>{t("조립 구속")}</legend>
       {joint ? (
         <>
           <p className="muted">
-            이 부품의 위치는 구속으로 계산합니다. 직접 입력한 위치
-            {axialOnly(part) ? "는" : "와 축 외 위치는"} 구속을 해제할 때까지
-            쓰지 않습니다.
+            {axialOnly(part)
+              ? t(
+                  "이 부품의 위치는 구속으로 계산합니다. 직접 입력한 위치는 구속을 해제할 때까지 쓰지 않습니다.",
+                )
+              : t(
+                  "이 부품의 위치는 구속으로 계산합니다. 직접 입력한 위치와 축 외 위치는 구속을 해제할 때까지 쓰지 않습니다.",
+                )}
           </p>
           {pose && (
             <p role="status">
-              계산된 위치 {Number(pose.position_m.toPrecision(7))} m
+              {t("계산된 위치 {0} m", Number(pose.position_m.toPrecision(7)))}
               {pose.offset_m?.some(Boolean) && (
                 <>
                   {" "}
-                  · 축 외{" "}
-                  {pose.offset_m
-                    .map((v) => Number(v.toPrecision(5)))
-                    .join(", ")}{" "}
-                  m
+                  {t(
+                    "· 축 외 {0} m",
+                    pose.offset_m
+                      .map((v) => Number(v.toPrecision(5)))
+                      .join(", "),
+                  )}
                 </>
               )}
             </p>
           )}
           <label className="field">
-            구속 종류
+            {t("구속 종류")}
             <select
               value={joint.joint_type ?? "fixed"}
               onChange={(e) =>
@@ -136,13 +140,13 @@ export function JointEditor({
                 .filter(([key]) => key !== "revolute" || !axialOnly(part))
                 .map(([key, label]) => (
                   <option key={key} value={key}>
-                    {label}
+                    {t(label)}
                   </option>
                 ))}
             </select>
           </label>
           <label className="field">
-            대상 부품
+            {t("대상 부품")}
             <select
               value={joint.target_id}
               disabled={!report}
@@ -161,17 +165,17 @@ export function JointEditor({
             </select>
           </label>
           <StationChoice
-            label="이 부품 기준점"
+            label={t("이 부품 기준점")}
             anchor={joint.anchor ?? "aft"}
             set={(anchor) => update({ ...joint, anchor })}
           />
           <StationChoice
-            label="대상 기준점"
+            label={t("대상 기준점")}
             anchor={joint.target_anchor ?? "fore"}
             set={(target_anchor) => update({ ...joint, target_anchor })}
           />
           <NumberField
-            label="축 방향 간격 · 기수 쪽이 +"
+            label={t("축 방향 간격 · 기수 쪽이 +")}
             unit="m"
             value={joint.gap_m ?? 0}
             onChange={(gap_m) => update({ ...joint, gap_m })}
@@ -188,7 +192,7 @@ export function JointEditor({
               {(["X", "Y"] as const).map((axis, i) => (
                 <NumberField
                   key={axis}
-                  label={`대상 축 기준 ${axis}`}
+                  label={t("대상 축 기준 {0}", axis)}
                   unit="m"
                   value={joint.offset_m?.[i] ?? 0}
                   onChange={(next) => {
@@ -201,7 +205,7 @@ export function JointEditor({
                 />
               ))}
               <NumberField
-                label="축 둘레 각도"
+                label={t("축 둘레 각도")}
                 unit="°"
                 value={joint.angle_deg ?? 0}
                 onChange={(angle_deg) => update({ ...joint, angle_deg })}
@@ -221,14 +225,16 @@ export function JointEditor({
             onClick={() => {
               if (!pose) return;
               // Keep the assembled pose when the joint goes away.
-              w.edit(["components", String(index)], placed(part, pose));
-              w.edit(
-                ["joints"],
-                joints.filter((j) => j !== joint),
-              );
+              w.change((old) => ({
+                ...old,
+                components: old.components.map((c) =>
+                  c.id === part.id ? placed(part, pose) : c,
+                ),
+                joints: joints.filter((j) => j !== joint),
+              }));
             }}
           >
-            현재 위치로 구속 해제
+            {t("현재 위치로 구속 해제")}
           </button>
           {!pose && (
             <button
@@ -240,17 +246,19 @@ export function JointEditor({
                 )
               }
             >
-              구속만 삭제
+              {t("구속만 삭제")}
             </button>
           )}
         </>
       ) : (
         <>
           <p className="muted">
-            다른 부품을 따라가게 합니다. 현재 위치를 유지한 채 구속을 만듭니다.
+            {t(
+              "다른 부품을 따라가게 합니다. 현재 위치를 유지한 채 구속을 만듭니다.",
+            )}
           </p>
           <label className="field">
-            대상 부품
+            {t("대상 부품")}
             <select
               value={target?.id ?? ""}
               onChange={(e) => setChoice(e.target.value)}
@@ -276,7 +284,7 @@ export function JointEditor({
                 );
             }}
           >
-            구속 추가
+            {t("구속 추가")}
           </button>
         </>
       )}
@@ -294,17 +302,18 @@ export function InterferenceCheck() {
   const result = found?.design === w.design ? found.result : null;
   const name = (id: string) =>
     id === "motor"
-      ? "모터"
+      ? t("모터")
       : w.design.components.find((c) => c.id === id)?.name || id;
   const body = (item: AssemblyBody) =>
     name(item.component_id) +
     (item.step_index == null ? "" : ` #${item.step_index}`);
   return (
     <fieldset>
-      <legend>간섭 검사</legend>
+      <legend>{t("간섭 검사")}</legend>
       <p className="muted">
-        부품이 0.1 mm보다 깊게 겹치는지 확인합니다. 맞닿은 면은 간섭으로 보지
-        않습니다. 핀은 직사각 판으로 검사합니다.
+        {t(
+          "부품이 0.1 mm보다 깊게 겹치는지 확인합니다. 맞닿은 면은 간섭으로 보지 않습니다. 핀은 직사각 판으로 검사합니다.",
+        )}
       </p>
       <button
         type="button"
@@ -317,16 +326,20 @@ export function InterferenceCheck() {
           )
         }
       >
-        {check.busy ? "검사 중…" : "간섭 검사"}
+        {check.busy ? t("검사 중…") : t("간섭 검사")}
       </button>
       {check.error && <p role="alert">{check.error}</p>}
       {result && (
         <div role="status">
           <p>
-            {result.interferences.length
-              ? `간섭 ${result.interferences.length}건`
-              : "간섭 없음"}{" "}
-            · 형체 {result.bodies}개 · {result.pairs_checked}쌍
+            {t(
+              "{0} · 형체 {1}개 · {2}쌍",
+              result.interferences.length
+                ? t("간섭 {0}건", result.interferences.length)
+                : t("간섭 없음"),
+              result.bodies,
+              result.pairs_checked,
+            )}
           </p>
           {result.interferences.map((item) => (
             <button
@@ -337,15 +350,22 @@ export function InterferenceCheck() {
             >
               {body(item.first)} ↔ {body(item.second)}
               <small>
-                약 {(item.volume_m3 * 1e6).toPrecision(3)} cm³ · z{" "}
-                {item.axial_range_m.map((z) => (z * 1000).toFixed(1)).join("–")}{" "}
-                mm
+                {t(
+                  "약 {0} cm³ · z {1} mm",
+                  (item.volume_m3 * 1e6).toPrecision(3),
+                  item.axial_range_m
+                    .map((z) => (z * 1000).toFixed(1))
+                    .join("–"),
+                )}
               </small>
             </button>
           ))}
           {result.skipped_components.length > 0 && (
             <p className="muted">
-              크기가 없어 제외: {result.skipped_components.map(name).join(", ")}
+              {t(
+                "크기가 없어 제외: {0}",
+                result.skipped_components.map(name).join(", "),
+              )}
             </p>
           )}
         </div>

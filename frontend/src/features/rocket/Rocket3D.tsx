@@ -1,3 +1,4 @@
+import { t } from "../../lib/i18n";
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -169,7 +170,7 @@ export function Rocket3D({
     };
     const lost = (event: Event) => {
       event.preventDefault();
-      callbacks.current.fallback("WebGL 컨텍스트를 잃어 2D로 전환했습니다.");
+      callbacks.current.fallback(t("WebGL 컨텍스트를 잃어 2D로 전환했습니다."));
     };
     renderer.domElement.addEventListener("pointerdown", pointerDown);
     renderer.domElement.addEventListener("pointerup", pointerUp);
@@ -379,7 +380,7 @@ export function Rocket3D({
       className="canvas-host"
       ref={container}
       role="img"
-      aria-label="로켓 3D 형상"
+      aria-label={t("로켓 3D 형상")}
     />
   );
 }

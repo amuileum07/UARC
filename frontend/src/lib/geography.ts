@@ -1,3 +1,4 @@
+import { t } from "./i18n.ts";
 import type { EnvironmentConfig, TelemetryResult } from "./types";
 
 function lowerBoundTime(times: number[], time: number, end = times.length) {
@@ -29,7 +30,7 @@ export function flightCoordinates(
 ): [number, number] {
   const distance = Math.hypot(east, north);
   if (!Number.isFinite(distance) || distance > 10_000)
-    throw new Error("지도 좌표 변환 범위는 발사점에서 10 km입니다.");
+    throw new Error(t("지도 좌표 변환 범위는 발사점에서 10 km입니다."));
   const a = distance / 6371008.8,
     bearing = Math.atan2(east, north),
     lat = (latitude * Math.PI) / 180;
@@ -58,7 +59,7 @@ export function flightPath(
 ) {
   const columns = ["time_s", "x_m", "y_m", "z_asl_m"].map((name) => {
     const index = telemetry.columns.indexOf(name);
-    if (index < 0) throw new Error(`궤적 자료에 ${name} 열이 없습니다.`);
+    if (index < 0) throw new Error(t("궤적 자료에 {0} 열이 없습니다.", name));
     return index;
   });
   const offset =
@@ -72,7 +73,7 @@ export function flightPath(
       ![time, east, north, altitude].every(Number.isFinite) ||
       time < previous
     )
-      throw new Error("궤적의 시간·위치·고도 자료가 올바르지 않습니다.");
+      throw new Error(t("궤적의 시간·위치·고도 자료가 올바르지 않습니다."));
     previous = time;
     const [latitude, longitude] = flightCoordinates(
       environment.latitude,

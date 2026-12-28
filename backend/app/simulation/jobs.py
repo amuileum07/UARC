@@ -156,6 +156,9 @@ class JobManager:
     def import_file(self, source: Path) -> dict:
         return self._store.import_file(source)
 
+    def input_path(self, name: str) -> Path:
+        return self._store.input_path(name)
+
     def import_openrocket(self, name: str, options: OpenRocketOptions) -> dict:
         source = self._store.input_path(name)
         return import_openrocket(source, options).model_dump(mode="json")

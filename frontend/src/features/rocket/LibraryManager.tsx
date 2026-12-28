@@ -1,3 +1,4 @@
+import { t } from "../../lib/i18n";
 import { useRef, useState } from "react";
 import { desktopApi, installLibrary } from "../../lib/bridge";
 import type { LibraryInventory, LibraryRelease } from "../../lib/types";
@@ -50,7 +51,7 @@ export function LibraryManager() {
   }
 
   function install(action: () => Promise<LibraryRelease[]>) {
-    void run("설치 중…", async () => {
+    void run(t("설치 중…"), async () => {
       let entries: LibraryRelease[] = [];
       let failed: unknown;
       let hasError = false;
@@ -68,17 +69,17 @@ export function LibraryManager() {
       }
       if (hasError) throw failed;
       if (entries.length)
-        setMessage(`${entries.map((r) => r.name).join(", ")} 설치 확인`);
+        setMessage(t("{0} 설치 확인", entries.map((r) => r.name).join(", ")));
     });
   }
 
   function search() {
-    void run("Arduino 목록 검색 중…", async () => {
+    void run(t("Arduino 목록 검색 중…"), async () => {
       setResults([]);
       const rows = await (await desktopApi()).search_libraries(query.trim());
       setResults(rows);
       if (!rows.length)
-        setMessage("검색 결과가 없습니다. 이름과 버전을 확인하세요.");
+        setMessage(t("검색 결과가 없습니다. 이름과 버전을 확인하세요."));
     });
   }
 
@@ -89,28 +90,30 @@ export function LibraryManager() {
       className="library-panel"
       onToggle={(e) => {
         if (e.currentTarget.open && !busyRef.current)
-          void run("설치 목록 확인 중…", reload);
+          void run(t("설치 목록 확인 중…"), reload);
       }}
     >
-      <summary>가상 하드웨어 · 라이브러리</summary>
+      <summary>{t("가상 하드웨어 · 라이브러리")}</summary>
       <p className="muted">
-        PC에서 센서 레지스터와 LoRa·XBee 통신을 시험할 수 있습니다. 설치한
-        소스는 이 PC에 보관하며 일반 비행 계산에는 적용되지 않습니다.
+        {t(
+          "PC에서 센서 레지스터와 LoRa·XBee 통신을 시험할 수 있습니다. 설치한 소스는 이 PC에 보관하며 일반 비행 계산에는 적용되지 않습니다.",
+        )}
       </p>
       <fieldset disabled={!!busy}>
-        <legend>PC 벤치용 드라이버</legend>
+        <legend>{t("PC 벤치용 드라이버")}</legend>
         {inventory?.drivers.map((r) => (
           <div className="library-line" key={r.sha256}>
             <span>
               {r.name} <small>{r.version}</small>
             </span>
-            <small>{installed.has(r.sha256) ? "설치됨" : "필요"}</small>
+            <small>{installed.has(r.sha256) ? t("설치됨") : t("필요")}</small>
           </div>
         ))}
         {inventory?.ready ? (
           <p className="notice">
-            드라이버 4종 확인 완료. PC 벤치 빌드에서{" "}
-            <code>--offline --virtual-drivers</code>를 사용하세요.
+            {t("드라이버 4종 확인 완료. PC 벤치 빌드에서")}{" "}
+            <code>--offline --virtual-drivers</code>
+            {t("를 사용하세요.")}
           </p>
         ) : (
           <button
@@ -118,20 +121,20 @@ export function LibraryManager() {
             className="primary"
             onClick={() => install(() => installLibrary({ source: "drivers" }))}
           >
-            드라이버 4종 설치
+            {t("드라이버 4종 설치")}
           </button>
         )}
       </fieldset>
       {inventory?.radio_driver && (
         <fieldset disabled={!!busy}>
-          <legend>통신 검증용 드라이버</legend>
+          <legend>{t("통신 검증용 드라이버")}</legend>
           <div className="library-line">
             <span title={inventory.radio_driver.origin}>
               {inventory.radio_driver.name}{" "}
               <small>{inventory.radio_driver.version}</small>
             </span>
             {inventory.radio_ready ? (
-              <small>설치됨</small>
+              <small>{t("설치됨")}</small>
             ) : (
               <button
                 type="button"
@@ -139,16 +142,17 @@ export function LibraryManager() {
                   install(() => installLibrary({ source: "radiolib" }))
                 }
               >
-                RadioLib 설치
+                {t("RadioLib 설치")}
               </button>
             )}
           </div>
           <p className="muted">
-            SX1262·SX1276 SPI 시험에 사용합니다. 센서 레지스터와 UART·XBee
-            시험은 추가 설치 없이 실행할 수 있습니다.
+            {t(
+              "SX1262·SX1276 SPI 시험에 사용합니다. 센서 레지스터와 UART·XBee 시험은 추가 설치 없이 실행할 수 있습니다.",
+            )}
           </p>
           <p className="muted">
-            소스의 <code>backend</code> 폴더에서 실행할 명령
+            {t("소스의")} <code>backend</code> {t("폴더에서 실행할 명령")}
           </p>
           <code>
             uv run --locked python scripts/check_virtual_protocols.py
@@ -157,9 +161,9 @@ export function LibraryManager() {
         </fieldset>
       )}
       <fieldset disabled={!!busy}>
-        <legend>외부 라이브러리 설치</legend>
+        <legend>{t("외부 라이브러리 설치")}</legend>
         <label>
-          가져올 위치
+          {t("가져올 위치")}
           <select
             value={source}
             onChange={(e) => {
@@ -169,18 +173,18 @@ export function LibraryManager() {
               setMessage("");
             }}
           >
-            <option value="arduino">Arduino 라이브러리 목록</option>
-            <option value="github">GitHub 공개 저장소</option>
-            <option value="zip">로컬 ZIP 파일</option>
+            <option value="arduino">{t("Arduino 라이브러리 목록")}</option>
+            <option value="github">{t("GitHub 공개 저장소")}</option>
+            <option value="zip">{t("로컬 ZIP 파일")}</option>
           </select>
         </label>
         {source === "arduino" && (
           <>
             <label>
-              라이브러리 이름 또는 이름@버전
+              {t("라이브러리 이름 또는 이름@버전")}
               <input
                 value={query}
-                placeholder="예: MPU9250@0.4.8"
+                placeholder={t("예: MPU9250@0.4.8")}
                 maxLength={250}
                 onChange={(e) => {
                   setQuery(e.target.value);
@@ -199,7 +203,7 @@ export function LibraryManager() {
               />
             </label>
             <button type="button" disabled={!query.trim()} onClick={search}>
-              검색
+              {t("검색")}
             </button>
             {results.length > 0 && (
               <div className="library-results">
@@ -210,7 +214,7 @@ export function LibraryManager() {
                     </span>
                     <button
                       type="button"
-                      aria-label={`${name} ${version} 설치`}
+                      aria-label={t("{0} {1} 설치", name, version)}
                       disabled={installed.has(sha256)}
                       onClick={() =>
                         install(() =>
@@ -223,7 +227,7 @@ export function LibraryManager() {
                         )
                       }
                     >
-                      {installed.has(sha256) ? "설치됨" : "설치"}
+                      {installed.has(sha256) ? t("설치됨") : t("설치")}
                     </button>
                   </div>
                 ))}
@@ -234,7 +238,7 @@ export function LibraryManager() {
         {source === "github" && (
           <>
             <label>
-              저장소 주소
+              {t("저장소 주소")}
               <input
                 value={repository}
                 onChange={(e) => setRepository(e.target.value)}
@@ -243,7 +247,7 @@ export function LibraryManager() {
               />
             </label>
             <label>
-              태그, 브랜치 또는 커밋
+              {t("태그, 브랜치 또는 커밋")}
               <input
                 value={ref}
                 onChange={(e) => setRef(e.target.value)}
@@ -252,7 +256,7 @@ export function LibraryManager() {
               />
             </label>
             <label>
-              ZIP의 SHA-256 (선택)
+              {t("ZIP의 SHA-256 (선택)")}
               <input
                 value={digest}
                 onChange={(e) =>
@@ -262,7 +266,7 @@ export function LibraryManager() {
               />
               {invalidDigest && (
                 <small className="field-error">
-                  64자리 16진수 SHA-256을 입력하세요.
+                  {t("64자리 16진수 SHA-256을 입력하세요.")}
                 </small>
               )}
             </label>
@@ -280,15 +284,16 @@ export function LibraryManager() {
                 )
               }
             >
-              GitHub에서 설치
+              {t("GitHub에서 설치")}
             </button>
           </>
         )}
         {source === "zip" && (
           <>
             <p>
-              library.properties 또는 library.json을 담은 ZIP을 선택하세요. 최대
-              32 MiB입니다.
+              {t(
+                "library.properties 또는 library.json을 담은 ZIP을 선택하세요. 최대 32 MiB입니다.",
+              )}
             </p>
             <button
               type="button"
@@ -296,13 +301,14 @@ export function LibraryManager() {
                 install(async () => (await desktopApi()).select_library_zip())
               }
             >
-              ZIP 선택 및 설치
+              {t("ZIP 선택 및 설치")}
             </button>
           </>
         )}
         <p className="muted">
-          일반 라이브러리는 의존성을 각각 설치하세요. 설치한 코드를 자동으로
-          빌드하거나 실행하지 않습니다.
+          {t(
+            "일반 라이브러리는 의존성을 각각 설치하세요. 설치한 코드를 자동으로 빌드하거나 실행하지 않습니다.",
+          )}
         </p>
       </fieldset>
       <div role="status">{busy || message}</div>
@@ -312,13 +318,15 @@ export function LibraryManager() {
         </p>
       )}
       <div className="library-line">
-        <strong>설치 목록 {inventory?.installed.length ?? 0}개</strong>
+        <strong>
+          {t("설치 목록 {0}개", inventory?.installed.length ?? 0)}
+        </strong>
         <button
           type="button"
           disabled={!!busy}
-          onClick={() => void run("설치 목록 확인 중…", reload)}
+          onClick={() => void run(t("설치 목록 확인 중…"), reload)}
         >
-          새로고침
+          {t("새로고침")}
         </button>
       </div>
       {inventory?.installed.map((r) => (
@@ -331,7 +339,8 @@ export function LibraryManager() {
             SHA-256 <code>{r.sha256}</code>
           </p>
           <p>
-            소스 폴더 <code>{sourceFolder(inventory.directory, r.sha256)}</code>
+            {t("소스 폴더")}{" "}
+            <code>{sourceFolder(inventory.directory, r.sha256)}</code>
           </p>
         </details>
       ))}
