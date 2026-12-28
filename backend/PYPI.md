@@ -58,7 +58,10 @@ use optional Open CASCADE, Gmsh and SU2 installations; solved `.uarc` designs
 replay without those optional tools. Geometry and SU2 flight models apply an
 empirical angle-of-attack correction to zero-incidence axial drag by default.
 Manual curves retain their original behavior. The correction lacks independent
-flight validation. Powered plumes, protuberances and `Mach > 3` remain outside
+flight validation. The recommended geometry model covers Mach 0–1.2; across 11 published
+student flights its apogee error averaged −4.5%, from −18.5 to +14.4%. An altimeter CSV
+from your own flight can correct drag and thrust. Landing points and stability margins
+are not verified well enough to base safety decisions on them alone. Powered plumes, protuberances and `Mach > 3` remain outside
 the automatic models.
 
 See [documentation](https://github.com/amuileum07/UARC/tree/main/docs),
