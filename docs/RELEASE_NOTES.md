@@ -1,43 +1,40 @@
 Portable desktop builds for Windows x64, Linux x64 and macOS Apple Silicon.
 
-## Highlights since `v0.4.0`
+## Highlights since `v0.5.0`
 
-- **CAD assembly.** Place parts off axis, assign materials per solid, set fixed,
-  sliding or revolute joints, and check for interference. Flight calculations
-  now use the lateral center of gravity and products of inertia.
-- **Whole-rocket STEP import.** UARC recognizes conical transitions and
-  boattails, symmetric airfoil and compound-bevel fin sections, and spanwise
-  thickness taper. Fin mass uses the measured profile. SU2 still requires a
-  square, double-wedge or hexagonal approximation for curved or compound fins.
-- **On-demand SU2 installation.** The Python application looks for `SU2_RUN`
-  and then PATH. If no solver is available, it can download the official SU2
-  8.6.0 build and verify the archive and executable checksums. Run
-  `uarc-data install-su2` before going offline. The Intel macOS solver requires
-  Rosetta 2 on Apple Silicon.
-- **Boattails and transitions.** The subsonic model and SU2 mesher now follow
-  conical diameter changes. SU2 retries a failed Mach point once with smaller
-  time steps and the same convergence criteria. Free-flight comparisons show
-  that it overestimates the drag reduction from boattails, particularly near
-  and above Mach 1.
+- **Angle-of-attack drag in flight.** Crosswinds and changes in attitude now
+  affect axial drag on the launch rail and after rail exit. The empirical
+  correction preserves the coefficient at 0° and peaks at a 30% increase
+  at 17°. Geometry models and whole-rocket SU2 tables use it by default.
+  Manual drag curves keep their previous behavior unless you opt in.
+- **Optional SU2 wall layers.** Select SST or SA in the Python app or use
+  `uarc-data su2-rocket --body-layers SST`. UARC combines an axisymmetric
+  body and base calculation with 3D SA fin pressure. The original 3D solver
+  remains the default. Compare signed base drag, maximum y+ and convergence
+  in the results panel. Saved designs retain these diagnostics.
+- **Measured comparisons.** Across six NACA airframes at Mach 0.9, 1.05 and
+  1.2 on the preview mesh, SST reduced mean absolute percentage error in
+  total drag from 42.8% to 21.4% for square bases and from 43.5% to 19.8%
+  for boattails. Two short, steep boattail cases got worse. The
+  [validation report](https://github.com/amuileum07/UARC/blob/v0.6.0/docs/SU2_BODY_VALIDATION_KO.md)
+  separates total drag from local base pressure measurements.
 
-**Subsonic drag warning.** The desktop results and CLI report now flag any SU2
-table containing a Mach number below 1. At Mach 0.9, fine-mesh total drag
-coefficients for two bodies **without boattails** exceeded NACA RM L53I01
-measurements by **32–59%**. The warning leaves calculated values unchanged.
-For supported shapes flying at or below Mach 0.7, prefer `subsonic_v1`.
+**Replaying earlier designs.** Flight results can change at nonzero incidence
+even when the saved drag table is unchanged. Turn off the angle-of-attack
+correction to reproduce the previous axial drag behavior.
 
 Whole-rocket STEP conversion needs Open CASCADE and new SU2 solves need Gmsh
 in the Python environment. The portable apps can open and replay previously
 solved `.uarc` files without these tools. See the
-[STEP and SU2 guide](https://github.com/amuileum07/UARC/blob/v0.5.0/docs/STEP_ROCKET_KO.md).
+[STEP and SU2 guide](https://github.com/amuileum07/UARC/blob/v0.6.0/docs/STEP_ROCKET_KO.md).
 
 ## Downloads
 
 | Download | Architecture | Launch after extracting the entire archive |
 | --- | --- | --- |
-| `UARC-v0.5.0-windows-x86_64.zip` | Windows x64 | `UARC/UARC.exe` |
-| `UARC-v0.5.0-linux-x86_64.tar.gz` | Linux x64 | `./UARC/UARC` |
-| `UARC-v0.5.0-macos-arm64.tar.gz` | Mac Apple Silicon | `./UARC/UARC` |
+| `UARC-v0.6.0-windows-x86_64.zip` | Windows x64 | `UARC/UARC.exe` |
+| `UARC-v0.6.0-linux-x86_64.tar.gz` | Linux x64 | `./UARC/UARC` |
+| `UARC-v0.6.0-macos-arm64.tar.gz` | Mac Apple Silicon | `./UARC/UARC` |
 
 Keep the complete `UARC/` folder together, including `_internal/`. Python, uv,
 pnpm and Node.js are not needed on the recipient's computer. Windows first-run
@@ -65,12 +62,16 @@ and starting designs. They need Python 3.13.x and the platform webview dependenc
 The Python package requires macOS 14+ on Apple Silicon for its
 native rasterio wheel. Release checks also install the wheel in a fresh virtual
 environment on all three targets and exercise GDAL and compressed NetCDF4 I/O.
-Install the wheel from this GitHub pre-release with pip to get v0.5.0.
+Install the wheel from this GitHub pre-release with pip to get v0.6.0.
 
 ## Model limits
 
-Automatic drag estimates assume zero angle of attack and omit exhaust-plume
-effects. SU2 uses a closed base during both powered and coasting flight.
+The angle-of-attack correction has limited validation at large angles and
+high speeds. The axisymmetric body calculation omits fin effects on the wake.
+The pressure taps do not establish accuracy for the entire base force.
+SU2 uses a closed base without an exhaust plume in both thrust phases.
+Subsonic drag can still be overestimated. For supported shapes flying at
+or below Mach 0.7, prefer `subsonic_v1`.
 The maximum supported Mach number is the last solved point, up to Mach 3.
-See the [aerodynamic comparisons and limits](https://github.com/amuileum07/UARC/blob/v0.5.0/docs/AERODYNAMICS.md#5-boattailed-bodies--naca-rm-l53i01)
+See the [aerodynamic comparisons and limits](https://github.com/amuileum07/UARC/blob/v0.6.0/docs/AERODYNAMICS.md)
 before using the estimates.

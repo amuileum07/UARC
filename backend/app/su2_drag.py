@@ -7,6 +7,7 @@ from hashlib import sha256
 from math import isfinite, pi, sqrt
 
 from app.aerodynamics import _compressible_friction
+from app.incidence_drag import axial_drag_factor, incidence_note
 from app.schemas.aerodynamics import DragReport, DragSample, DragSurface, Su2Drag
 from app.schemas.design import BodyTubeDesign, RocketDesign, SurfaceDesign
 
@@ -59,8 +60,13 @@ def friction_drag(
 @dataclass(frozen=True)
 class Su2Function:
     table: Su2Drag
+    correct_incidence: bool = True
 
     def __call__(self, alpha, beta, mach, reynolds, pitch_rate, yaw_rate, roll_rate):
+        cd0 = self._cd0(mach, reynolds)
+        return cd0 * axial_drag_factor(alpha, beta) if self.correct_incidence else cd0
+
+    def _cd0(self, mach: float, reynolds: float) -> float:
         if not isfinite(mach) or mach < 0:
             raise ValueError("Invalid Mach number.")
         if not isfinite(reynolds) or reynolds < 0:
@@ -102,15 +108,21 @@ def su2_report(design: RocketDesign) -> DragReport:
         "double_wedge": "symmetric double-wedge",
         "hexagonal": "symmetric hexagonal-bevel",
     }[table.fin_section]
+    layered = table.body_layers != "off"
     warnings = []
     if table.samples[0].mach < 1:
         warnings.append(
             "SU2 can overestimate subsonic drag even without a boattail. At Mach 0.9, "
-            "fine-mesh total Cd was 32–59% above measurements for the two square-base "
+            "the original 3D fine-mesh total Cd was 32–59% above measurements for the two square-base "
             "bodies in NACA RM L53I01. For flights up to Mach 0.7, prefer subsonic_v1 "
             "when it supports the airframe."
         )
-    if any(
+    if layered:
+        warnings.append(
+            "The axisymmetric body and base pressures omit fin effects on the wake. "
+            "Check mesh sensitivity. Local base pressure tests do not validate the entire base force."
+        )
+    elif any(
         isinstance(c, SurfaceDesign) and c.surface.surface_type == "tail"
         for c in design.components
     ):
@@ -119,6 +131,12 @@ def su2_report(design: RocketDesign) -> DragReport:
             "tests the drag saved by a boattail is overestimated, most strongly near and "
             "above Mach 1. Use the result for comparison, not as a final Cd."
         )
+    method = (
+        f"SU2 axisymmetric RANS-{table.body_layers} body and base pressure with "
+        f"3D RANS-SA {section_label} fin pressure"
+        if layered
+        else f"SU2 3D RANS-SA pressure drag ({section_label} fins)"
+    )
     return DragReport(
         model=table.model,
         reference_area_m2=table.reference_area_m2,
@@ -136,15 +154,16 @@ def su2_report(design: RocketDesign) -> DragReport:
             for s in table.samples
         ],
         notes=[
-            f"SU2 3D RANS-SA pressure drag ({section_label} fins, zero incidence, closed base) "
+            f"{method} at zero incidence with a closed base "
             "combined with NACA-793 / Barrowman compressible turbulent skin friction."
             if table.surfaces
             else "SU2 3D RANS-SA, zero incidence, closed base. Both thrust phases use the same whole-vehicle Cd.",
-            "Flight callbacks adjust turbulent skin friction for local atmospheric Reynolds number; "
-            "both thrust phases share the closed-base pressure Cd (no exhaust plume model)."
+            "Flight callbacks adjust turbulent skin friction for local atmospheric Reynolds number. "
+            "Both thrust phases share the closed-base pressure Cd (no exhaust plume model)."
             if table.surfaces
             else "Fixed reference atmosphere. No jet, boundary layer refinement or independent validation. Check mesh sensitivity.",
             *warnings,
+            incidence_note(design.incidence_model),
             "The first pressure Cd is held below the first Mach. Exceeding the final Mach stops the flight.",
         ],
     )

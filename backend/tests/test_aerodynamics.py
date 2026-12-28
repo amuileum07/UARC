@@ -348,6 +348,9 @@ class AerodynamicsTests(unittest.TestCase):
                     frozen["rocket"]["automatic_drag"]["model"], "subsonic_v1"
                 )
                 self.assertEqual(
+                    frozen["rocket"]["angle_of_attack_drag"], "niskanen_v1"
+                )
+                self.assertEqual(
                     jobs.get_design_report(first)["aerodynamics"]["model"],
                     "subsonic_v1",
                 )

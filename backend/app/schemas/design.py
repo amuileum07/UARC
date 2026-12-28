@@ -10,6 +10,7 @@ from .aerodynamics import (
     DesignFinSection,
     DragIncrements,
     DragReport,
+    IncidenceModel,
     Su2Drag,
 )
 from .circuit import Circuit
@@ -383,11 +384,24 @@ class RocketDesign(EngineConfig):
     power_on_drag: NonNegativeCurve
     automatic_drag: AutomaticDrag | None = None
     su2_drag: Su2Drag | None = Field(default=None, exclude_if=lambda v: v is None)
+    angle_of_attack_drag: Literal["auto"] | IncidenceModel = Field(
+        default="auto",
+        exclude_if=lambda v: v == "auto",
+        description="Auto corrects geometry and SU2 baselines only. Manual curves may already include incidence.",
+    )
     component_drag: DragIncrements = Field(
         default_factory=list, exclude_if=lambda v: not v
     )
     rail_buttons: RailButtonsConfig | None = None
     overrides: MassOverrides = Field(default_factory=MassOverrides)
+
+    @property
+    def incidence_model(self) -> IncidenceModel:
+        if self.angle_of_attack_drag != "auto":
+            return self.angle_of_attack_drag
+        if self.automatic_drag is not None or self.su2_drag is not None:
+            return "niskanen_v1"
+        return "off"
 
     @model_validator(mode="after")
     def consistent_design(self):

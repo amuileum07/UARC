@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field, field_validator, model_validator
 
-from .aerodynamics import DragGeometry, DragIncrements, Su2Drag
+from .aerodynamics import DragGeometry, DragIncrements, IncidenceModel, Su2Drag
 from .common import (
     EngineConfig,
     Inertia,
@@ -58,6 +58,10 @@ class RocketConfig(EngineConfig):
     rail_buttons: RailButtonsConfig | None = None
     automatic_drag: DragGeometry | None = None
     su2_drag: Su2Drag | None = Field(default=None, exclude_if=lambda v: v is None)
+    # An older frozen input.json must replay with its original axial drag law.
+    angle_of_attack_drag: IncidenceModel = Field(
+        default="off", exclude_if=lambda v: v == "off"
+    )
     component_drag: DragIncrements = Field(
         default_factory=list, exclude_if=lambda v: not v
     )

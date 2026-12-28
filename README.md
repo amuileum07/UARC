@@ -183,6 +183,13 @@ physical envelopes. Full equations, comparison tables and raw audit data are in
   Mach 0.7. Flight callbacks adjust compressible turbulent skin friction
   dynamically for local altitude Reynolds number `Re_D(t)` and
   equivalent sand-grain roughness `ks`.
+- **Optional SU2 body wall layers (`su2_rans_body_v1`).** Select SA or SST
+  for the axisymmetric body and base, keeping 3D SA fin pressure. In
+  [matched comparisons](./docs/AERODYNAMICS.md#su2-body-wall-layers) with
+  six NACA airframes at Mach 0.9, 1.05 and 1.2, SST reduced mean absolute
+  percentage error in total Cd from 42.8% to 21.4% for square bases and
+  from 43.5% to 19.8% for boattails on the preview grid. Two short, steep
+  boattail cases got worse. The body solve omits fin effects on the wake.
 - **Compressible analytical/semi-empirical model (`compressible_v1`, Mach 0–3.0):**
   restricted to sharp `conical` noses (`L_N/D = 3–10`), contiguous equal-radius
   tubes and 3/4 thin sharp `double_wedge` trapezoidal fins (`t/c ≤ 0.05`,
@@ -198,6 +205,12 @@ physical envelopes. Full equations, comparison tables and raw audit data are in
   boattails up to 9° half-angle (NACA RM L53I01) is matched within `±0.016`,
   comparing the model at Mach 0.7 with tests at Mach 0.9.
   Flights exceeding Mach 0.7 halt explicitly.
+- **[Angle of attack in flight](./docs/AERODYNAMICS.md#angle-of-attack-in-flight).**
+  Geometry and SU2 tables retain their 0° values. On the rail and after
+  release, the default flight model uses relative wind to adjust axial drag
+  in both thrust phases. The empirical multiplier peaks at 1.30 at 17°.
+  The desktop starter enables it for its synthetic constants. Imported
+  manual curves keep their existing behavior unless explicitly enabled.
 
 ### Out-of-scope / unreliable regimes (use measured curves or external CFD)
 
@@ -209,12 +222,12 @@ physical envelopes. Full equations, comparison tables and raw audit data are in
   applies closed-base pressure drag to both thrust phases, and `compressible_v1`
   / `subsonic_v1` only exclude nozzle exit area geometrically without jet
   pressure ratio, temperature or plume-wake coupling.
-- **Non-zero angle of attack (`α > 0°`), fin cant and separated flow:**
-  automatic and SU2 drag models compute `α = 0°` axial `Cd0` only; induced
-  drag, roll/cant aerodynamics, high-incidence vortex separation, aeroheating
-  and aeroelasticity are unmodeled.
-- **Boattails above Mach 0.7, transitions and external protuberances:** the SU2
-  mesher accepts conical transitions and boattails but overestimates the drag a
+- **Large incidence and separated flow.** The axial correction lacks
+  independent flight validation, especially at large angles, in reverse
+  flow and at high Mach. Fin cant, vortex separation, aeroheating and
+  aeroelasticity remain outside the automatic drag models.
+- **Boattails above Mach 0.7, transitions and external protuberances:** the default SU2
+  model accepts conical transitions and boattails but overestimates the drag a
   boattail saves, by up to 2.9 times above Mach 1, and can rank boattail angles
   wrongly. Forward-facing shoulders, half-angles above 9° and transitions ahead of
   the fins have no experimental comparison. `compressible_v1` rejects changing
@@ -234,12 +247,12 @@ physical envelopes. Full equations, comparison tables and raw audit data are in
 ## Development roadmap
 
 - **Aerodynamic accuracy.** The following work remains open.
-  1. **Angle of attack.** Estimate the extra drag in crosswinds and at rail
-     exit. Check that zero incidence reproduces the existing drag curves.
-  2. **SU2 base drag.** Compare wall-layer meshes and turbulence models against
-     [NACA RM L53I01](./docs/AERODYNAMICS.md#5-boattailed-bodies--naca-rm-l53i01).
-     Check both square-base drag and the change due to a boattail. Wall layers
-     alone left a large error in the preliminary axisymmetric test.
+  1. **Angle of attack.** Compare the empirical axial correction against
+     measured loads across angles, Mach numbers and airframe shapes.
+  2. **SU2 base drag.** Resolve the fins and their wake on a common 3D
+     wall-layer mesh. Compare area-integrated base force against measurements
+     and extend the [SA/SST tests](./docs/AERODYNAMICS.md#su2-body-wall-layers)
+     beyond the current transonic sample.
   3. **Powered flight.** Model how the exhaust plume changes base pressure and
      compare powered and coasting drag on the same airframe.
   4. **Geometry.** Mesh airfoil fin profiles, refine the nose-tip shock region

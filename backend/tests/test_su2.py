@@ -566,6 +566,9 @@ class Su2SchemaAndDragTests(unittest.TestCase):
         mid_cd = fn(0, 0, 1.0, 1.16e6, 0, 0, 0)
         expected_mid = 0.5 * (0.14 + 0.25) + friction_drag(surfaces, area, 1.0, 1.16e6)
         self.assertAlmostEqual(mid_cd, expected_mid, places=9)
+        self.assertAlmostEqual(
+            fn(math.radians(17), 0, 1.0, 1.16e6, 0, 0, 0), 1.3 * expected_mid
+        )
 
         # Changing fin_section after solving invalidates cached SU2 table.
         compiled_design = wedge_design.model_copy(
@@ -668,7 +671,15 @@ class Su2SchemaAndDragTests(unittest.TestCase):
             ),
         )
         nominal_rocket, _ = build_simulation(cfg_low)
-        args = (0, 0, 0.25, 2.5e5, 0, 0, 0)
+        disabled, _ = compile_design(
+            edited.model_copy(update={"angle_of_attack_drag": "off"})
+        )
+        original_rocket, _ = build_simulation(disabled)
+        baseline = fn(0, 0, 0.25, 2.5e5, 0, 0, 0)
+        args = (0, math.radians(17), 0.25, 2.5e5, 0, 0, 0)
+        self.assertEqual(original_rocket.power_on_drag_7d(*args), baseline)
+        self.assertAlmostEqual(nominal_rocket.power_on_drag_7d(*args), 1.3 * baseline)
+        self.assertAlmostEqual(nominal_rocket.power_off_drag_7d(*args), 1.3 * baseline)
         self.assertAlmostEqual(
             scaled_rocket.power_off_drag_7d(*args),
             1.25 * nominal_rocket.power_off_drag_7d(*args),
@@ -936,6 +947,34 @@ class LiveGmshMeshTests(unittest.TestCase):
     importlib.util.find_spec("gmsh") and _has_su2(), "optional Gmsh + SU2 solver"
 )
 class LiveSu2IntegrationTests(unittest.TestCase):
+    def test_live_sst_layers_saved_and_replayed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            design = validate_design_file((EXAMPLES / "rocket.uarc").read_bytes())
+            options = Su2Options(
+                mach=[0.05, 0.3], level="preview", iterations=4500, body_layers="SST"
+            )
+            folder = Path(tmp) / "layered"
+            solved = Su2Job(folder).solve(design, options)
+            payload = solved.design.model_dump_json()
+            table = solved.design.su2_drag
+            self.assertEqual(
+                table.body_mesh_sha256,
+                hashlib.sha256((folder / "body" / "flow.su2").read_bytes()).hexdigest(),
+            )
+            for sample in table.samples:
+                body = sample.body_solution
+                self.assertLess(body.max_y_plus, 5)
+                self.assertAlmostEqual(
+                    sample.cd,
+                    body.pressure_cd + body.fin_pressure_cd + sample.skin_friction,
+                )
+        with patch("app.su2.executable", side_effect=AssertionError):
+            cfg, report = compile_design(validate_design_file(payload))
+            self.assertEqual(report["aerodynamics"]["model"], "su2_rans_body_v1")
+            rocket, env = build_simulation(cfg)
+            result = summarize_flight(run_simulation(rocket, env, cfg.flight))
+            self.assertTrue(result["landed"])
+
     def test_live_su2_solve_and_6dof_flight(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

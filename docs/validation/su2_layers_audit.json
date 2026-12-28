@@ -1,0 +1,2130 @@
+{
+  "solver": "SU2 8.6.0",
+  "gmsh": "5.0.0",
+  "threads_per_solver": 1,
+  "total_cd_source": "NACA RM L53I01, Figs. 3-4 (approximate, +/-0.005 Cd)",
+  "edge_cp_source": "NACA TN 3372, Figs. 10-11 (approximate, local ports only)",
+  "summary": {
+    "preview_square": {
+      "matched": 6,
+      "requested": 6,
+      "3d": {
+        "mae": 0.1322325478693041,
+        "mape_pct": 42.77068765907079
+      },
+      "SA": {
+        "mae": 0.12558416013791524,
+        "mape_pct": 39.310047959967996,
+        "improved_vs_3d": 3
+      },
+      "coarse_SA": {
+        "mae": 0.044741993471248576,
+        "mape_pct": 14.323445650223194,
+        "improved_vs_3d": 6
+      },
+      "SST": {
+        "mae": 0.0689303268045819,
+        "mape_pct": 21.426984449675277,
+        "improved_vs_3d": 6
+      },
+      "coarse_SST": {
+        "mae": 0.06527799347124853,
+        "mape_pct": 20.736827214009324,
+        "improved_vs_3d": 6
+      }
+    },
+    "preview_square_mach_0.9": {
+      "matched": 2,
+      "requested": 2,
+      "3d": {
+        "mae": 0.16630263963583058,
+        "mape_pct": 64.10693667477346
+      },
+      "SA": {
+        "mae": 0.1275986759666639,
+        "mape_pct": 48.70689377226925,
+        "improved_vs_3d": 2
+      },
+      "coarse_SA": {
+        "mae": 0.05310817596666392,
+        "mape_pct": 20.35411182281077,
+        "improved_vs_3d": 2
+      },
+      "SST": {
+        "mae": 0.06432717596666393,
+        "mape_pct": 24.601947923893803,
+        "improved_vs_3d": 2
+      },
+      "coarse_SST": {
+        "mae": 0.07380567596666388,
+        "mape_pct": 28.22312120909234,
+        "improved_vs_3d": 2
+      }
+    },
+    "preview_boattail": {
+      "matched": 12,
+      "requested": 12,
+      "3d": {
+        "mae": 0.08432070681222233,
+        "mape_pct": 43.47150206340071
+      },
+      "SA": {
+        "mae": 0.04983447737655503,
+        "mape_pct": 23.163502190819603,
+        "improved_vs_3d": 10
+      },
+      "coarse_SA": {
+        "mae": 0.027831977376555055,
+        "mape_pct": 14.02931071867597,
+        "improved_vs_3d": 12
+      },
+      "SST": {
+        "mae": 0.04208406070988838,
+        "mape_pct": 19.804862908269293,
+        "improved_vs_3d": 10
+      },
+      "coarse_SST": {
+        "mae": 0.05150456070988839,
+        "mape_pct": 25.276965487733428,
+        "improved_vs_3d": 10
+      }
+    },
+    "preview_boattail_mach_0.9": {
+      "matched": 4,
+      "requested": 4,
+      "3d": {
+        "mae": 0.13339782804069855,
+        "mape_pct": 83.83823210960743
+      },
+      "SA": {
+        "mae": 0.05284843477632355,
+        "mape_pct": 32.267191286524636,
+        "improved_vs_3d": 4
+      },
+      "coarse_SA": {
+        "mae": 0.03963268477632356,
+        "mape_pct": 25.093130193081553,
+        "improved_vs_3d": 4
+      },
+      "SST": {
+        "mae": 0.045181184776323546,
+        "mape_pct": 28.198489407288506,
+        "improved_vs_3d": 4
+      },
+      "coarse_SST": {
+        "mae": 0.06712243477632356,
+        "mape_pct": 41.82186255010681,
+        "improved_vs_3d": 4
+      }
+    },
+    "preview_boattail_delta_mae": {
+      "3d": 0.0500314612539296,
+      "SA": 0.0757496827613602,
+      "coarse_SA": 0.01691001609469352,
+      "SST": 0.02684626609469353,
+      "coarse_SST": 0.013837035607342466
+    },
+    "standard_square": {
+      "matched": 2,
+      "requested": 2,
+      "3d": {
+        "mae": 0.13649454993499727,
+        "mape_pct": 52.57321970176865
+      },
+      "SA": {
+        "mae": 0.1275991759666639,
+        "mape_pct": 48.65385406107791,
+        "improved_vs_3d": 1
+      },
+      "SST": {
+        "mae": 0.06172467596666392,
+        "mape_pct": 23.546463447359507,
+        "improved_vs_3d": 2
+      }
+    },
+    "standard_boattail": {
+      "matched": 4,
+      "requested": 4,
+      "3d": {
+        "mae": 0.10898271606774018,
+        "mape_pct": 68.65044898338996
+      },
+      "SA": {
+        "mae": 0.04775718477632356,
+        "mape_pct": 29.203608096039645,
+        "improved_vs_3d": 4
+      },
+      "SST": {
+        "mae": 0.03918993477632356,
+        "mape_pct": 24.58214828036859,
+        "improved_vs_3d": 4
+      }
+    },
+    "standard_boattail_delta_mae": {
+      "3d": 0.027511833867257078,
+      "SA": 0.07984199119034033,
+      "SST": 0.022534741190340365
+    },
+    "edge_cp_A": {
+      "matched": 2,
+      "requested": 3,
+      "3d": {
+        "mae": 0.041193223858460526
+      },
+      "SA": {
+        "mae": 0.10212737561021924,
+        "improved_vs_3d": 0
+      },
+      "SST": {
+        "mae": 0.025253892396217684,
+        "improved_vs_3d": 1
+      },
+      "coarse_SA": {
+        "mae": 0.025785496227673135,
+        "improved_vs_3d": 1
+      },
+      "coarse_SST": {
+        "mae": 0.022998417637879173,
+        "improved_vs_3d": 1
+      }
+    },
+    "edge_cp_D": {
+      "matched": 3,
+      "requested": 3,
+      "3d": {
+        "mae": 0.11885221574223201
+      },
+      "SA": {
+        "mae": 0.07674900507206492,
+        "improved_vs_3d": 3
+      },
+      "SST": {
+        "mae": 0.04163159542479072,
+        "improved_vs_3d": 3
+      },
+      "coarse_SA": {
+        "mae": 0.049083628249162015,
+        "improved_vs_3d": 3
+      },
+      "coarse_SST": {
+        "mae": 0.0516469387876012,
+        "improved_vs_3d": 3
+      }
+    }
+  },
+  "total_cd": [
+    {
+      "level": "preview",
+      "ld": 1.78,
+      "radius_ratio": 1.0,
+      "meshes": {
+        "sector": {
+          "cells": 24455,
+          "sha256": "cf39f78f9833b5afbefaee2f8fae79067756ce746b59acb08720f9c4547a4026"
+        },
+        "layers": {
+          "cells": 9900,
+          "sha256": "b076b4def5f410b97ed299f4e0b3e9c8d90962e3913bbfb5e0c06000f8dbbb06"
+        },
+        "control": {
+          "cells": 5619,
+          "sha256": "f4171f547b7f365383a72fca67f45166ded9efeb817a1937a3108a5278b2b50b"
+        }
+      },
+      "rows": [
+        {
+          "mach": 0.9,
+          "measured_cd": 0.25,
+          "cd": {
+            "3d": 0.45876990654244276,
+            "SA": 0.38554481078744274,
+            "coarse_SA": 0.31060581078744276,
+            "SST": 0.32074481078744277,
+            "coarse_SST": 0.3309698107874427
+          },
+          "base_cd": {
+            "3d": 0.247855,
+            "SA": 0.21549722123351855,
+            "SST": 0.14920151672923457
+          },
+          "fin_pressure_cd": 0.046192,
+          "skin_friction": 0.12406781078744275,
+          "diagnostics": {
+            "3d": {
+              "iterations": 551,
+              "retry": false,
+              "log_rms_density": -8.853397138,
+              "residual_drop": 5.552210348,
+              "cd_range": 1.7465999999632942e-06
+            },
+            "SA": {
+              "iterations": 1978,
+              "retry": false,
+              "log_rms_density": -5.448118402,
+              "residual_drop": 3.8489363670000003,
+              "cd_range": 0.000507667200000006,
+              "max_y_plus": 2.738158
+            },
+            "coarse_SA": {
+              "iterations": 634,
+              "retry": false,
+              "log_rms_density": -4.982013541,
+              "residual_drop": 3.432110775,
+              "cd_range": 0.00012991780000001785,
+              "max_y_plus": 95.13368
+            },
+            "SST": {
+              "iterations": 845,
+              "retry": false,
+              "log_rms_density": -5.368393832,
+              "residual_drop": 3.743309332,
+              "cd_range": 0.0003092932000000048,
+              "max_y_plus": 1.672532
+            },
+            "coarse_SST": {
+              "iterations": 710,
+              "retry": false,
+              "log_rms_density": -4.793953364,
+              "residual_drop": 3.2440505980000003,
+              "cd_range": 0.00026891819999999567,
+              "max_y_plus": 99.08203
+            }
+          }
+        },
+        {
+          "mach": 1.05,
+          "measured_cd": 0.361,
+          "cd": {
+            "3d": 0.5465318597195702,
+            "SA": 0.5102117213445702,
+            "coarse_SA": 0.4217187213445702,
+            "SST": 0.44523972134457024,
+            "coarse_SST": 0.4425507213445702
+          },
+          "base_cd": {
+            "3d": 0.303431,
+            "SA": 0.3105583220042385,
+            "SST": 0.2451840649828484
+          },
+          "fin_pressure_cd": 0.058191,
+          "skin_friction": 0.11817072134457021,
+          "diagnostics": {
+            "3d": {
+              "iterations": 551,
+              "retry": false,
+              "log_rms_density": -8.962872166,
+              "residual_drop": 5.857222984,
+              "cd_range": 1.0640000003281358e-07
+            },
+            "SA": {
+              "iterations": 1036,
+              "retry": false,
+              "log_rms_density": -4.929605741,
+              "residual_drop": 3.4340887769999995,
+              "cd_range": 0.0006890702000000304,
+              "max_y_plus": 2.681142
+            },
+            "coarse_SA": {
+              "iterations": 681,
+              "retry": false,
+              "log_rms_density": -4.727250319,
+              "residual_drop": 3.2442943430000004,
+              "cd_range": 1.3382799999989148e-05,
+              "max_y_plus": 104.3509
+            },
+            "SST": {
+              "iterations": 633,
+              "retry": false,
+              "log_rms_density": -4.88405803,
+              "residual_drop": 3.365779303,
+              "cd_range": 0.00014482620000000335,
+              "max_y_plus": 1.798058
+            },
+            "coarse_SST": {
+              "iterations": 710,
+              "retry": false,
+              "log_rms_density": -4.736982181,
+              "residual_drop": 3.254026205,
+              "cd_range": 3.119499999981734e-06,
+              "max_y_plus": 105.0484
+            }
+          }
+        },
+        {
+          "mach": 1.2,
+          "measured_cd": 0.339,
+          "cd": {
+            "3d": 0.45634712282260037,
+            "SA": 0.45961910492426716,
+            "coarse_SA": 0.38262110492426715,
+            "SST": 0.4135791049242671,
+            "coarse_SST": 0.40265210492426706
+          },
+          "base_cd": {
+            "3d": 0.229202,
+            "SA": 0.2706821022627063,
+            "SST": 0.22491875273296838
+          },
+          "fin_pressure_cd": 0.052794,
+          "skin_friction": 0.11270610492426711,
+          "diagnostics": {
+            "3d": {
+              "iterations": 551,
+              "retry": false,
+              "log_rms_density": -9.187374662,
+              "residual_drop": 6.228356967,
+              "cd_range": 8.89999999809099e-08
+            },
+            "SA": {
+              "iterations": 874,
+              "retry": false,
+              "log_rms_density": -4.900926497,
+              "residual_drop": 3.4904336830000005,
+              "cd_range": 0.0001388075000000044,
+              "max_y_plus": 2.635899
+            },
+            "coarse_SA": {
+              "iterations": 591,
+              "retry": false,
+              "log_rms_density": -4.674353821,
+              "residual_drop": 3.2592520130000002,
+              "cd_range": 1.0583000000008447e-05,
+              "max_y_plus": 109.5019
+            },
+            "SST": {
+              "iterations": 628,
+              "retry": false,
+              "log_rms_density": -4.824816465,
+              "residual_drop": 3.3957823719999993,
+              "cd_range": 0.00013273339999997358,
+              "max_y_plus": 1.972344
+            },
+            "coarse_SST": {
+              "iterations": 779,
+              "retry": false,
+              "log_rms_density": -4.706413042,
+              "residual_drop": 3.290571256,
+              "cd_range": 4.284199999982086e-06,
+              "max_y_plus": 107.0199
+            }
+          }
+        }
+      ]
+    },
+    {
+      "level": "preview",
+      "ld": 1.78,
+      "radius_ratio": 0.7,
+      "meshes": {
+        "sector": {
+          "cells": 29151,
+          "sha256": "97ed9b12bad2d2f9f687ee959c1028062b16357138b858872a1bb5be742bf9dd"
+        },
+        "layers": {
+          "cells": 9056,
+          "sha256": "45d105db8aaba379d9be77f00003e040e1c6a7e098471c4f54e4ff248f140291"
+        },
+        "control": {
+          "cells": 5007,
+          "sha256": "5cb85a36ec7c787fc267a0775b967c4ddb60bdee0784c1eac8666635d89fc812"
+        }
+      },
+      "rows": [
+        {
+          "mach": 0.9,
+          "measured_cd": 0.167,
+          "cd": {
+            "3d": 0.3472024109787284,
+            "SA": 0.21659623572206174,
+            "coarse_SA": 0.20093423572206176,
+            "SST": 0.20616023572206174,
+            "coarse_SST": 0.23340223572206176
+          },
+          "base_cd": {
+            "3d": 0.096149,
+            "SA": 0.028955217922242437,
+            "SST": 0.01795988392397766
+          },
+          "fin_pressure_cd": 0.040523,
+          "skin_friction": 0.12096023572206174,
+          "diagnostics": {
+            "3d": {
+              "iterations": 551,
+              "retry": false,
+              "log_rms_density": -8.248994247,
+              "residual_drop": 4.815153683,
+              "cd_range": 4.275069999998271e-05
+            },
+            "SA": {
+              "iterations": 1245,
+              "retry": false,
+              "log_rms_density": -5.741114606,
+              "residual_drop": 4.14103557,
+              "cd_range": 0.0002145570999999985,
+              "max_y_plus": 2.630566
+            },
+            "coarse_SA": {
+              "iterations": 637,
+              "retry": false,
+              "log_rms_density": -5.163167262,
+              "residual_drop": 3.5889650719999997,
+              "cd_range": 0.00010175825000000027,
+              "max_y_plus": 98.58822
+            },
+            "SST": {
+              "iterations": 794,
+              "retry": false,
+              "log_rms_density": -5.416069647,
+              "residual_drop": 3.7957579489999995,
+              "cd_range": 0.00017492700000000527,
+              "max_y_plus": 1.840355
+            },
+            "coarse_SST": {
+              "iterations": 667,
+              "retry": false,
+              "log_rms_density": -4.759036524,
+              "residual_drop": 3.1848343339999996,
+              "cd_range": 0.0001292197800000089,
+              "max_y_plus": 99.07248
+            }
+          }
+        },
+        {
+          "mach": 1.05,
+          "measured_cd": 0.26,
+          "cd": {
+            "3d": 0.3923099396955564,
+            "SA": 0.3312238369822231,
+            "coarse_SA": 0.2997448369822231,
+            "SST": 0.31909083698222307,
+            "coarse_SST": 0.3286258369822231
+          },
+          "base_cd": {
+            "3d": 0.123554,
+            "SA": 0.06893103839209877,
+            "SST": 0.05603024783731355
+          },
+          "fin_pressure_cd": 0.054505,
+          "skin_friction": 0.11520683698222309,
+          "diagnostics": {
+            "3d": {
+              "iterations": 551,
+              "retry": false,
+              "log_rms_density": -7.89910114,
+              "residual_drop": 4.645883717,
+              "cd_range": 2.6282000000210637e-06
+            },
+            "SA": {
+              "iterations": 822,
+              "retry": false,
+              "log_rms_density": -4.938866776,
+              "residual_drop": 3.4435990270000003,
+              "cd_range": 0.00039701189999999387,
+              "max_y_plus": 2.676329
+            },
+            "coarse_SA": {
+              "iterations": 557,
+              "retry": false,
+              "log_rms_density": -4.66124983,
+              "residual_drop": 3.153994429,
+              "cd_range": 3.309700000009297e-06,
+              "max_y_plus": 104.3571
+            },
+            "SST": {
+              "iterations": 656,
+              "retry": false,
+              "log_rms_density": -4.840796665,
+              "residual_drop": 3.3290324790000003,
+              "cd_range": 8.578139999998458e-05,
+              "max_y_plus": 1.92661
+            },
+            "coarse_SST": {
+              "iterations": 698,
+              "retry": false,
+              "log_rms_density": -4.741843147,
+              "residual_drop": 3.234587746,
+              "cd_range": 2.513000000037291e-07,
+              "max_y_plus": 105.3083
+            }
+          }
+        },
+        {
+          "mach": 1.2,
+          "measured_cd": 0.255,
+          "cd": {
+            "3d": 0.32898741641178575,
+            "SA": 0.3102010291384524,
+            "coarse_SA": 0.2789900291384524,
+            "SST": 0.29852902913845236,
+            "coarse_SST": 0.30259702913845243
+          },
+          "base_cd": {
+            "3d": 0.091304,
+            "SA": 0.06969089701439579,
+            "SST": 0.05919488357684773
+          },
+          "fin_pressure_cd": 0.050198,
+          "skin_friction": 0.1098760291384524,
+          "diagnostics": {
+            "3d": {
+              "iterations": 551,
+              "retry": false,
+              "log_rms_density": -8.172158515,
+              "residual_drop": 5.053823678,
+              "cd_range": 1.8740000001793433e-07
+            },
+            "SA": {
+              "iterations": 780,
+              "retry": false,
+              "log_rms_density": -4.867108268,
+              "residual_drop": 3.458889327,
+              "cd_range": 9.544929999999452e-05,
+              "max_y_plus": 2.711197
+            },
+            "coarse_SA": {
+              "iterations": 620,
+              "retry": false,
+              "log_rms_density": -4.568751837,
+              "residual_drop": 3.1527808729999998,
+              "cd_range": 6.349799999999517e-06,
+              "max_y_plus": 107.7322
+            },
+            "SST": {
+              "iterations": 758,
+              "retry": false,
+              "log_rms_density": -4.796392852,
+              "residual_drop": 3.376233345,
+              "cd_range": 6.009349999999691e-05,
+              "max_y_plus": 2.076516
+            },
+            "coarse_SST": {
+              "iterations": 735,
+              "retry": false,
+              "log_rms_density": -4.671371012,
+              "residual_drop": 3.254303276,
+              "cd_range": 3.2651999999910863e-06,
+              "max_y_plus": 106.436
+            }
+          }
+        }
+      ]
+    },
+    {
+      "level": "preview",
+      "ld": 1.78,
+      "radius_ratio": 0.438,
+      "meshes": {
+        "sector": {
+          "cells": 42853,
+          "sha256": "fb4f00c9530ce2ec9c671f82694d7fab33d515b861d2d8aa85b40ecc222cf10a"
+        },
+        "layers": {
+          "cells": 8340,
+          "sha256": "6560e5066099506cef38a85e4c5732697af8c86792626c9435fae85883c0a160"
+        },
+        "control": {
+          "cells": 4502,
+          "sha256": "2b9363d8e1481ee3f824d6809c1615353e521f7c34a77aea682a8ed6cdf50126"
+        }
+      },
+      "rows": [
+        {
+          "mach": 0.9,
+          "measured_cd": 0.137,
+          "cd": {
+            "3d": 0.3102022045569288,
+            "SA": 0.19157621409192876,
+            "coarse_SA": 0.19299721409192877,
+            "SST": 0.19302221409192877,
+            "coarse_SST": 0.21618121409192878
+          },
+          "base_cd": {
+            "3d": 0.034444,
+            "SA": -0.014279305425292722,
+            "SST": -0.014999274634659965
+          },
+          "fin_pressure_cd": 0.039078,
+          "skin_friction": 0.11831521409192877,
+          "diagnostics": {
+            "3d": {
+              "iterations": 551,
+              "retry": false,
+              "log_rms_density": -8.562814614,
+              "residual_drop": 5.044128816000001,
+              "cd_range": 3.913100000002556e-06
+            },
+            "SA": {
+              "iterations": 781,
+              "retry": false,
+              "log_rms_density": -5.148583379,
+              "residual_drop": 3.553846139,
+              "cd_range": 0.00016987746000000914,
+              "max_y_plus": 2.318861
+            },
+            "coarse_SA": {
+              "iterations": 551,
+              "retry": false,
+              "log_rms_density": -5.544426923,
+              "residual_drop": 3.9693665309999995,
+              "cd_range": 8.041652000000121e-05,
+              "max_y_plus": 95.13159
+            },
+            "SST": {
+              "iterations": 701,
+              "retry": false,
+              "log_rms_density": -4.84481834,
+              "residual_drop": 3.228852206,
+              "cd_range": 8.290961000000097e-05,
+              "max_y_plus": 1.852524
+            },
+            "coarse_SST": {
+              "iterations": 604,
+              "retry": false,
+              "log_rms_density": -4.849045801,
+              "residual_drop": 3.273985409,
+              "cd_range": 0.00012297740000000168,
+              "max_y_plus": 99.08953
+            }
+          }
+        },
+        {
+          "mach": 1.05,
+          "measured_cd": 0.281,
+          "cd": {
+            "3d": 0.31709931096869626,
+            "SA": 0.33431511811536285,
+            "coarse_SA": 0.3083051181153629,
+            "SST": 0.3361311181153629,
+            "coarse_SST": 0.3246021181153629
+          },
+          "base_cd": {
+            "3d": 0.0409,
+            "SA": -0.0085665094195863,
+            "SST": -0.00913693999776856
+          },
+          "fin_pressure_cd": 0.051116,
+          "skin_friction": 0.11268411811536289,
+          "diagnostics": {
+            "3d": {
+              "iterations": 551,
+              "retry": false,
+              "log_rms_density": -8.61435174,
+              "residual_drop": 5.274584743,
+              "cd_range": 7.055000000033562e-07
+            },
+            "SA": {
+              "iterations": 769,
+              "retry": false,
+              "log_rms_density": -4.864276939,
+              "residual_drop": 3.3788914169999997,
+              "cd_range": 0.00040827239999999265,
+              "max_y_plus": 2.358967
+            },
+            "coarse_SA": {
+              "iterations": 551,
+              "retry": false,
+              "log_rms_density": -4.857493639,
+              "residual_drop": 3.3493800370000004,
+              "cd_range": 2.3579999999800982e-07,
+              "max_y_plus": 104.3509
+            },
+            "SST": {
+              "iterations": 710,
+              "retry": false,
+              "log_rms_density": -4.824630266,
+              "residual_drop": 3.315941209,
+              "cd_range": 9.965970000000435e-05,
+              "max_y_plus": 1.834436
+            },
+            "coarse_SST": {
+              "iterations": 699,
+              "retry": false,
+              "log_rms_density": -4.822403767,
+              "residual_drop": 3.314290165,
+              "cd_range": 5.5620000000145e-07,
+              "max_y_plus": 104.9584
+            }
+          }
+        },
+        {
+          "mach": 1.2,
+          "measured_cd": 0.279,
+          "cd": {
+            "3d": 0.2662822788189131,
+            "SA": 0.30679420183391304,
+            "coarse_SA": 0.28766020183391305,
+            "SST": 0.30577520183391305,
+            "coarse_SST": 0.30035320183391306
+          },
+          "base_cd": {
+            "3d": 0.027121,
+            "SA": -0.003392204406888926,
+            "SST": -0.003822403333013055
+          },
+          "fin_pressure_cd": 0.046311,
+          "skin_friction": 0.10746720183391306,
+          "diagnostics": {
+            "3d": {
+              "iterations": 551,
+              "retry": true,
+              "log_rms_density": -6.09316555,
+              "residual_drop": 3.0032154810000002,
+              "cd_range": 0.00013087950000001403
+            },
+            "SA": {
+              "iterations": 735,
+              "retry": false,
+              "log_rms_density": -4.800967163,
+              "residual_drop": 3.404981834,
+              "cd_range": 0.00013738280000000214,
+              "max_y_plus": 2.501304
+            },
+            "coarse_SA": {
+              "iterations": 551,
+              "retry": false,
+              "log_rms_density": -5.133835876,
+              "residual_drop": 3.72323076,
+              "cd_range": 5.440000000467293e-08,
+              "max_y_plus": 109.5019
+            },
+            "SST": {
+              "iterations": 780,
+              "retry": false,
+              "log_rms_density": -4.799186896,
+              "residual_drop": 3.382395816,
+              "cd_range": 5.0179300000008364e-05,
+              "max_y_plus": 2.044889
+            },
+            "coarse_SST": {
+              "iterations": 696,
+              "retry": false,
+              "log_rms_density": -4.709216592,
+              "residual_drop": 3.2973784449999997,
+              "cd_range": 1.101999999864045e-07,
+              "max_y_plus": 107.8877
+            }
+          }
+        }
+      ]
+    },
+    {
+      "level": "preview",
+      "ld": 5.0,
+      "radius_ratio": 1.0,
+      "meshes": {
+        "sector": {
+          "cells": 27007,
+          "sha256": "45f17a45461361364e0562233ecbdb557dc75c81af1ca818b7a6a472b57fd631"
+        },
+        "layers": {
+          "cells": 12868,
+          "sha256": "913eca90e25982152158caa49a19c521bc65c90e891d4d7ad03afdfdeb70db05"
+        },
+        "control": {
+          "cells": 7594,
+          "sha256": "7d01b95406adddfd030e2abaa89daeed2e88c2ba5a8db4e5d21ffab48d9f1b39"
+        }
+      },
+      "rows": [
+        {
+          "mach": 0.9,
+          "measured_cd": 0.277,
+          "cd": {
+            "3d": 0.40083537272921843,
+            "SA": 0.3966525411458851,
+            "coarse_SA": 0.3226105411458851,
+            "SST": 0.3349095411458851,
+            "coarse_SST": 0.3436415411458851
+          },
+          "base_cd": {
+            "3d": 0.184976,
+            "SA": 0.20299121376878637,
+            "SST": 0.13987761719503336
+          },
+          "fin_pressure_cd": 0.035943,
+          "skin_friction": 0.1566635411458851,
+          "diagnostics": {
+            "3d": {
+              "iterations": 551,
+              "retry": false,
+              "log_rms_density": -7.925978352,
+              "residual_drop": 4.640989996,
+              "cd_range": 6.479400000009017e-06
+            },
+            "SA": {
+              "iterations": 1997,
+              "retry": false,
+              "log_rms_density": -5.396100573,
+              "residual_drop": 3.746822822,
+              "cd_range": 0.0005461753000000069,
+              "max_y_plus": 2.701013
+            },
+            "coarse_SA": {
+              "iterations": 708,
+              "retry": false,
+              "log_rms_density": -5.018636074,
+              "residual_drop": 3.403953693,
+              "cd_range": 0.00022498590000000207,
+              "max_y_plus": 95.1523
+            },
+            "SST": {
+              "iterations": 897,
+              "retry": false,
+              "log_rms_density": -5.151113993,
+              "residual_drop": 3.476566654,
+              "cd_range": 0.0003667556999999988,
+              "max_y_plus": 1.634586
+            },
+            "coarse_SST": {
+              "iterations": 768,
+              "retry": false,
+              "log_rms_density": -4.792044256,
+              "residual_drop": 3.177361875,
+              "cd_range": 0.00018203929999999202,
+              "max_y_plus": 99.08573
+            }
+          }
+        },
+        {
+          "mach": 1.05,
+          "measured_cd": 0.38,
+          "cd": {
+            "3d": 0.4768888707873263,
+            "SA": 0.5068706327439929,
+            "coarse_SA": 0.41554663274399295,
+            "SST": 0.44570263274399297,
+            "coarse_SST": 0.4359736327439929
+          },
+          "base_cd": {
+            "3d": 0.236679,
+            "SA": 0.2888605393376826,
+            "SST": 0.22722912390326525
+          },
+          "fin_pressure_cd": 0.045445,
+          "skin_friction": 0.14930963274399295,
+          "diagnostics": {
+            "3d": {
+              "iterations": 551,
+              "retry": false,
+              "log_rms_density": -9.267499823,
+              "residual_drop": 6.165202031,
+              "cd_range": 1.082000000152128e-07
+            },
+            "SA": {
+              "iterations": 1128,
+              "retry": false,
+              "log_rms_density": -4.942829492,
+              "residual_drop": 3.3979785250000005,
+              "cd_range": 0.0005137015000000189,
+              "max_y_plus": 2.669786
+            },
+            "coarse_SA": {
+              "iterations": 792,
+              "retry": false,
+              "log_rms_density": -4.773738537,
+              "residual_drop": 3.226002945,
+              "cd_range": 5.128100000001412e-06,
+              "max_y_plus": 101.8033
+            },
+            "SST": {
+              "iterations": 912,
+              "retry": false,
+              "log_rms_density": -4.909639678,
+              "residual_drop": 3.3426347339999998,
+              "cd_range": 5.426359999999297e-05,
+              "max_y_plus": 1.838728
+            },
+            "coarse_SST": {
+              "iterations": 898,
+              "retry": false,
+              "log_rms_density": -4.797906589,
+              "residual_drop": 3.250170997,
+              "cd_range": 1.0554999999856651e-06,
+              "max_y_plus": 105.0473
+            }
+          }
+        },
+        {
+          "mach": 1.2,
+          "measured_cd": 0.361,
+          "cd": {
+            "3d": 0.4220221546146666,
+            "SA": 0.4626061498813333,
+            "coarse_SA": 0.3833491498813333,
+            "SST": 0.4214061498813333,
+            "coarse_SST": 0.40388014988133325
+          },
+          "base_cd": {
+            "3d": 0.185695,
+            "SA": 0.25483325528501577,
+            "SST": 0.2137996827335947
+          },
+          "fin_pressure_cd": 0.041882,
+          "skin_friction": 0.14248014988133328,
+          "diagnostics": {
+            "3d": {
+              "iterations": 551,
+              "retry": false,
+              "log_rms_density": -9.242289258,
+              "residual_drop": 6.311360819999999,
+              "cd_range": 4.9500000043334325e-08
+            },
+            "SA": {
+              "iterations": 1039,
+              "retry": false,
+              "log_rms_density": -4.92192688,
+              "residual_drop": 3.462945837,
+              "cd_range": 6.973990000003205e-05,
+              "max_y_plus": 2.634689
+            },
+            "coarse_SA": {
+              "iterations": 778,
+              "retry": false,
+              "log_rms_density": -4.724025927,
+              "residual_drop": 3.2579244019999996,
+              "cd_range": 3.0669000000149715e-06,
+              "max_y_plus": 108.131
+            },
+            "SST": {
+              "iterations": 887,
+              "retry": false,
+              "log_rms_density": -4.877091986,
+              "residual_drop": 3.4001104069999997,
+              "cd_range": 3.2967100000003136e-05,
+              "max_y_plus": 2.048946
+            },
+            "coarse_SST": {
+              "iterations": 876,
+              "retry": false,
+              "log_rms_density": -4.757644767,
+              "residual_drop": 3.2906299200000007,
+              "cd_range": 1.5679999999795857e-06,
+              "max_y_plus": 106.8123
+            }
+          }
+        }
+      ]
+    },
+    {
+      "level": "preview",
+      "ld": 5.0,
+      "radius_ratio": 0.7,
+      "meshes": {
+        "sector": {
+          "cells": 38803,
+          "sha256": "4aed1b41d91cef18be6bbf389c1d8368adb08ea79e6d93b600bb50ee3d90e0b3"
+        },
+        "layers": {
+          "cells": 11984,
+          "sha256": "9e33a6096ccfe5b67f02375bff0e020cf5deb34a6be13ac761aa9e356bb59fa0"
+        },
+        "control": {
+          "cells": 6942,
+          "sha256": "20064d3a3d4d04c59243b8e7a643b3b726f36be95ae3d5d1ee2dbe2b0f635864"
+        }
+      },
+      "rows": [
+        {
+          "mach": 0.9,
+          "measured_cd": 0.205,
+          "cd": {
+            "3d": 0.3017685725859141,
+            "SA": 0.26627019184924744,
+            "coarse_SA": 0.23727619184924745,
+            "SST": 0.24780719184924743,
+            "coarse_SST": 0.26578719184924743
+          },
+          "base_cd": {
+            "3d": 0.080646,
+            "SA": 0.0633030325217413,
+            "SST": 0.044550547200176795
+          },
+          "fin_pressure_cd": 0.045783,
+          "skin_friction": 0.14821119184924744,
+          "diagnostics": {
+            "3d": {
+              "iterations": 551,
+              "retry": false,
+              "log_rms_density": -8.378560386,
+              "residual_drop": 4.886394361000001,
+              "cd_range": 4.7456499999987134e-05
+            },
+            "SA": {
+              "iterations": 1585,
+              "retry": false,
+              "log_rms_density": -5.565123811,
+              "residual_drop": 3.9217597050000004,
+              "cd_range": 0.00029291089999999853,
+              "max_y_plus": 2.703398
+            },
+            "coarse_SA": {
+              "iterations": 755,
+              "retry": false,
+              "log_rms_density": -5.133600295,
+              "residual_drop": 3.4809231489999997,
+              "cd_range": 0.00013211626999999615,
+              "max_y_plus": 98.53023
+            },
+            "SST": {
+              "iterations": 803,
+              "retry": false,
+              "log_rms_density": -4.90691635,
+              "residual_drop": 3.250917922,
+              "cd_range": 7.756870000000249e-05,
+              "max_y_plus": 1.71912
+            },
+            "coarse_SST": {
+              "iterations": 722,
+              "retry": false,
+              "log_rms_density": -4.79486831,
+              "residual_drop": 3.1421911639999998,
+              "cd_range": 0.00011700101000000629,
+              "max_y_plus": 99.09193
+            }
+          }
+        },
+        {
+          "mach": 1.05,
+          "measured_cd": 0.271,
+          "cd": {
+            "3d": 0.3524414832648869,
+            "SA": 0.3381052498198869,
+            "coarse_SA": 0.2997032498198869,
+            "SST": 0.3196122498198869,
+            "coarse_SST": 0.3273552498198869
+          },
+          "base_cd": {
+            "3d": 0.106081,
+            "SA": 0.09863373525642045,
+            "SST": 0.07928650053485636
+          },
+          "fin_pressure_cd": 0.056715,
+          "skin_friction": 0.14124424981988687,
+          "diagnostics": {
+            "3d": {
+              "iterations": 551,
+              "retry": false,
+              "log_rms_density": -8.119025094,
+              "residual_drop": 4.8193252929999995,
+              "cd_range": 3.139519999997842e-05
+            },
+            "SA": {
+              "iterations": 1044,
+              "retry": false,
+              "log_rms_density": -4.925715322,
+              "residual_drop": 3.391058301,
+              "cd_range": 0.0003534912000000001,
+              "max_y_plus": 2.740054
+            },
+            "coarse_SA": {
+              "iterations": 704,
+              "retry": false,
+              "log_rms_density": -4.712298571,
+              "residual_drop": 3.153696738,
+              "cd_range": 2.0034000000057617e-06,
+              "max_y_plus": 104.2147
+            },
+            "SST": {
+              "iterations": 942,
+              "retry": false,
+              "log_rms_density": -4.885251321,
+              "residual_drop": 3.3399837870000004,
+              "cd_range": 2.14587999999849e-05,
+              "max_y_plus": 1.90657
+            },
+            "coarse_SST": {
+              "iterations": 814,
+              "retry": false,
+              "log_rms_density": -4.778238929,
+              "residual_drop": 3.2187436099999998,
+              "cd_range": 1.4619999999521127e-07,
+              "max_y_plus": 105.154
+            }
+          }
+        },
+        {
+          "mach": 1.2,
+          "measured_cd": 0.268,
+          "cd": {
+            "3d": 0.3217984527015257,
+            "SA": 0.3166147516631923,
+            "coarse_SA": 0.2813367516631924,
+            "SST": 0.30247375166319235,
+            "coarse_SST": 0.30448075166319233
+          },
+          "base_cd": {
+            "3d": 0.082251,
+            "SA": 0.0910635090150963,
+            "SST": 0.07806494814185952
+          },
+          "fin_pressure_cd": 0.05155,
+          "skin_friction": 0.13477575166319236,
+          "diagnostics": {
+            "3d": {
+              "iterations": 551,
+              "retry": false,
+              "log_rms_density": -8.077944972,
+              "residual_drop": 4.912202834999999,
+              "cd_range": 9.924899999985692e-06
+            },
+            "SA": {
+              "iterations": 1012,
+              "retry": false,
+              "log_rms_density": -4.901912828,
+              "residual_drop": 3.4575423690000004,
+              "cd_range": 5.756469999998459e-05,
+              "max_y_plus": 2.741027
+            },
+            "coarse_SA": {
+              "iterations": 682,
+              "retry": false,
+              "log_rms_density": -4.68580937,
+              "residual_drop": 3.2412049190000003,
+              "cd_range": 8.116599999885565e-07,
+              "max_y_plus": 107.8371
+            },
+            "SST": {
+              "iterations": 906,
+              "retry": false,
+              "log_rms_density": -4.85019995,
+              "residual_drop": 3.3984685740000007,
+              "cd_range": 1.3810399999980572e-05,
+              "max_y_plus": 2.077404
+            },
+            "coarse_SST": {
+              "iterations": 819,
+              "retry": false,
+              "log_rms_density": -4.744088604,
+              "residual_drop": 3.298620276,
+              "cd_range": 8.779000000014303e-07,
+              "max_y_plus": 106.6787
+            }
+          }
+        }
+      ]
+    },
+    {
+      "level": "preview",
+      "ld": 5.0,
+      "radius_ratio": 0.438,
+      "meshes": {
+        "sector": {
+          "cells": 71189,
+          "sha256": "3930b9eddaa2b8403178e3e56ff928abc0b05f52cd0efb715086ce7246ad8c49"
+        },
+        "layers": {
+          "cells": 11298,
+          "sha256": "9a96711985c9e7087fd0f95066f8c28eb5cb88e9ec6aecd406eef1799e9a32ba"
+        },
+        "control": {
+          "cells": 6446,
+          "sha256": "3cc0883c2673ab57aae64b4d56018cb0a45a0bcb31023b2b257c0a84c473834b"
+        }
+      },
+      "rows": [
+        {
+          "mach": 0.9,
+          "measured_cd": 0.155,
+          "cd": {
+            "3d": 0.23841812404122292,
+            "SA": 0.20095109744205625,
+            "coarse_SA": 0.19132309744205628,
+            "SST": 0.19773509744205625,
+            "coarse_SST": 0.21711909744205626
+          },
+          "base_cd": {
+            "3d": 0.024277,
+            "SA": 0.010906106454419503,
+            "SST": 0.007503394188767136
+          },
+          "fin_pressure_cd": 0.039784,
+          "skin_friction": 0.14085309744205626,
+          "diagnostics": {
+            "3d": {
+              "iterations": 551,
+              "retry": false,
+              "log_rms_density": -8.331539776,
+              "residual_drop": 4.682315352,
+              "cd_range": 6.264299999989009e-06
+            },
+            "SA": {
+              "iterations": 1232,
+              "retry": false,
+              "log_rms_density": -5.670571085,
+              "residual_drop": 4.014394038,
+              "cd_range": 0.00018369670000001337,
+              "max_y_plus": 2.740364
+            },
+            "coarse_SA": {
+              "iterations": 1064,
+              "retry": true,
+              "log_rms_density": -6.346128821,
+              "residual_drop": 4.659888376,
+              "cd_range": 2.9649499999999385e-06,
+              "max_y_plus": 98.57234
+            },
+            "SST": {
+              "iterations": 786,
+              "retry": false,
+              "log_rms_density": -4.840572504,
+              "residual_drop": 3.1770575979999998,
+              "cd_range": 0.00012317382000000265,
+              "max_y_plus": 1.905804
+            },
+            "coarse_SST": {
+              "iterations": 620,
+              "retry": false,
+              "log_rms_density": -4.755154519,
+              "residual_drop": 3.0689140740000003,
+              "cd_range": 0.0001396508700000007,
+              "max_y_plus": 99.09563
+            }
+          }
+        },
+        {
+          "mach": 1.05,
+          "measured_cd": 0.227,
+          "cd": {
+            "3d": 0.2773744155574914,
+            "SA": 0.26477302448915807,
+            "coarse_SA": 0.24940502448915808,
+            "SST": 0.26235002448915806,
+            "coarse_SST": 0.2729200244891581
+          },
+          "base_cd": {
+            "3d": 0.032625,
+            "SA": 0.0194775004690236,
+            "SST": 0.015811685313451895
+          },
+          "fin_pressure_cd": 0.048121,
+          "skin_friction": 0.13422302448915807,
+          "diagnostics": {
+            "3d": {
+              "iterations": 551,
+              "retry": false,
+              "log_rms_density": -8.281125684,
+              "residual_drop": 4.808620072999999,
+              "cd_range": 8.003000000006422e-06
+            },
+            "SA": {
+              "iterations": 909,
+              "retry": false,
+              "log_rms_density": -4.916153753,
+              "residual_drop": 3.369280402,
+              "cd_range": 0.00028801040000001055,
+              "max_y_plus": 2.854726
+            },
+            "coarse_SA": {
+              "iterations": 637,
+              "retry": false,
+              "log_rms_density": -4.668997268,
+              "residual_drop": 3.0846001970000003,
+              "cd_range": 1.001799999997277e-06,
+              "max_y_plus": 104.2311
+            },
+            "SST": {
+              "iterations": 835,
+              "retry": false,
+              "log_rms_density": -4.830647633,
+              "residual_drop": 3.278824987,
+              "cd_range": 3.113519999997649e-05,
+              "max_y_plus": 2.019934
+            },
+            "coarse_SST": {
+              "iterations": 715,
+              "retry": false,
+              "log_rms_density": -4.736690337,
+              "residual_drop": 3.1512099449999997,
+              "cd_range": 2.693099999950821e-07,
+              "max_y_plus": 105.1649
+            }
+          }
+        },
+        {
+          "mach": 1.2,
+          "measured_cd": 0.225,
+          "cd": {
+            "3d": 0.2625284298028444,
+            "SA": 0.25059277737117774,
+            "coarse_SA": 0.23630777737117775,
+            "SST": 0.24632177737117775,
+            "coarse_SST": 0.2546307773711778
+          },
+          "base_cd": {
+            "3d": 0.024338,
+            "SA": 0.019697156485472586,
+            "SST": 0.017040926865901734
+          },
+          "fin_pressure_cd": 0.044524,
+          "skin_friction": 0.12806877737117775,
+          "diagnostics": {
+            "3d": {
+              "iterations": 551,
+              "retry": false,
+              "log_rms_density": -8.432269007,
+              "residual_drop": 5.0994355680000005,
+              "cd_range": 2.4865999999901245e-06
+            },
+            "SA": {
+              "iterations": 879,
+              "retry": false,
+              "log_rms_density": -4.850918899,
+              "residual_drop": 3.395386382,
+              "cd_range": 9.458950000001964e-05,
+              "max_y_plus": 2.893664
+            },
+            "coarse_SA": {
+              "iterations": 617,
+              "retry": false,
+              "log_rms_density": -4.670529208,
+              "residual_drop": 3.2063694559999996,
+              "cd_range": 3.978000000237625e-08,
+              "max_y_plus": 107.7916
+            },
+            "SST": {
+              "iterations": 879,
+              "retry": false,
+              "log_rms_density": -4.808356525,
+              "residual_drop": 3.351867729,
+              "cd_range": 2.111550000000184e-05,
+              "max_y_plus": 2.190769
+            },
+            "coarse_SST": {
+              "iterations": 717,
+              "retry": false,
+              "log_rms_density": -4.720077478,
+              "residual_drop": 3.2547773090000005,
+              "cd_range": 8.238000000215795e-08,
+              "max_y_plus": 109.4401
+            }
+          }
+        }
+      ]
+    },
+    {
+      "level": "standard",
+      "ld": 1.78,
+      "radius_ratio": 1.0,
+      "meshes": {
+        "sector": {
+          "cells": 46713,
+          "sha256": "11806f6d25a4c6b6e9792f8422d23913e78a6e1c823e8a5f47f61efb79b9b81b"
+        },
+        "layers": {
+          "cells": 12591,
+          "sha256": "e6b0b42c0e256b9af89873e0c913d805f1b926ff50ab6d57b47dcbdd30c877cf"
+        }
+      },
+      "rows": [
+        {
+          "mach": 0.9,
+          "measured_cd": 0.25,
+          "cd": {
+            "3d": 0.41913460442410944,
+            "SA": 0.3828148107874427,
+            "SST": 0.31479681078744276
+          },
+          "base_cd": {
+            "3d": 0.226999,
+            "SA": 0.21982807895677844,
+            "SST": 0.15029888444424166
+          },
+          "fin_pressure_cd": 0.039613,
+          "skin_friction": 0.12406781078744275,
+          "diagnostics": {
+            "3d": {
+              "iterations": 551,
+              "retry": false,
+              "log_rms_density": -8.110855736,
+              "residual_drop": 4.5514504119999994,
+              "cd_range": 0.00012875039999998839
+            },
+            "SA": {
+              "iterations": 2176,
+              "retry": false,
+              "log_rms_density": -5.461791801,
+              "residual_drop": 3.7148699930000006,
+              "cd_range": 0.000521843600000016,
+              "max_y_plus": 2.072173
+            },
+            "SST": {
+              "iterations": 982,
+              "retry": false,
+              "log_rms_density": -5.507150708,
+              "residual_drop": 3.7420023120000003,
+              "cd_range": 0.0002493687000000022,
+              "max_y_plus": 1.254698
+            }
+          }
+        }
+      ]
+    },
+    {
+      "level": "standard",
+      "ld": 1.78,
+      "radius_ratio": 0.7,
+      "meshes": {
+        "sector": {
+          "cells": 59582,
+          "sha256": "79163c8a21958e48efc36508982a4870c3e62335b1eac61cea3485499aa0a97a"
+        },
+        "layers": {
+          "cells": 11278,
+          "sha256": "fc027a30d97261d78d18a04fa30010494dede4524f104f228df90f6b435ab67a"
+        }
+      },
+      "rows": [
+        {
+          "mach": 0.9,
+          "measured_cd": 0.167,
+          "cd": {
+            "3d": 0.3245410072170617,
+            "SA": 0.21451123572206174,
+            "SST": 0.20230023572206174
+          },
+          "base_cd": {
+            "3d": 0.08926,
+            "SA": 0.030669136109087898,
+            "SST": 0.01807468969273639
+          },
+          "fin_pressure_cd": 0.036877,
+          "skin_friction": 0.12096023572206174,
+          "diagnostics": {
+            "3d": {
+              "iterations": 551,
+              "retry": false,
+              "log_rms_density": -8.304834398,
+              "residual_drop": 4.6287946810000005,
+              "cd_range": 4.610500000001849e-06
+            },
+            "SA": {
+              "iterations": 1424,
+              "retry": false,
+              "log_rms_density": -5.777996915,
+              "residual_drop": 4.0342970650000005,
+              "cd_range": 0.00022509000000001111,
+              "max_y_plus": 2.025557
+            },
+            "SST": {
+              "iterations": 859,
+              "retry": false,
+              "log_rms_density": -5.619845581,
+              "residual_drop": 3.8659569339999997,
+              "cd_range": 0.0001956237999999888,
+              "max_y_plus": 1.412139
+            }
+          }
+        }
+      ]
+    },
+    {
+      "level": "standard",
+      "ld": 1.78,
+      "radius_ratio": 0.438,
+      "meshes": {
+        "sector": {
+          "cells": 102935,
+          "sha256": "18ee80e98bca2de1fbf4015471977b3d7b311e1e5bd44577f64fc7b37a36e8b0"
+        },
+        "layers": {
+          "cells": 10430,
+          "sha256": "f70fa86b92c7ddfe047deba500fdfbe335c054abb3479a2e3b1ba2edb20c5f61"
+        }
+      },
+      "rows": [
+        {
+          "mach": 0.9,
+          "measured_cd": 0.137,
+          "cd": {
+            "3d": 0.2783039081985954,
+            "SA": 0.18759421409192878,
+            "SST": 0.18817321409192878
+          },
+          "base_cd": {
+            "3d": 0.025812,
+            "SA": -0.013836817119107853,
+            "SST": -0.014863954477177964
+          },
+          "fin_pressure_cd": 0.03,
+          "skin_friction": 0.11831521409192877,
+          "diagnostics": {
+            "3d": {
+              "iterations": 551,
+              "retry": false,
+              "log_rms_density": -8.648136118,
+              "residual_drop": 4.8664229599999995,
+              "cd_range": 4.0455000000216845e-06
+            },
+            "SA": {
+              "iterations": 759,
+              "retry": false,
+              "log_rms_density": -5.014477906,
+              "residual_drop": 3.2720974299999996,
+              "cd_range": 0.00016004999999999492,
+              "max_y_plus": 1.775284
+            },
+            "SST": {
+              "iterations": 782,
+              "retry": false,
+              "log_rms_density": -5.052256484,
+              "residual_drop": 3.29825821,
+              "cd_range": 9.926269999999127e-05,
+              "max_y_plus": 1.385187
+            }
+          }
+        }
+      ]
+    },
+    {
+      "level": "standard",
+      "ld": 5.0,
+      "radius_ratio": 1.0,
+      "meshes": {
+        "sector": {
+          "cells": 50979,
+          "sha256": "08556121ffbd7615033d43267121320919da3f41a5257721abdaf4b9a4d99560"
+        },
+        "layers": {
+          "cells": 16308,
+          "sha256": "446257ab88a566a5fdc8d21769f6cac024dda52079d78908d81a0799c84c3e29"
+        }
+      },
+      "rows": [
+        {
+          "mach": 0.9,
+          "measured_cd": 0.277,
+          "cd": {
+            "3d": 0.3808544954458851,
+            "SA": 0.3993835411458851,
+            "SST": 0.3356525411458851
+          },
+          "base_cd": {
+            "3d": 0.172747,
+            "SA": 0.2065924013271967,
+            "SST": 0.14142158751001527
+          },
+          "fin_pressure_cd": 0.035481,
+          "skin_friction": 0.1566635411458851,
+          "diagnostics": {
+            "3d": {
+              "iterations": 551,
+              "retry": false,
+              "log_rms_density": -7.794935756,
+              "residual_drop": 4.277865088,
+              "cd_range": 0.0003708146999999995
+            },
+            "SA": {
+              "iterations": 2212,
+              "retry": false,
+              "log_rms_density": -5.413926086,
+              "residual_drop": 3.618818031,
+              "cd_range": 0.0005593420000000182,
+              "max_y_plus": 2.041255
+            },
+            "SST": {
+              "iterations": 950,
+              "retry": false,
+              "log_rms_density": -5.173039153,
+              "residual_drop": 3.3597677420000003,
+              "cd_range": 0.0003619065000000088,
+              "max_y_plus": 1.229804
+            }
+          }
+        }
+      ]
+    },
+    {
+      "level": "standard",
+      "ld": 5.0,
+      "radius_ratio": 0.7,
+      "meshes": {
+        "sector": {
+          "cells": 82542,
+          "sha256": "55b9f7983b260c1aac94f3de0828999fa432e296db7d034185da4b8bf4853659"
+        },
+        "layers": {
+          "cells": 14943,
+          "sha256": "88e82459569cbd6bad37b887e18611ec8eaf6c55b6e5a8a1fda9512a40b18ce3"
+        }
+      },
+      "rows": [
+        {
+          "mach": 0.9,
+          "measured_cd": 0.205,
+          "cd": {
+            "3d": 0.27692730723758074,
+            "SA": 0.2591191918492475,
+            "SST": 0.24000319184924745
+          },
+          "base_cd": {
+            "3d": 0.069262,
+            "SA": 0.06476890970581356,
+            "SST": 0.045458392304097865
+          },
+          "fin_pressure_cd": 0.037595,
+          "skin_friction": 0.14821119184924744,
+          "diagnostics": {
+            "3d": {
+              "iterations": 551,
+              "retry": false,
+              "log_rms_density": -8.022220574,
+              "residual_drop": 4.289214885,
+              "cd_range": 4.059200000017249e-06
+            },
+            "SA": {
+              "iterations": 1776,
+              "retry": false,
+              "log_rms_density": -5.590419434,
+              "residual_drop": 3.80690056,
+              "cd_range": 0.00030401699999998977,
+              "max_y_plus": 2.063708
+            },
+            "SST": {
+              "iterations": 811,
+              "retry": false,
+              "log_rms_density": -4.92562318,
+              "residual_drop": 3.1382909029999997,
+              "cd_range": 0.00013229310000001382,
+              "max_y_plus": 1.327486
+            }
+          }
+        }
+      ]
+    },
+    {
+      "level": "standard",
+      "ld": 5.0,
+      "radius_ratio": 0.438,
+      "meshes": {
+        "sector": {
+          "cells": 188405,
+          "sha256": "5114685ed960d0dca2ed3c33ee5b186d5650126d89278cb02a07bae183ea336e"
+        },
+        "layers": {
+          "cells": 13988,
+          "sha256": "215444cc47a1ef3573d4d8a8c842a53f6329c6310cb72ee780e220f02a9ca71d"
+        }
+      },
+      "rows": [
+        {
+          "mach": 0.9,
+          "measured_cd": 0.155,
+          "cd": {
+            "3d": 0.22015864161772292,
+            "SA": 0.19380409744205626,
+            "SST": 0.19028309744205626
+          },
+          "base_cd": {
+            "3d": 0.019746,
+            "SA": 0.011915838163385714,
+            "SST": 0.008215629555158916
+          },
+          "fin_pressure_cd": 0.031802,
+          "skin_friction": 0.14085309744205626,
+          "diagnostics": {
+            "3d": {
+              "iterations": 551,
+              "retry": false,
+              "log_rms_density": -7.99918936,
+              "residual_drop": 4.083187103,
+              "cd_range": 1.2709229999990912e-05
+            },
+            "SA": {
+              "iterations": 1297,
+              "retry": false,
+              "log_rms_density": -5.698046136,
+              "residual_drop": 3.8977094460000004,
+              "cd_range": 0.000195190599999992,
+              "max_y_plus": 2.022392
+            },
+            "SST": {
+              "iterations": 813,
+              "retry": false,
+              "log_rms_density": -4.892129048,
+              "residual_drop": 3.095853629,
+              "cd_range": 0.0001337778999999928,
+              "max_y_plus": 1.337489
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "edge_cp": [
+    {
+      "configuration": "A",
+      "meshes": {
+        "sector": {
+          "cells": 16926,
+          "sha256": "321e24659d2decffc4a170c207e624fd86a8779f5f0e4b6b7b32931ef8e18cc7"
+        },
+        "layers": {
+          "cells": 15734,
+          "sha256": "131d5e8a31fd4a3607290f7829221df2af2d6078d31b92a0dbef77fbbc3159f3"
+        },
+        "control": {
+          "cells": 8277,
+          "sha256": "8729a70050400758f7fdac6fa7dcd992d4dd1b8854a464b911e8e9a72680060a"
+        }
+      },
+      "rows": [
+        {
+          "mach": 0.91,
+          "measured_cp": -0.118,
+          "cp": {
+            "3d": -0.1883383964742794,
+            "SA": -0.2398582530425339,
+            "SST": -0.1509814890507951,
+            "coarse_SA": -0.15268988299808425,
+            "coarse_SST": -0.13651534470152002
+          },
+          "base_cd": {
+            "3d": 0.178931,
+            "SA": 0.21471445088144192,
+            "SST": 0.1448921149630107
+          },
+          "diagnostics": {
+            "3d": {
+              "iterations": 551,
+              "retry": false,
+              "log_rms_density": -7.655113814,
+              "residual_drop": 5.392531289,
+              "cd_range": 3.148029999999746e-05
+            },
+            "SA": {
+              "iterations": 2761,
+              "retry": false,
+              "log_rms_density": -4.967615092,
+              "residual_drop": 3.725592466,
+              "cd_range": 0.00043161669999997043,
+              "max_y_plus": 2.477181
+            },
+            "SST": {
+              "iterations": 1020,
+              "retry": false,
+              "log_rms_density": -4.904922504,
+              "residual_drop": 3.662899878,
+              "cd_range": 7.022070000001213e-05,
+              "max_y_plus": 1.506183
+            },
+            "coarse_SA": {
+              "iterations": 822,
+              "retry": false,
+              "log_rms_density": -5.045090735,
+              "residual_drop": 3.9398292129999994,
+              "cd_range": 0.00018923259999997777,
+              "max_y_plus": 185.5667
+            },
+            "coarse_SST": {
+              "iterations": 888,
+              "retry": false,
+              "log_rms_density": -4.727196269,
+              "residual_drop": 3.621934747,
+              "cd_range": 0.00027299040000000607,
+              "max_y_plus": 189.1755
+            }
+          }
+        },
+        {
+          "mach": 1.05,
+          "measured_cp": -0.222,
+          "cp": {
+            "3d": null,
+            "SA": -0.33548230861184336,
+            "SST": -0.25594385115179946,
+            "coarse_SA": -0.22938490082037033,
+            "coarse_SST": -0.21777757307614085
+          },
+          "base_cd": {
+            "SA": 0.31383826544653776,
+            "SST": 0.24955258185738757
+          },
+          "diagnostics": {
+            "3d": {
+              "unconverged": true
+            },
+            "SA": {
+              "iterations": 1842,
+              "retry": false,
+              "log_rms_density": -4.940309399,
+              "residual_drop": 3.7604346800000004,
+              "cd_range": 0.00012441450000000298,
+              "max_y_plus": 2.397822
+            },
+            "SST": {
+              "iterations": 1047,
+              "retry": false,
+              "log_rms_density": -4.883025508,
+              "residual_drop": 3.7031507890000004,
+              "cd_range": 7.019100000005274e-06,
+              "max_y_plus": 1.6348
+            },
+            "coarse_SA": {
+              "iterations": 787,
+              "retry": false,
+              "log_rms_density": -4.677961275,
+              "residual_drop": 3.634847659,
+              "cd_range": 2.829799999992666e-06,
+              "max_y_plus": 197.9233
+            },
+            "coarse_SST": {
+              "iterations": 771,
+              "retry": false,
+              "log_rms_density": -4.758709903,
+              "residual_drop": 3.7155962869999994,
+              "cd_range": 2.300299999979938e-06,
+              "max_y_plus": 199.9634
+            }
+          }
+        },
+        {
+          "mach": 1.14,
+          "measured_cp": -0.21,
+          "cp": {
+            "3d": -0.19795194875735836,
+            "SA": -0.2923964981779046,
+            "SST": -0.22752629574164027,
+            "coarse_SA": -0.19311889054273798,
+            "coarse_SST": -0.18251850942576167
+          },
+          "base_cd": {
+            "3d": 0.190604,
+            "SA": 0.27300058077147304,
+            "SST": 0.22019816074678966
+          },
+          "diagnostics": {
+            "3d": {
+              "iterations": 551,
+              "retry": true,
+              "log_rms_density": -5.164965545,
+              "residual_drop": 3.2619299,
+              "cd_range": 9.865900000016747e-06
+            },
+            "SA": {
+              "iterations": 1713,
+              "retry": false,
+              "log_rms_density": -4.924837737,
+              "residual_drop": 3.78067857,
+              "cd_range": 5.6353700000011386e-05,
+              "max_y_plus": 2.410224
+            },
+            "SST": {
+              "iterations": 1139,
+              "retry": false,
+              "log_rms_density": -4.861461745,
+              "residual_drop": 3.717302578,
+              "cd_range": 1.2020700000003881e-05,
+              "max_y_plus": 1.871819
+            },
+            "coarse_SA": {
+              "iterations": 822,
+              "retry": false,
+              "log_rms_density": -4.63314425,
+              "residual_drop": 3.625746187,
+              "cd_range": 1.8164000000209235e-06,
+              "max_y_plus": 207.8437
+            },
+            "coarse_SST": {
+              "iterations": 948,
+              "retry": false,
+              "log_rms_density": -4.674374023,
+              "residual_drop": 3.6669759600000003,
+              "cd_range": 1.0493000000000308e-06,
+              "max_y_plus": 207.1423
+            }
+          }
+        }
+      ]
+    },
+    {
+      "configuration": "D",
+      "meshes": {
+        "sector": {
+          "cells": 22072,
+          "sha256": "00dcf1e100f01816cd38c8e4ea2cd6ed68ef8840fde8d495f4912fc57b8648aa"
+        },
+        "layers": {
+          "cells": 15966,
+          "sha256": "8abe8a062de5c6618a3cc5ba861e7d5d24f5f1160aa30af49d37bf73055da8f3"
+        },
+        "control": {
+          "cells": 8359,
+          "sha256": "07e55682b9b37a2a0acb7f3c775fadb113d7f7eab39dfa51c140f4d3eefba244"
+        }
+      },
+      "rows": [
+        {
+          "mach": 0.91,
+          "measured_cp": 0.046,
+          "cp": {
+            "3d": -0.1147090486193279,
+            "SA": -0.02903334393231694,
+            "SST": 0.005740587378401093,
+            "coarse_SA": -0.019186667843682097,
+            "coarse_SST": -0.022754772897932072
+          },
+          "base_cd": {
+            "3d": 0.049987,
+            "SA": -0.00011546454806106945,
+            "SST": -0.006592672610761558
+          },
+          "diagnostics": {
+            "3d": {
+              "iterations": 557,
+              "retry": false,
+              "log_rms_density": -4.590470227,
+              "residual_drop": 2.319519888,
+              "cd_range": 0.0003274061999999911
+            },
+            "SA": {
+              "iterations": 1329,
+              "retry": false,
+              "log_rms_density": -4.956847215,
+              "residual_drop": 3.666258111,
+              "cd_range": 0.00025302180000000285,
+              "max_y_plus": 2.344935
+            },
+            "SST": {
+              "iterations": 1083,
+              "retry": false,
+              "log_rms_density": -4.886265982,
+              "residual_drop": 3.5956768780000004,
+              "cd_range": 6.877049999998164e-05,
+              "max_y_plus": 1.851612
+            },
+            "coarse_SA": {
+              "iterations": 963,
+              "retry": false,
+              "log_rms_density": -5.291347155,
+              "residual_drop": 4.1385032310000005,
+              "cd_range": 0.00017427492000000183,
+              "max_y_plus": 189.5556
+            },
+            "coarse_SST": {
+              "iterations": 924,
+              "retry": false,
+              "log_rms_density": -4.946067859,
+              "residual_drop": 3.7932239350000003,
+              "cd_range": 0.00014379129000000046,
+              "max_y_plus": 189.1844
+            }
+          }
+        },
+        {
+          "mach": 1.05,
+          "measured_cp": -0.02,
+          "cp": {
+            "3d": -0.14319117553721586,
+            "SA": -0.11111556715697489,
+            "SST": -0.074318825708661,
+            "coarse_SA": -0.08211986711415149,
+            "coarse_SST": -0.08409842997193315
+          },
+          "base_cd": {
+            "3d": 0.062329,
+            "SA": 0.03663608285649995,
+            "SST": 0.028750626620144736
+          },
+          "diagnostics": {
+            "3d": {
+              "iterations": 551,
+              "retry": false,
+              "log_rms_density": -5.115416102,
+              "residual_drop": 2.9903156610000003,
+              "cd_range": 0.00021969199999999356
+            },
+            "SA": {
+              "iterations": 1437,
+              "retry": false,
+              "log_rms_density": -4.894245639,
+              "residual_drop": 3.665804442,
+              "cd_range": 3.2790100000013034e-05,
+              "max_y_plus": 2.366337
+            },
+            "SST": {
+              "iterations": 1090,
+              "retry": false,
+              "log_rms_density": -4.868318312,
+              "residual_drop": 3.6398771150000004,
+              "cd_range": 7.985599999982274e-06,
+              "max_y_plus": 1.862701
+            },
+            "coarse_SA": {
+              "iterations": 662,
+              "retry": false,
+              "log_rms_density": -4.672973662,
+              "residual_drop": 3.5822776440000004,
+              "cd_range": 1.0850000001227933e-07,
+              "max_y_plus": 200.1464
+            },
+            "coarse_SST": {
+              "iterations": 916,
+              "retry": false,
+              "log_rms_density": -4.710602349,
+              "residual_drop": 3.619906331,
+              "cd_range": 1.4097999999906907e-06,
+              "max_y_plus": 200.1427
+            }
+          }
+        },
+        {
+          "mach": 1.14,
+          "measured_cp": -0.045,
+          "cp": {
+            "3d": -0.11765642307015228,
+            "SA": -0.10909810412690293,
+            "SST": -0.07531654794411224,
+            "coarse_SA": -0.06494434978965245,
+            "coarse_SST": -0.06708761349293839
+          },
+          "base_cd": {
+            "3d": 0.051163,
+            "SA": 0.03595974800934391,
+            "SST": 0.028368542836499665
+          },
+          "diagnostics": {
+            "3d": {
+              "iterations": 551,
+              "retry": false,
+              "log_rms_density": -5.33384424,
+              "residual_drop": 3.27409292,
+              "cd_range": 9.606270000001027e-05
+            },
+            "SA": {
+              "iterations": 1468,
+              "retry": false,
+              "log_rms_density": -4.883027481,
+              "residual_drop": 3.693189511,
+              "cd_range": 1.3632699999988063e-05,
+              "max_y_plus": 2.436088
+            },
+            "SST": {
+              "iterations": 1202,
+              "retry": false,
+              "log_rms_density": -4.858374509,
+              "residual_drop": 3.676305744,
+              "cd_range": 6.949899999997289e-06,
+              "max_y_plus": 2.066649
+            },
+            "coarse_SA": {
+              "iterations": 901,
+              "retry": false,
+              "log_rms_density": -4.927492777,
+              "residual_drop": 3.8725123120000005,
+              "cd_range": 7.800000006996655e-09,
+              "max_y_plus": 208.3208
+            },
+            "coarse_SST": {
+              "iterations": 924,
+              "retry": false,
+              "log_rms_density": -4.760091715,
+              "residual_drop": 3.70511125,
+              "cd_range": 2.0449999998950474e-07,
+              "max_y_plus": 207.1479
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

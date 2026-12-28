@@ -11,6 +11,7 @@ import type {
 import { useWorkspace } from "../../workspace";
 
 type FinSection = NonNullable<Su2Drag["fin_section"]>;
+type BodyLayers = NonNullable<Su2Options["body_layers"]>;
 
 const FIN_SECTION_LABELS: Record<FinSection, string> = finSectionLabels;
 
@@ -47,7 +48,9 @@ export function Su2Controls({
   const [finSection, setFinSection] = useState<FinSection | "">(() =>
     designFinSection(design),
   );
-  const [iterations, setIterations] = useState("1500");
+  const [bodyLayers, setBodyLayers] = useState<BodyLayers>("off");
+  const [iterations, setIterations] = useState<string>();
+  const iterationLimit = iterations ?? (bodyLayers === "off" ? "1500" : "4500");
   const [progress, setProgress] = useState("");
   const [error, setError] = useState("");
   const active = useRef(false);
@@ -107,7 +110,7 @@ export function Su2Controls({
         throw new Error(
           "0.05~3 사이에서 마하수 2~16개를 오름차순으로 입력하세요.",
         );
-      const limit = Number(iterations);
+      const limit = Number(iterationLimit);
       if (!Number.isInteger(limit) || limit < 400 || limit > 10000)
         throw new Error("반복 한도는 400~10,000 사이 정수로 입력하세요.");
       if (!finSection)
@@ -117,6 +120,7 @@ export function Su2Controls({
         level,
         iterations: limit,
         fin_section: finSection,
+        body_layers: bodyLayers,
       };
       const result = await (
         await desktopApi()
@@ -142,9 +146,10 @@ export function Su2Controls({
         STEP에서 변환한 외형을 사용합니다. 등간격 핀 한 세트와 닫힌 후단을
         가정합니다. 아음속에서는 보트테일이 없어도 전체 항력을 크게 예측할 수
         있습니다. 최고 마하수가 0.7 이하라면 기존 아음속 모델을 먼저 검토하세요.
-        보트테일의 항력 감소 효과는 특히 마하 1 부근과 초음속에서 크게
-        예측합니다. Gmsh가 필요합니다. SU2가 없으면 첫 해석 때 공식 SU2 8.6.0(약
-        30 MB)을 자동으로 내려받아 앱 데이터 폴더에 설치합니다.
+        기존 3차원 해석은 보트테일의 항력 감소 효과를 특히 마하 1 부근과
+        초음속에서 크게 예측합니다. Gmsh가 필요합니다. SU2가 없으면 첫 해석 때
+        공식 SU2 8.6.0(약 30 MB)을 자동으로 내려받아 앱 데이터 폴더에
+        설치합니다.
       </p>
       <label>
         마하수 (쉼표로 구분)
@@ -182,20 +187,42 @@ export function Su2Controls({
         </select>
       </label>
       <label>
-        마하수별 최대 반복 횟수
+        동체·바닥 벽면 격자
+        <select
+          disabled={busy}
+          value={bodyLayers}
+          onChange={(e) => setBodyLayers(e.target.value as BodyLayers)}
+        >
+          <option value="off">끄기 · 기존 3차원 SA</option>
+          <option value="SST">축대칭 SST + 3차원 핀 SA</option>
+          <option value="SA">축대칭 SA + 3차원 핀 SA</option>
+        </select>
+      </label>
+      {bodyLayers !== "off" && (
+        <p className="muted">
+          마하수마다 동체와 바닥 압력을 별도로 계산합니다. 핀이 후류에 주는
+          영향은 빠집니다. 두 해석이 모두 수렴하고 동체의 최대 y+가 5 미만일
+          때만 적용합니다.
+        </p>
+      )}
+      <label>
+        해석별 최대 반복 횟수
         <input
           disabled={busy}
           type="number"
           min="400"
           max="10000"
-          value={iterations}
+          value={iterationLimit}
           onChange={(e) => setIterations(e.target.value)}
         />
       </label>
       <p className="muted">
-        받음각 0°에서 3차원 압력항력(충격파·형상·기저 후류)을 SU2로 계산하고
-        압축성 난류 마찰항력을 결합해 기존 항력을 대체합니다. 천음속·초음속
-        비행에서는 실제 가공한 쐐기 또는 육각 베벨 핀 단면을 선택하세요.
+        받음각 0°에서 압력항력(충격파·형상·기저 후류)을 SU2로 계산하고 압축성
+        난류 마찰항력을 결합해 기존 항력을 대체합니다.{" "}
+        {design.angle_of_attack_drag !== "off" &&
+          "비행을 실행하면 이 값에 받음각 보정을 적용합니다. "}
+        천음속·초음속 비행에서는 실제 가공한 쐐기 또는 육각 베벨 핀 단면을
+        선택하세요.
       </p>
       {busy ? (
         <>
@@ -243,11 +270,17 @@ export function Su2Results({
 }) {
   const last = table.samples[table.samples.length - 1];
   const hasBreakdown = table.samples[0]?.cd_pressure != null;
+  const layered = table.body_layers && table.body_layers !== "off";
   const sectionLabel = FIN_SECTION_LABELS[table.fin_section ?? "square"];
   return (
     <div className="su2-results">
       <p>
-        <strong>SU2 {table.solver_version} · 3D RANS-SA</strong>
+        <strong>
+          SU2 {table.solver_version} ·{" "}
+          {layered
+            ? `축대칭 동체 ${table.body_layers} + 3차원 핀 SA`
+            : "3D RANS-SA"}
+        </strong>
       </p>
       <p>
         Gmsh {table.gmsh_version} · {sectionLabel} · 대칭 구간 1/{table.sectors}{" "}
@@ -263,16 +296,17 @@ export function Su2Results({
       {table.samples[0].mach < 1 && (
         <p className="notice warning" role="note">
           <strong>아음속 항력 과대평가 주의</strong> 보트테일이 없는 두 기체를
-          마하 0.9에서 비교했을 때 SU2 세밀 격자로 계산한 전체 항력계수가
-          비행시험값(NACA RM L53I01)보다 32~59% 높았습니다. 최고 마하수가 0.7
-          이하이고 기체 형상이 맞으면 기존 아음속 모델(subsonic_v1)을
-          권장합니다.
+          마하 0.9에서 비교했을 때 기존 SU2 3차원 세밀 격자로 계산한 전체
+          항력계수가 비행시험값(NACA RM L53I01)보다 32~59% 높았습니다. 최고
+          마하수가 0.7 이하이고 기체 형상이 맞으면 기존 아음속
+          모델(subsonic_v1)을 권장합니다.
         </p>
       )}
       <div className="su2-table">
         <table>
           <caption>
-            전체 항력 · 기준 면적 {table.reference_area_m2.toPrecision(5)} m²
+            받음각 0° 전체 항력 · 기준 면적{" "}
+            {table.reference_area_m2.toPrecision(5)} m²
           </caption>
           <thead>
             <tr>
@@ -284,9 +318,9 @@ export function Su2Results({
                   <th>마찰 Cd</th>
                 </>
               )}
-              <th>반복</th>
-              <th>Cd 변동폭</th>
-              <th>log₁₀ RMS(ρ)</th>
+              <th>3D 반복</th>
+              <th>3D Cd 변동폭</th>
+              <th>3D log₁₀ RMS(ρ)</th>
               <th>CP (m)</th>
               <th>C_Lα (/rad)</th>
             </tr>
@@ -317,9 +351,53 @@ export function Su2Results({
           </tbody>
         </table>
       </div>
+      {layered && (
+        <>
+          <div className="su2-table">
+            <table>
+              <caption>
+                바닥 압력 항력계수 비교 · 축대칭 {table.body_layers} · 셀{" "}
+                {table.body_cells?.toLocaleString()}개
+              </caption>
+              <thead>
+                <tr>
+                  <th>Mach</th>
+                  <th>3D 바닥 Cd</th>
+                  <th>축대칭 바닥 Cd</th>
+                  <th>최대 y+</th>
+                  <th>축대칭 반복</th>
+                  <th>Cd 변동폭</th>
+                  <th>log₁₀ RMS(ρ)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {table.samples.map(
+                  ({ mach, body_solution: body }) =>
+                    body && (
+                      <tr key={mach}>
+                        <th scope="row">{mach}</th>
+                        <td>{body.original_base_cd.toFixed(5)}</td>
+                        <td>{body.base_cd.toFixed(5)}</td>
+                        <td>{body.max_y_plus.toFixed(2)}</td>
+                        <td>{body.iterations}</td>
+                        <td>{body.cd_range.toExponential(1)}</td>
+                        <td>{body.log_rms_density.toFixed(2)}</td>
+                      </tr>
+                    ),
+                )}
+              </tbody>
+            </table>
+          </div>
+          <p className="muted">
+            두 값 모두 계산값입니다. 전체 항력에는 바닥을 포함한 축대칭 동체
+            압력과 3차원 핀 압력을 사용합니다. 핀이 동체 후류에 주는 영향은
+            반영되지 않습니다.
+          </p>
+        </>
+      )}
       <p className="muted">
         {hasBreakdown
-          ? `3차원 CFD 압력항력을 마하수별로 선형 보간하고 비행 고도의 레이놀즈수에 따른 압축성 난류 마찰항력을 더합니다. `
+          ? `CFD 압력항력을 마하수별로 선형 보간하고 비행 고도의 레이놀즈수에 따른 압축성 난류 마찰항력을 더합니다. `
           : `마지막 60회 평균 Cd를 선형 보간합니다. `}
         Mach {table.samples[0].mach} 미만은 첫 압력항력을 유지하고 Mach{" "}
         {last.mach} 초과 시 중단합니다. 두 연소 상태에 같은 닫힌 후단 압력항력을

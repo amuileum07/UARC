@@ -23,6 +23,56 @@ between paired CFD cases on a common reference area, independently of the baseli
 Material density changes mass and inertia. The boundary layer is assumed fully
 turbulent from the leading edge.
 
+## Angle of attack in flight
+
+**로켓 전체 → 기체 항력 → 받음각 항력 보정** controls the flight model.
+The reference tables still show axial `Cd0` at 0°. On the rail and in free
+flight, the correction uses the instantaneous velocity relative to the air
+in both powered and coasting flight. It requires no additional SU2 solves.
+
+RocketPy 1.13 passes two body-plane angles in radians. For air-relative
+velocity `(vx, vy, vz)` in body coordinates, they are `α = atan2(vy, vz)`
+and `β = atan2(vx, vz)`. Both use the same axial speed. For forward flow,
+the total angle to the nose is
+`θ = atan(hypot(tan α, tan β)) = atan2(hypot(vx, vy), vz)`.
+This accounts for crosswind from any direction without treating sideslip
+as a second independent drag increment.
+
+The [flight correction](../backend/app/incidence_drag.py) uses two cubic
+segments with the values and zero slopes specified by Sampo Niskanen in
+[*OpenRocket technical documentation*, §3.4.7, p. 53](https://dept.aem.umn.edu/~./faculty/flaten/Rocketry_Remote_Lessons_Fall_2017/OpenRocketTechnicalDocumentationVersion13_05.pdf#page=62).
+With `s(u) = u²(3 − 2u)`, the signed axial coefficient for forward flow is
+
+| Total incidence | `CA / Cd0` |
+| --- | --- |
+| 0° to 17° | `1 + 0.30 s(θ / 17°)` |
+| 17° to 90° | `1.30 s((90° − θ) / 73°)` |
+
+At 0° the multiplier is exactly 1. The peak increase of 30% applies to
+the **axial component** at the same Mach, Reynolds number and thrust phase.
+RocketPy applies `Fz = −q A_ref CA` and computes normal forces separately.
+Adding their projection along the relative wind to `CA` would count that
+force twice. At 90° the axial term vanishes. For tail-first motion UARC
+mirrors the curve about 90° and reverses its sign to oppose axial motion.
+This is a numerical extension. Large angles, flow separation, reverse flow
+and the correction at transonic or supersonic speeds lack independent
+validation. The [regressions](VALIDATION.md#angle-of-attack-drag-2026-12-28)
+check implementation and continuity with earlier results.
+
+- A design's `angle_of_attack_drag` defaults to `auto`. It selects
+  `niskanen_v1` for both automatic models and whole-rocket SU2. Manual
+  curves keep their original behavior, including any measured angle dependence.
+  The desktop starter explicitly enables the correction for its synthetic
+  constants. Switch to `auto` when replacing those with measured curves.
+- Explicit `niskanen_v1` treats a manual input as `Cd0` and evaluates
+  angle-dependent tables at `α = β = 0`. Select `off` for the original law.
+  The setting persists when switching between drag sources.
+- Fixed component increments are added after the correction. A Monte Carlo
+  drag factor scales the resulting coefficient. Mach limits stay in force.
+- Compiling a design resolves the mode before sending it to a worker.
+  Saved run inputs without this field replay with `off`. Recompiling an
+  older design without the field uses `auto`.
+
 ## Whole-rocket SU2 3D RANS-SA model (`su2_rans_sa_v1`)
 
 `su2_rans_sa_v1` solves zero-incidence axial drag on `A_ref = πR²` across user-selected
@@ -252,18 +302,64 @@ Change in Cd from the square-base body, measured / UARC `fine` mesh:
   opposite order.
 - **Mesh refinement does not remove the error.** `standard` and `fine` totals differ
   by 2–9%, far less than the difference from the tests. The tetrahedral mesh has no
-  wall layers. In a separate wall-resolved axisymmetric diagnostic (SST, body only,
-  not retained in the repository) the 9° cone's pressure drag at Mach 1.2 was
-  `0.143`, against `0.048` here and about `0.12` in the report. That diagnostic also
-  overpredicted square-base drag, so wall layers alone would not close the gap.
+  wall layers. The [wall-layer comparison](#su2-body-wall-layers) below separates
+  the effect of wall spacing from changes to the solver and geometry model.
+
+### SU2 body wall layers
+
+The optional `su2_rans_body_v1` path runs two steady RANS problems at the
+same Mach number, diameter Reynolds number and reference atmosphere. The UI
+and `uarc-data su2-rocket --body-layers SST` (or `SA`) enable it. The default
+remains `off`. Existing saved tables keep their original coefficients.
+
+1. The original 3D SA symmetry sector now reports separate pressure forces
+   on body, fins and base. The sum must agree with the total pressure force.
+   The sector area is `πR²/(2 × fin count)`.
+2. A [second mesh](../backend/app/su2_body.py) follows the meridian with
+   quadrilaterals. A wake block shares nodes with the outer block and covers
+   the base disk down to the axis. Initial radial spacing is at most
+   `min(0.00006 R, 1.2 μm)` in preview and decreases with speed above Mach 1.2.
+   Spacing normal to the base starts at five times this distance. Growth
+   factors are 1.27 and 1.24, respectively. Standard and fine reduce initial
+   spacing by factors of 1.35 and 1.75. The axisymmetric solve uses SA or SST
+   without wall functions, Green–Gauss gradients, ILU and Roe fluxes
+   (LMROE below Mach 0.2). Its reference area is `πR²`.
+3. Both histories must pass the convergence checks. The [wall check](https://su2code.github.io/docs_v7/Theory/#wall-functions)
+   also requires finite wall data and `0 < max(y+) < 5`. On the disk,
+   `Cd,b = −2 ∫ Cp r dr / R²` with radius increasing from zero to the rim.
+   Integrating the rest of the meridian from tip to rim with the opposite
+   sign and adding the disk must reproduce the SU2 body pressure Cd within
+   0.00005. A positive mean base pressure relative to ambient produces a
+   negative contribution, which is retained.
+4. At each tabulated Mach, combine the final converged pressure forces
+   using the following equation.
+
+   `Cd0 = Cd,p,body+base (axisymmetric) + Cd,p,fins (3D) + Cd,f (local Re)`.
+
+   The 3D body and disk and both solvers' raw viscous coefficients are
+   excluded. The flight callback interpolates pressure, adds the same
+   local-Re skin friction once, then applies the selected incidence model.
+   The saved result includes both mesh hashes and both convergence records.
+
+On the preview mesh, SST reduced mean absolute percentage error in total
+Cd from 42.77% to 21.43% for square bases and from 43.47% to 19.80% for
+boattails. The standard comparison covers only Mach 0.9. Independent
+edge-port pressures improved on four of five matched points. Wall spacing
+alone had mixed effects. The [validation report](SU2_BODY_VALIDATION_KO.md)
+includes the unresolved controls, two degraded boattail cases, one
+unconverged baseline and [per-case data](validation/su2_layers_audit.json).
+The axisymmetric solve cannot capture fin effects on the body wake. The
+measurements constrain local pressure and total drag separately. They do
+not establish accuracy for the area-integrated base force or powered flow.
 
 ### Remaining limitations of `su2_rans_sa_v1`
 
 - **Closed base (no exhaust plume):** both `power_on` and `power_off` callbacks
   use the closed-base 3D pressure `Cd(M)`. Motor jet plume expansion, base
   pressurization, and nozzle-lip suction are not modeled.
-- **Zero incidence (`α = 0°`):** induced axial drag at angle of attack, roll
-  cant, body-vortex separation, and aeroheating are omitted.
+- **Zero-incidence CFD.** The [flight correction](#angle-of-attack-in-flight)
+  estimates the effect of incidence separately. The CFD omits roll cant,
+  body-vortex separation at incidence and aeroheating.
 - **Fully turbulent friction without natural transition:** low-Reynolds subsonic
   flights or miniature wind-tunnel models with extended laminar forebodies
   (`Re_L < 1.6×10⁶`) will experience lower skin friction than UARC's fully
@@ -399,8 +495,9 @@ resolved. This mode does not infer a jet model from the motor's thrust curve.
   faceted fins.
 - Mach > 3 is rejected in the worker with an actionable error. Limits on the
   subsonic model remain unchanged, preserving its saved-run behavior.
-- No angle-of-attack/induced axial drag, fin/body interference, protrusions,
-  large-sweep correction, separated flow, heating or aeroelasticity.
+- The [flight correction](#angle-of-attack-in-flight) estimates axial drag at
+  incidence. Fin/body interference, protrusions, large-sweep correction,
+  separated flow, heating and aeroelasticity remain outside the model.
 
 Tests cover independent cone values, the thin-airfoil limit of wedge drag,
 unsupported geometries, joins/range/finite coefficients, actual 3-DOF and 6-DOF
@@ -657,8 +754,8 @@ claim. Use measured/imported curves when quantitative high-speed drag is needed.
 ## Existing subsonic model (`subsonic_v1`): equations and sources
 
 All coefficients use `A_ref = π R²`, the full body cross-section. The returned
-coefficient is zero-incidence **axial** Cd0; RocketPy applies it to body-axis drag.
-It is not the complete drag coefficient at arbitrary incidence.
+coefficient is zero-incidence **axial** Cd0. It supplies the baseline for
+the [flight correction](#angle-of-attack-in-flight).
 
 1. **Skin friction:** NACA Report 793, Theodorsen & Regier (1944), Appendix C,
    printed p. 382, collects the plate-average smooth and fully rough relations:
@@ -772,7 +869,7 @@ The implemented envelope is deliberately restricted:
   Positive Ra or legacy model heights are rejected, not converted. Missing finish
   means a disclosed smooth-surface assumption, not a measured smooth finish.
 
-Angle-of-attack drag, separated flow, fin/body interference, launch guides,
+Separated flow, fin/body interference, launch guides,
 exposed hardware, fin leading/trailing-edge pressure drag and compressibility
 drag rise are omitted. This can underpredict drag, especially toward the upper
 Mach limit. Use independent measurements for serious flight prediction and a

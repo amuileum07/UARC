@@ -23,6 +23,20 @@ export type AutomaticDrag = {
   model?: "subsonic_v1" | "compressible_v1";
 };
 
+export type BodySolution = {
+  iterations: number;
+  log_rms_density: number;
+  residual_drop: number;
+  cd_range: number;
+  raw_cd: number;
+  max_y_plus: number;
+  pressure_cd: number;
+  base_cd: number;
+  original_base_cd: number;
+  original_pressure_cd: number;
+  fin_pressure_cd: number;
+};
+
 export type BodyTubeDesign = {
   id: string;
   name?: string;
@@ -161,7 +175,11 @@ export type DragGeometry = {
 };
 
 export type DragReport = {
-  model?: "subsonic_v1" | "compressible_v1" | "su2_rans_sa_v1";
+  model?:
+    | "subsonic_v1"
+    | "compressible_v1"
+    | "su2_rans_sa_v1"
+    | "su2_rans_body_v1";
   reference_area_m2: number;
   reference_temperature_k: number;
   reference_pressure_pa: number;
@@ -708,6 +726,7 @@ export type RocketConfig = {
   rail_buttons?: RailButtonsConfig | null;
   automatic_drag?: DragGeometry | null;
   su2_drag?: Su2Drag | null;
+  angle_of_attack_drag?: "off" | "niskanen_v1";
   component_drag?: Array<ComponentDrag>;
 };
 
@@ -742,6 +761,7 @@ export type RocketDesign = {
   power_on_drag: number | string | Array<[number, number]>;
   automatic_drag?: AutomaticDrag | null;
   su2_drag?: Su2Drag | null;
+  angle_of_attack_drag?: "auto" | "off" | "niskanen_v1";
   component_drag?: Array<ComponentDrag>;
   rail_buttons?: RailButtonsConfig | null;
   overrides?: MassOverrides;
@@ -869,7 +889,10 @@ export type StepRocketImport = {
 };
 
 export type Su2Drag = {
-  model?: "su2_rans_sa_v1";
+  model?: "su2_rans_sa_v1" | "su2_rans_body_v1";
+  body_layers?: "off" | "SA" | "SST";
+  body_mesh_sha256?: string | null;
+  body_cells?: number | null;
   step_sha256: string;
   geometry_sha256: string;
   mesh_sha256: string;
@@ -891,6 +914,7 @@ export type Su2Options = {
   level?: "preview" | "standard" | "fine";
   iterations?: number;
   fin_section?: "square" | "double_wedge" | "hexagonal" | null;
+  body_layers?: "off" | "SA" | "SST";
 };
 
 export type Su2Sample = {
@@ -903,6 +927,7 @@ export type Su2Sample = {
   cd_range: number;
   log_rms_density: number;
   residual_drop: number;
+  body_solution?: BodySolution | null;
 };
 
 export type SupersonicPressure = {

@@ -2,7 +2,7 @@
 
 Gregorek TR-11 body/streamlined-fin form and base drag, with NACA-793
 fully turbulent smooth/rough flat-plate friction. No external simulator code.
-All coefficients use the full body cross-section and zero-incidence axial drag.
+Reference coefficients use the full body cross-section at zero incidence.
 The optional compressible model adds a restricted conical/fin pressure estimate.
 """
 
@@ -21,6 +21,7 @@ from math import (
     tan,
 )
 
+from app.incidence_drag import axial_drag_factor, incidence_note
 from app.schemas.aerodynamics import DragFin, DragGeometry, DragReport, DragSurface
 from app.schemas.design import BodyTubeDesign, RocketDesign, SurfaceDesign
 from app.schemas.rocket import (
@@ -150,10 +151,12 @@ def _compressible_friction(reynolds, length, roughness, mach):
 class DragFunction:
     geometry: DragGeometry
     powered: bool
+    correct_incidence: bool = True
 
     def __call__(self, alpha, beta, mach, reynolds, pitch_rate, yaw_rate, roll_rate):
         values = drag_coefficients(self.geometry, mach, reynolds)
-        return values.total_on if self.powered else values.total_off
+        cd0 = values.total_on if self.powered else values.total_off
+        return cd0 * axial_drag_factor(alpha, beta) if self.correct_incidence else cd0
 
 
 def compile_drag(design: RocketDesign, components: list[dict], radius: float):
@@ -411,6 +414,7 @@ def compile_drag(design: RocketDesign, components: list[dict], radius: float):
             "base area; steeper reductions count as separated base. Forward-facing "
             "shoulders add a Newtonian 2 sin² estimate. Neither is validated."
         )
+    notes.append(incidence_note(design.incidence_model))
     return geometry, drag_report(geometry, notes, design.component_drag)
 
 
@@ -490,9 +494,9 @@ def drag_report(
         notes=[
             "Preliminary Cd0: Mach 0–3, conical nose and sharp symmetric double-wedge fins."
             if high_speed
-            else "Preliminary Cd0 only: Mach ≤ 0.7, slender sharp-nosed axisymmetric body.",
+            else "Preliminary Cd0: Mach ≤ 0.7, slender sharp-nosed axisymmetric body.",
             "Finite-span/sweep pressure interactions, square edges, protuberances, "
-            "angle-of-attack drag and separation are not modeled.",
+            "and separation are not modeled.",
             "Transonic nose rise is calibrated to NACA RM L53K17 L_n/D=3 flight data; scaling to other fineness ratios is unvalidated."
             if high_speed
             else "No compressibility/wave-drag correction; transonic/supersonic flight is rejected.",

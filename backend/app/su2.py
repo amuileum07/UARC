@@ -20,6 +20,7 @@ from pydantic import ValidationError
 from app.design import compile_design, resolve_joints
 from app.schemas.aerodynamics import (
     AutomaticDrag,
+    BodySolution,
     DragSurface,
     FinSection,
     Su2Drag,
@@ -35,6 +36,7 @@ from app.schemas.design import (
 )
 from app.schemas.rocket import EllipticalFinsConfig
 from app.storage import MAX_PAYLOAD_BYTES
+from app.su2_body import read_body_surface, write_body_mesh
 from app.su2_drag import PRESSURE, TEMPERATURE, friction_drag, geometry_hash
 from app.su2_install import install, installed
 
@@ -233,7 +235,9 @@ def exterior(design: RocketDesign, fin_section: FinSection | None = None):
     )
 
 
-def case_config(shape, mach, iterations, cautious=False):
+def case_config(
+    shape, mach, iterations, cautious=False, *, split_walls=False, axis_model=None
+):
     diameter = 2 * shape["radius"]
     sector_area = math.pi * shape["radius"] ** 2 / (2 * shape["count"])
     density = PRESSURE / (287.058 * TEMPERATURE)
@@ -273,10 +277,39 @@ def case_config(shape, mach, iterations, cautious=False):
         # Same equations and stopping rules; smaller pseudo-time steps only.
         cfl_block = "CFL_NUMBER= 3\nCFL_ADAPT= NO"
     start_iter = 700 if mach < 0.2 else (450 if mach < 0.5 else 550)
+    walls = "rocket, fins, base" if split_walls else "rocket"
+    heatflux = ", ".join(f"{name}, 0.0" for name in walls.split(", "))
+    symmetry = "sym0, sym1"
+    gradient, preconditioner = "WEIGHTED_LEAST_SQUARES", "LU_SGS"
+    outputs = "SURFACE_CSV"
+    flow_scheme = "ROE"
+    turbulence = "KIND_TURB_MODEL= SA"
+    residuals = "RMS_NU_TILDE"
+    if axis_model:
+        if split_walls or axis_model not in ("SA", "SST"):
+            raise ValueError("Invalid axisymmetric body model.")
+        sector_area = math.pi * shape["radius"] ** 2
+        symmetry = "axis"
+        turbulence = f"KIND_TURB_MODEL= {axis_model}\nAXISYMMETRIC= YES"
+        if axis_model == "SST":
+            residuals = "RMS_TKE, RMS_DISSIPATION"
+        gradient, preconditioner = "GREEN_GAUSS", "ILU"
+        venkat = 0.01
+        # At low Mach the raw wall shear can still drift when the 3D
+        # low-speed Cauchy tolerance is satisfied on the layered grid.
+        cauchy_eps = "3E-5"
+        if mach < 0.2:
+            flow_scheme = "LMROE"
+        outputs = "SURFACE_PARAVIEW_ASCII, SURFACE_CSV"
+        if not cautious:
+            cfl_block = (
+                "CFL_NUMBER= 3.5\nCFL_ADAPT= YES\n"
+                "CFL_ADAPT_PARAM= ( 0.5, 1.2, 1.0, 40.0 )"
+            )
     return (
         reynolds,
         f"""SOLVER= RANS
-KIND_TURB_MODEL= SA
+{turbulence}
 MATH_PROBLEM= DIRECT
 RESTART_SOL= NO
 MACH_NUMBER= {mach:.12g}
@@ -289,21 +322,21 @@ REYNOLDS_NUMBER= {reynolds:.12g}
 REYNOLDS_LENGTH= {diameter:.12g}
 REF_LENGTH= {shape["length"]:.12g}
 REF_AREA= {sector_area:.15g}
-MARKER_HEATFLUX= ( rocket, 0.0 )
+MARKER_HEATFLUX= ( {heatflux} )
 MARKER_FAR= ( farfield )
-MARKER_SYM= ( sym0, sym1 )
-MARKER_MONITORING= ( rocket )
-MARKER_PLOTTING= ( rocket )
-NUM_METHOD_GRAD= WEIGHTED_LEAST_SQUARES
+MARKER_SYM= ( {symmetry} )
+MARKER_MONITORING= ( {walls} )
+MARKER_PLOTTING= ( {walls} )
+NUM_METHOD_GRAD= {gradient}
 {cfl_block}
 LIMITER_ITER= {limiter_iter}
 ITER= {iterations}
 LINEAR_SOLVER= FGMRES
-LINEAR_SOLVER_PREC= LU_SGS
+LINEAR_SOLVER_PREC= {preconditioner}
 LINEAR_SOLVER_ERROR= 1E-3
 LINEAR_SOLVER_ITER= 8
 MGLEVEL= 0
-CONV_NUM_METHOD_FLOW= ROE
+CONV_NUM_METHOD_FLOW= {flow_scheme}
 ENTROPY_FIX_COEFF= 0.05
 MUSCL_FLOW= YES
 SLOPE_LIMITER_FLOW= VENKATAKRISHNAN
@@ -323,10 +356,10 @@ TABULAR_FORMAT= CSV
 CONV_FILENAME= history
 HISTORY_OUTPUT= (ITER, RMS_RES, AERO_COEFF)
 HISTORY_WRT_FREQ_INNER= 1
-SCREEN_OUTPUT= (INNER_ITER, RMS_DENSITY, RMS_NU_TILDE, DRAG)
+SCREEN_OUTPUT= (INNER_ITER, RMS_DENSITY, {residuals}, DRAG)
 SCREEN_WRT_FREQ_INNER= 25
 VOLUME_OUTPUT= ( COORDINATES, SOLUTION, PRIMITIVE )
-OUTPUT_FILES= ( SURFACE_CSV )
+OUTPUT_FILES= ( {outputs} )
 SURFACE_FILENAME= surface
 OUTPUT_WRT_FREQ= 10000
 WRT_FORCES_BREAKDOWN= YES
@@ -334,12 +367,15 @@ WRT_FORCES_BREAKDOWN= YES
     )
 
 
-def read_breakdown(path: Path) -> tuple[float, float]:
+def read_breakdown(path: Path, marker: str | None = None) -> tuple[float, float]:
     """Extract final (pressure_cd, viscous_cd) from SU2 forces_breakdown.dat."""
     if not path.is_file():
         raise ValueError("SU2 forces_breakdown.dat 파일이 없습니다.")
+    current = None
     for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-        if line.strip().startswith("Total CD:"):
+        if line.strip().startswith("Surface name:"):
+            current = line.split(":", 1)[1].strip()
+        if current == marker and re.match(r"^Total CD\s*[:(]", line.strip()):
             parts = line.split("|")
             if len(parts) < 3:
                 break
@@ -358,6 +394,7 @@ def read_history(
     *,
     breakdown_path: Path | None = None,
     skin_friction: float | None = None,
+    axis_model: str | None = None,
 ) -> Su2Sample:
     # Do not trust exit status alone. SU2 can exit normally on ITER exhaustion.
     with path.open(encoding="utf-8-sig", newline="") as file:
@@ -373,9 +410,9 @@ def read_history(
             "rms[Rho]",
             "rms[RhoU]",
             "rms[RhoV]",
-            "rms[RhoW]",
+            *([] if axis_model else ["rms[RhoW]"]),
             "rms[RhoE]",
-            "rms[nu]",
+            *(["rms[k]", "rms[w]"] if axis_model == "SST" else ["rms[nu]"]),
         ]
         if any(labels.count(c) != 1 for c in columns):
             raise ValueError("SU2 history.csv에 반복 수, CD 또는 잔차 열이 없습니다.")
@@ -414,6 +451,53 @@ def read_history(
         cd_range=max(tail) - min(tail),
         log_rms_density=residual,
         residual_drop=max(residuals[:WINDOW]) - residual,
+    )
+
+
+def combine_body_pressure(shape, baseline, sector_dir, body, body_dir):
+    """Use only 3D fin pressure, axisymmetric body pressure and one friction term."""
+    if (
+        baseline.skin_friction is None
+        or baseline.mach != body.mach
+        or (baseline.reynolds_diameter != body.reynolds_diameter)
+    ):
+        raise ValueError("SU2 동체와 핀의 유동 조건 또는 항력 분해값을 확인하세요.")
+    sector = sector_dir / "forces_breakdown.dat"
+    original, _ = read_breakdown(sector)
+    if (
+        baseline.cd_pressure is None
+        or abs(original - baseline.cd_pressure) > baseline.cd_range + 5e-6
+    ):
+        raise ValueError("SU2 3차원 압력 항력과 수렴 이력이 일치하지 않습니다.")
+    rocket, fins, base = (
+        read_breakdown(sector, name)[0] for name in ("rocket", "fins", "base")
+    )
+    if not math.isclose(original, rocket + fins + base, abs_tol=5e-6):
+        raise ValueError("SU2 3차원 동체·핀·바닥의 압력 항력 합이 일치하지 않습니다.")
+    pressure, viscous = read_breakdown(body_dir / "forces_breakdown.dat")
+    if abs(pressure + viscous - body.cd) > body.cd_range + 5e-6:
+        raise ValueError("SU2 동체 압력·마찰 항력과 수렴 이력이 일치하지 않습니다.")
+    base_cd, y_plus = read_body_surface(body_dir / "surface.vtk", shape, pressure)
+    record = BodySolution(
+        iterations=body.iterations,
+        log_rms_density=body.log_rms_density,
+        residual_drop=body.residual_drop,
+        cd_range=body.cd_range,
+        raw_cd=body.cd,
+        max_y_plus=y_plus,
+        pressure_cd=pressure,
+        base_cd=base_cd,
+        original_base_cd=base,
+        original_pressure_cd=original,
+        fin_pressure_cd=fins,
+    )
+    return Su2Sample.model_validate(
+        {
+            **baseline.model_dump(),
+            "cd": pressure + fins + baseline.skin_friction,
+            "cd_pressure": pressure + fins,
+            "body_solution": record,
+        }
     )
 
 
@@ -488,12 +572,21 @@ class Su2Job:
                 )
             raise ValueError(f"{self.status} 실패 ({log.name})\n{tail}")
 
-    def _solve_mach(self, solver, case, shape, mach, options, surfaces, cautious):
+    def _solve_mach(
+        self, solver, case, shape, mach, options, surfaces, cautious, *, axis_model=None
+    ):
         case.mkdir()
-        reynolds, config = case_config(shape, mach, options.iterations, cautious)
+        reynolds, config = case_config(
+            shape,
+            mach,
+            options.iterations,
+            cautious,
+            split_walls=not axis_model and options.body_layers != "off",
+            axis_model=axis_model,
+        )
         (case / "run.cfg").write_text(config, encoding="ascii")
         log = case / "solver.log"
-        threads = str(max(1, min(4, os.cpu_count() or 2)))
+        threads = "1" if axis_model else str(max(1, min(4, os.cpu_count() or 2)))
         self._run([solver, "-t", threads, "run.cfg"], log, 900)
         text = log.read_text(encoding="utf-8", errors="replace")
         version = re.search(r"Release\s+(8\.\d+\.\d+)", text)
@@ -508,14 +601,16 @@ class Su2Job:
             )
         breakdown = case / "forces_breakdown.dat"
         extra = {}
-        if breakdown.is_file():
+        if breakdown.is_file() and not axis_model:
             area = math.pi * shape["radius"] ** 2
             extra = {
                 "breakdown_path": breakdown,
                 "skin_friction": friction_drag(surfaces, area, mach, reynolds),
             }
         try:
-            sample = read_history(case / "history.csv", mach, reynolds, **extra)
+            sample = read_history(
+                case / "history.csv", mach, reynolds, axis_model=axis_model, **extra
+            )
         except ValidationError as error:
             raise UnconvergedError(
                 f"{self.status}에서 SU2 수렴 기준에 미달했습니다. "
@@ -532,7 +627,26 @@ class Su2Job:
         worker = Path(__file__).resolve().with_name("su2_mesh.py")
         self._run([sys.executable, "-P", str(worker)], self.folder / "mesh.log", 120)
         info = json.loads((self.folder / "mesh.json").read_bytes())
+        if options.body_layers != "off":
+            body = self.folder / "body"
+            body.mkdir()
+            path = body / "flow.su2"
+            info["body_cells"] = write_body_mesh(path, shape, options)
+            info["body_mesh_sha256"] = sha256(path.read_bytes()).hexdigest()
+            (self.folder / "mesh.json").write_text(json.dumps(info), encoding="utf-8")
         return info, sha256((self.folder / "flow.su2").read_bytes()).hexdigest()
+
+    def _converged_case(
+        self, solver, case, shape, mach, options, surfaces, axis_model=None
+    ):
+        run = (solver, case, shape, mach, options, surfaces)
+        try:
+            return self._solve_mach(*run, cautious=False, axis_model=axis_model)
+        except UnconvergedError:
+            # Retry only the failed domain. The stopping rules are unchanged.
+            self.status += " · 작은 시간 간격으로 재시도"
+            case.rename(case.with_name(f"{case.name}-first"))
+            return self._solve_mach(*run, cautious=True, axis_model=axis_model)
 
     def sweep(self, solver, shape, surfaces, options) -> tuple[list[Su2Sample], str]:
         samples = []
@@ -540,14 +654,26 @@ class Su2Job:
             self._check()
             self.status = f"SU2 · Mach {mach:g} ({i}/{len(options.mach)})"
             case = self.folder / f"case-{i:02d}"
-            run = (solver, case, shape, mach, options, surfaces)
-            try:
-                sample, version = self._solve_mach(*run, cautious=False)
-            except UnconvergedError:
-                # Adaptive time steps can leave residual bursts near a shock.
-                self.status += " · 작은 시간 간격으로 재시도"
-                case.rename(case.with_name(f"{case.name}-first"))
-                sample, version = self._solve_mach(*run, cautious=True)
+            sample, version = self._converged_case(
+                solver, case, shape, mach, options, surfaces
+            )
+            if options.body_layers != "off":
+                self._progress(
+                    f"SU2 · 동체 벽면 격자 {options.body_layers} · Mach {mach:g} ({i}/{len(options.mach)})"
+                )
+                body_dir = self.folder / "body" / case.name
+                body, body_version = self._converged_case(
+                    solver,
+                    body_dir,
+                    shape,
+                    mach,
+                    options,
+                    surfaces,
+                    options.body_layers,
+                )
+                if body_version != version:
+                    raise ValueError("동체와 핀의 SU2 버전이 다릅니다.")
+                sample = combine_body_pressure(shape, sample, case, body, body_dir)
             samples.append(sample)
         return samples, version
 
@@ -586,6 +712,12 @@ class Su2Job:
         self._check()
         use_surfaces = surfaces if samples[0].cd_pressure is not None else []
         table = Su2Drag(
+            model="su2_rans_body_v1"
+            if options.body_layers != "off"
+            else "su2_rans_sa_v1",
+            body_layers=options.body_layers,
+            body_mesh_sha256=info.get("body_mesh_sha256"),
+            body_cells=info.get("body_cells"),
             step_sha256=target_design.step_airframe.sha256,
             geometry_sha256=geometry_hash(target_design),
             mesh_sha256=mesh_hash,

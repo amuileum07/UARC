@@ -84,7 +84,33 @@ def _fin_tool(occ, shape, points, lines):
     return [t for t in loft if t[0] == 3]
 
 
-def build_mesh(gmsh, shape, level):
+def _wall_markers(gmsh, shape, walls):
+    """Separate CAD faces without cutting the volume or moving any nodes."""
+    import numpy as np
+
+    groups = {"rocket": [], "fins": [], "base": []}
+    length = shape["length"]
+    stations, radii = np.array(shape["body"]).T
+    tol = 1e-6 * shape["radius"]
+    for face in walls:
+        _, xyz, _ = gmsh.model.mesh.getNodes(2, face, includeBoundary=True)
+        x, y, z = xyz.reshape(-1, 3).T
+        r = np.hypot(y, z)
+        # Fins project beyond the local body radius, even on a boattail.
+        # Exclude the curved nose from the piecewise linear radius test.
+        if np.all(abs(x - length) <= tol) and np.max(r) <= radii[-1] + tol:
+            kind = "base"
+        elif np.any((x >= stations[0]) & (r > np.interp(x, stations, radii) + tol)):
+            kind = "fins"
+        else:
+            kind = "rocket"
+        groups[kind].append(face)
+    if len(groups["base"]) != 1 or not groups["rocket"] or not groups["fins"]:
+        raise ValueError("동체·핀·바닥의 압력 적분 면을 분리할 수 없습니다.")
+    return groups
+
+
+def build_mesh(gmsh, shape, level, *, split_walls=False):
     occ = gmsh.model.occ
     length = shape["length"]
     radius = shape["radius"]
@@ -144,8 +170,9 @@ def build_mesh(gmsh, shape, level):
         raise ValueError("Could not separate farfield, body, fins and symmetry planes.")
     for index, tag in enumerate(surfaces.pop("symmetry")):
         gmsh.model.addPhysicalGroup(2, [tag], name=f"sym{index}")
-    for name, tags in surfaces.items():
-        gmsh.model.addPhysicalGroup(2, tags, name=name)
+    gmsh.model.addPhysicalGroup(2, surfaces["farfield"], name="farfield")
+    if not split_walls:
+        gmsh.model.addPhysicalGroup(2, surfaces["rocket"], name="rocket")
     gmsh.model.addPhysicalGroup(3, [result[0][1]], name="fluid")
     for option, value in {
         "Mesh.MeshSizeFromPoints": 0,
@@ -198,6 +225,9 @@ def build_mesh(gmsh, shape, level):
     )
     if not math.isfinite(worst) or worst <= 0:
         raise ValueError("Inverted or degenerate cells in the volume mesh.")
+    if split_walls:
+        for name, tags in _wall_markers(gmsh, shape, surfaces["rocket"]).items():
+            gmsh.model.addPhysicalGroup(2, tags, name=name)
     gmsh.write("flow.su2")
     return {
         "nodes": nodes,
@@ -215,7 +245,12 @@ if __name__ == "__main__":
     try:
         gmsh.option.setNumber("General.NumThreads", 1)
         gmsh.model.add("airframe")
-        mesh = build_mesh(gmsh, args["shape"], args["level"])
+        mesh = build_mesh(
+            gmsh,
+            args["shape"],
+            args["level"],
+            split_walls=args.get("body_layers", "off") != "off",
+        )
         Path("mesh.json").write_text(json.dumps(mesh), encoding="utf-8")
     finally:
         gmsh.finalize()

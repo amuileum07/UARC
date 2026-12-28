@@ -5,6 +5,7 @@ from math import cos, pi, radians, sin
 
 import numpy as np
 
+from app.incidence_drag import incidence_note
 from app.schemas import (
     BodyTubeDesign,
     CadPartDesign,
@@ -501,6 +502,7 @@ def compile_design(design: RocketDesign) -> tuple[SimulationConfig, dict]:
                     power_on_drag=design.power_on_drag,
                     automatic_drag=drag_geometry,
                     su2_drag=design.su2_drag,
+                    angle_of_attack_drag=design.incidence_model,
                     component_drag=design.component_drag,
                     motor_position=design.motor_position,
                     rail_buttons=design.rail_buttons,
@@ -558,6 +560,11 @@ def compile_design(design: RocketDesign) -> tuple[SimulationConfig, dict]:
         "joints": poses,
         "aerodynamics": drag_report,
         "notes": [
+            *(
+                [incidence_note(design.incidence_model)]
+                if drag_report is None and design.incidence_model != "off"
+                else []
+            ),
             *(
                 [
                     "Component drag increments are area-scaled and added to the selected base drag."

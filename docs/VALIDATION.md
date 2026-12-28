@@ -1,5 +1,64 @@
 # Backend verification — 2026-10-25
 
+## SU2 wall layers and turbulence models (2026-12-28)
+
+The [paired calculations](SU2_BODY_VALIDATION_KO.md) use SU2 8.6.0 and
+Gmsh 5.0.0. Compare total drag with [NACA RM L53I01](https://ntrs.nasa.gov/citations/19930087913)
+and local edge pressure with [NACA TN 3372](https://ntrs.nasa.gov/citations/19930084618).
+The [audit](validation/su2_layers_audit.json) records the control grids,
+SA and SST diagnostics and the failed 3D reference for configuration A at
+Mach 1.05. The [reproduction script](../backend/scripts/validate_su2_layers.py)
+compares only matched points. No test measures the complete disk force.
+
+The [mesh and pressure tests](../backend/tests/test_su2_body.py) cover
+connectivity, normal spacing, signed disk integration, both turbulence
+histories and rejection of inconsistent saved data. The optional
+[solver test](../backend/tests/test_su2.py) saves a layered SST table and
+reruns flight without access to the solver or the mesh folder.
+
+## Angle of attack drag (2026-12-28)
+
+Windows x64, Python 3.13.18 and RocketPy 1.13.0. The
+[incidence tests](../backend/tests/test_incidence_drag.py) check the
+[axial multiplier](AERODYNAMICS.md#angle-of-attack-in-flight), mixed wind
+directions, manual data, old run inputs and the actual axial force on
+both sides of rail exit. Zero-angle callbacks reproduce the existing
+powered and coasting coefficients exactly. The
+[SU2 tests](../backend/tests/test_su2.py) cover both stored total drag and
+pressure plus local friction. These are numerical regressions. They do
+not measure accuracy against flight data.
+
+For a separate comparison against tag `v0.5.0` (`a0bdc0e`), set inclination
+to 90°, heading to 0°, the maximum time step to 0.01 s and stop at apogee.
+Use a custom atmosphere with zero wind and set the test environment's
+`earth_rotation_vector` to zero to suppress lateral Coriolis motion.
+Every time, position, velocity, quaternion and angular rate sample before
+the apogee event matched exactly across all three models. The final
+interpolated event can bracket a reversal of the airflow.
+
+| Baseline | Identical ascent samples | Absolute apogee difference |
+| --- | ---: | ---: |
+| [design.json](../examples/design.json) with `subsonic_v1` | 416 | 2.65 × 10⁻¹¹ m |
+| [rocket.uarc](../examples/rocket.uarc) with `compressible_v1` | 419 | 1.61 × 10⁻¹¹ m |
+| [rocket.step](../examples/rocket.step) with a saved SU2 8.6.0 table (17,331 cells, Mach 0.1, 0.3, 0.5) | 419 | 4.77 × 10⁻¹² m |
+
+With normal Earth rotation and a constant 2 m/s eastward wind, the
+subsonic example left the rail at 0.317200 s. At the first free-flight
+sample (0.318085 s), incidence was 12.3446°. At the same Mach and Reynolds
+number, `Cd0 = 0.587902` and `CA = −Fz/(q A_ref) = 0.731837` (+24.48%).
+The apogee decreased from 57.980 to 57.964 m above ground. The coefficient
+change is instantaneous and specific to the axial force.
+
+The desktop starter uses synthetic constants with the correction enabled.
+At the same wind and launch angles its first off-rail sample gave
+`CA = 0.49791` from `Cd0 = 0.4`. At 1.209 s, during coast, the smaller
+1.23° incidence gave `CA = 0.50224` from `Cd0 = 0.5`.
+
+As a compatibility check, selecting `off` and serializing then reloading
+each of the three configurations reproduced the full `v0.5.0` state arrays
+exactly, including apogee, in both calm air and the 2 m/s wind with normal
+Earth rotation.
+
 ## Subsonic SU2 result warnings (2026-12-28)
 
 On Windows x64, the [report tests](../backend/tests/test_su2.py) check a

@@ -28,6 +28,7 @@ class ComponentDrag(EngineConfig):
 
 
 DragIncrements = Annotated[list[ComponentDrag], Field(max_length=8)]
+IncidenceModel = Literal["off", "niskanen_v1"]
 
 
 class AutomaticDrag(EngineConfig):
@@ -35,6 +36,7 @@ class AutomaticDrag(EngineConfig):
 
 
 MeshLevel = Literal["preview", "standard", "fine"]
+BodyLayers = Literal["off", "SA", "SST"]
 FinSection = Literal["square", "double_wedge", "hexagonal"]
 # Recognized shapes. "airfoil" has curved faces; "beveled" is any other symmetric
 # faceted section. The SU2 mesher needs one of the three FinSection shapes.
@@ -65,11 +67,34 @@ class Su2Options(EngineConfig):
     level: MeshLevel = "standard"
     iterations: Annotated[int, Field(ge=400, le=10000)] = 1500
     fin_section: FinSection | None = Field(default=None, exclude_if=lambda v: v is None)
+    body_layers: BodyLayers = Field(default="off", exclude_if=lambda v: v == "off")
 
     @model_validator(mode="after")
     def valid_points(self):
         if any(a >= b for a, b in pairwise(self.mach)):
             raise ValueError("마하수는 중복 없이 오름차순으로 입력하세요.")
+        return self
+
+
+class BodySolution(EngineConfig):
+    """Separate body convergence record and signed contributions on πR²."""
+
+    iterations: Annotated[int, Field(ge=300, le=10000)]
+    log_rms_density: Annotated[Number, Field(le=-4.5)]
+    residual_drop: Annotated[Number, Field(ge=1.5)]
+    cd_range: NonNegative
+    raw_cd: Positive
+    max_y_plus: Annotated[Positive, Field(lt=5)]
+    pressure_cd: Number
+    base_cd: Number
+    original_base_cd: Number
+    original_pressure_cd: Number
+    fin_pressure_cd: Number
+
+    @model_validator(mode="after")
+    def stable(self):
+        if self.cd_range > 0.005 * self.raw_cd:
+            raise ValueError("SU2 축대칭 동체 항력이 수렴하지 않았습니다.")
         return self
 
 
@@ -87,9 +112,20 @@ class Su2Sample(EngineConfig):
     cd_range: NonNegative
     log_rms_density: Number
     residual_drop: Number
+    body_solution: BodySolution | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
 
     @model_validator(mode="after")
     def stable(self):
+        body = self.body_solution
+        if body and (
+            self.cd_pressure is None
+            or not isclose(
+                self.cd_pressure, body.pressure_cd + body.fin_pressure_cd, abs_tol=1e-6
+            )
+        ):
+            raise ValueError("SU2 동체와 핀의 압력 항력 합이 일치하지 않습니다.")
         if (self.cd_pressure is None) != (self.skin_friction is None) or (
             self.cd_pressure is not None
             and not isclose(
@@ -116,7 +152,14 @@ class Su2Sample(EngineConfig):
 class Su2Drag(EngineConfig):
     """Absolute zero-incidence drag, common to both thrust phases (no jet)."""
 
-    model: Literal["su2_rans_sa_v1"] = "su2_rans_sa_v1"
+    model: Literal["su2_rans_sa_v1", "su2_rans_body_v1"] = "su2_rans_sa_v1"
+    body_layers: BodyLayers = Field(default="off", exclude_if=lambda v: v == "off")
+    body_mesh_sha256: Digest | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+    body_cells: Annotated[int, Field(gt=0)] | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
     step_sha256: Digest
     geometry_sha256: Digest
     mesh_sha256: Digest
@@ -138,6 +181,17 @@ class Su2Drag(EngineConfig):
 
     @model_validator(mode="after")
     def valid_points(self):
+        layered = self.body_layers != "off"
+        if (
+            (self.model == "su2_rans_body_v1") != layered
+            or (self.body_mesh_sha256 is not None) != layered
+            or (self.body_cells is not None) != layered
+            or (layered and not self.surfaces)
+            or any((s.body_solution is not None) != layered for s in self.samples)
+        ):
+            raise ValueError(
+                "SU2 벽면 격자·난류 모델과 동체 수렴 기록이 일치하지 않습니다."
+            )
         if any(a.mach >= b.mach for a, b in pairwise(self.samples)):
             raise ValueError("SU2 마하수 표가 올바르지 않습니다.")
         if self.surfaces and any(s.cd_pressure is None for s in self.samples):
@@ -268,7 +322,9 @@ class DragSample(EngineConfig):
 
 
 class DragReport(EngineConfig):
-    model: Literal["subsonic_v1", "compressible_v1", "su2_rans_sa_v1"] = "subsonic_v1"
+    model: Literal[
+        "subsonic_v1", "compressible_v1", "su2_rans_sa_v1", "su2_rans_body_v1"
+    ] = "subsonic_v1"
     reference_area_m2: Positive
     reference_temperature_k: Positive
     reference_pressure_pa: Positive

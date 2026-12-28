@@ -3,6 +3,41 @@ import { useWorkspace } from "../../workspace";
 import { ComponentDragEditor } from "./DesignTables";
 import { Su2Results } from "./Su2Controls";
 
+function IncidenceDragEditor() {
+  const { design, edit } = useWorkspace();
+  const mode = design.angle_of_attack_drag ?? "auto";
+  const manual = !design.automatic_drag && !design.su2_drag;
+  const enabled = mode === "niskanen_v1" || (mode === "auto" && !manual);
+  return (
+    <>
+      <label className="field">
+        받음각 항력 보정
+        <select
+          value={mode}
+          onChange={(event) =>
+            edit(["angle_of_attack_drag"], event.target.value)
+          }
+        >
+          <option value="auto">
+            자동 · {manual ? "직접 입력 시 꺼짐" : "이 모델에 적용"}
+          </option>
+          <option value="niskanen_v1">적용 · Niskanen 근사</option>
+          <option value="off">끄기 · 기존 계산</option>
+        </select>
+      </label>
+      <p className="muted">
+        {enabled
+          ? "발사대 위와 이탈 후 상대풍으로 받음각을 구해 축 방향 항력을 보정합니다. 0°에서는 그대로이고 17°에서 최대 30% 증가합니다. 큰 받음각과 고속에서는 오차가 클 수 있습니다."
+          : "기본 항력에 받음각 보정을 적용하지 않습니다."}
+        {manual &&
+          " 직접 입력한 항력이 0° 기준일 때만 보정을 켜세요. 각도별 표에서 보정을 켜면 0° 값만 사용합니다."}
+        {!!design.component_drag?.length &&
+          " 부품 추가 항력은 별도로 더합니다."}
+      </p>
+    </>
+  );
+}
+
 export function DragEditor() {
   const w = useWorkspace();
   const automatic = w.design.automatic_drag != null;
@@ -15,6 +50,7 @@ export function DragEditor() {
     return (
       <fieldset>
         <legend>기체 항력 · SU2</legend>
+        <IncidenceDragEditor />
         {w.previewState === "invalid" && w.problems.preview && (
           <p className="notice warning" role="alert">
             {w.problems.preview}
@@ -54,6 +90,7 @@ export function DragEditor() {
           <option value="subsonic_v1">형상 기반 Cd₀ · 기존 아음속 모델</option>
         </select>
       </label>
+      <IncidenceDragEditor />
       {automatic ? (
         <>
           {highSpeed ? (
@@ -74,8 +111,8 @@ export function DragEditor() {
           <p className="muted">
             {highSpeed &&
               "초음속 원뿔 압력 계산은 NASA 기준표와 대조했습니다. 천음속·핀 포함 전체 항력의 독립 실험 검증은 완료되지 않았습니다. "}
-            핀 끝·부품 간섭, 돌출물, 받음각 증가와 박리 항력은 포함하지
-            않습니다. 지원 범위를 넘는 형상·속도는 오류로 중단됩니다.
+            핀 끝·부품 간섭, 돌출물과 박리 항력은 포함하지 않습니다. 지원 범위를
+            넘는 형상·속도는 오류로 중단됩니다.
           </p>
           <p className="muted">
             부품 표면의 등가 모래 거칠기 ks를 반영합니다. 미지정 표면은 매끈한
@@ -86,7 +123,8 @@ export function DragEditor() {
             <>
               <table>
                 <caption>
-                  기준 대기 {report.reference_temperature_k.toFixed(2)} K ·{" "}
+                  받음각 0° · 기준 대기{" "}
+                  {report.reference_temperature_k.toFixed(2)} K ·{" "}
                   {report.reference_pressure_pa.toFixed(0)} Pa, A ={" "}
                   {report.reference_area_m2.toPrecision(5)} m²
                 </caption>

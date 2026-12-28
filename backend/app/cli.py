@@ -76,7 +76,15 @@ def main() -> None:
     command.add_argument(
         "--level", choices=["preview", "standard", "fine"], default="standard"
     )
-    command.add_argument("--iterations", type=int, default=1500)
+    command.add_argument(
+        "--iterations", type=int, help="Per solve (1500, or 4500 with body layers)"
+    )
+    command.add_argument(
+        "--body-layers",
+        choices=["off", "SA", "SST"],
+        default="off",
+        help="Use an axisymmetric wall-layer body solve with 3D SA fin pressure",
+    )
     command.add_argument(
         "--fin-section",
         choices=["square", "double_wedge", "hexagonal"],
@@ -150,7 +158,10 @@ def main() -> None:
                 options = Su2Options(
                     mach=args.mach or Su2Options().mach,
                     level=args.level,
-                    iterations=args.iterations,
+                    iterations=args.iterations
+                    if args.iterations is not None
+                    else (1500 if args.body_layers == "off" else 4500),
+                    body_layers=args.body_layers,
                     fin_section=args.fin_section,
                 )
                 folder = args.work_dir or target.with_suffix(".su2-run")

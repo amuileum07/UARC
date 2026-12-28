@@ -22,10 +22,9 @@ from app.schemas import (
 
 class DesktopBridgeTests(unittest.TestCase):
     def test_new_editor_design_follows_terrain_without_changing_legacy_examples(self):
-        self.assertEqual(
-            DesktopBridge().get_example_design()["environment"]["elevation_mode"],
-            "terrain",
-        )
+        starter = DesktopBridge().get_example_design()
+        self.assertEqual(starter["environment"]["elevation_mode"], "terrain")
+        self.assertEqual(starter["angle_of_attack_drag"], "niskanen_v1")
         legacy = DesktopBridge().validate_config(
             "environment",
             json.dumps(

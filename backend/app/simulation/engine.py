@@ -227,20 +227,32 @@ def build_rocket(
             "rail_buttons",
             "automatic_drag",
             "su2_drag",
+            "angle_of_attack_drag",
             "component_drag",
         }
     )
+    correct_incidence = config.angle_of_attack_drag == "niskanen_v1"
     if config.su2_drag is not None:
         from app.su2_drag import Su2Function
 
-        options["power_off_drag"] = Su2Function(config.su2_drag)
-        options["power_on_drag"] = Su2Function(config.su2_drag)
+        options["power_off_drag"] = options["power_on_drag"] = Su2Function(
+            config.su2_drag, correct_incidence=correct_incidence
+        )
     elif config.automatic_drag is not None:
         from app.aerodynamics import DragFunction
 
-        options["power_off_drag"] = DragFunction(config.automatic_drag, powered=False)
-        options["power_on_drag"] = DragFunction(config.automatic_drag, powered=True)
+        options["power_off_drag"] = DragFunction(
+            config.automatic_drag, powered=False, correct_incidence=correct_incidence
+        )
+        options["power_on_drag"] = DragFunction(
+            config.automatic_drag, powered=True, correct_incidence=correct_incidence
+        )
     rocket = Rocket(**options)
+    if correct_incidence and config.automatic_drag is None and config.su2_drag is None:
+        # Manual opt-in treats each input as a zero-incidence reference. Sample
+        # even a multidimensional CSV at zero angles to avoid double counting.
+        rocket.power_off_drag_7d = _manual_cd0_drag(rocket.power_off_drag_7d)
+        rocket.power_on_drag_7d = _manual_cd0_drag(rocket.power_on_drag_7d)
     if config.component_drag:
         from app.component_drag import IncrementModel
 
@@ -264,6 +276,16 @@ def build_rocket(
     if config.rail_buttons is not None:
         rocket.set_rail_buttons(**config.rail_buttons.model_dump())
     return rocket
+
+
+def _manual_cd0_drag(base: Function) -> Function:
+    from app.incidence_drag import axial_drag_factor
+
+    def corrected(alpha, beta, mach, reynolds, pitch_rate, yaw_rate, roll_rate):
+        cd0 = base(0, 0, mach, reynolds, pitch_rate, yaw_rate, roll_rate)
+        return cd0 * axial_drag_factor(alpha, beta)
+
+    return Function(corrected, inputs=base.get_inputs(), outputs=base.get_outputs())
 
 
 def _sample_states(flight: Flight, times: np.ndarray) -> np.ndarray:

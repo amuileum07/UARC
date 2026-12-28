@@ -281,13 +281,15 @@ class DesktopBridge(
 
     @_logged_call
     def get_example_design(self) -> dict:
-        """Bundled starting design with terrain-following enabled for the editor."""
+        """Bundled editor defaults, leaving user-supplied designs unchanged."""
         if self._initial_design is not None:
             return self._initial_design.model_dump(mode="json")
         design = RocketDesign.model_validate_json(
             bundled_file("examples/design.json").read_text(encoding="utf-8")
         )
         design.environment.elevation_mode = "terrain"
+        # The synthetic constants in the starter design represent Cd at 0°.
+        design.angle_of_attack_drag = "niskanen_v1"
         return design.model_dump(mode="json")
 
     @_logged_call

@@ -171,13 +171,14 @@ class DesignInputTests(unittest.TestCase):
                 restored = SimulationConfig.model_validate_json(cfg.model_dump_json())
                 rocket, _ = build_simulation(restored)
                 scale = 0.002 / (math.pi * cfg.rocket.radius**2)
-                for mach, diff in [
-                    (0, 0.02),
-                    (0.05, 0.02),
-                    (0.175, 0.025),
-                    (0.3, 0.03),
+                for alpha, mach, diff in [
+                    (0, 0, 0.02),
+                    (0, 0.05, 0.02),
+                    (0, 0.175, 0.025),
+                    (math.radians(17), 0.175, 0.025),
+                    (0, 0.3, 0.03),
                 ]:
-                    args = (0, 0, mach, 2e5, 0, 0, 0)
+                    args = (alpha, 0, mach, 2e5, 0, 0, 0)
                     self.assertAlmostEqual(
                         rocket.power_off_drag_7d(*args) - base.power_off_drag_7d(*args),
                         diff * scale,

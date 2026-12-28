@@ -99,6 +99,7 @@ class DesktopAcceptanceTests(unittest.TestCase):
             )
             bridge = DesktopBridge(initial_design=design)
             example = bridge.get_example_design()
+            self.assertNotIn("angle_of_attack_drag", example)
             self.assertEqual(example["environment"]["terrain"]["provider"], "local")
             self.assertEqual(example["environment"]["terrain_mode"], "terrain")
             example["components"][0]["name"] = "changed"

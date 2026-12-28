@@ -55,10 +55,11 @@ If installation tries to build rasterio and asks for GDAL, check the Python
 version and architecture first; the supported wheels include GDAL.
 Whole-rocket STEP import and local SU2 3D CFD (`su2_rans_sa_v1`, Mach 0.05–3.0)
 use optional Open CASCADE, Gmsh and SU2 installations; solved `.uarc` designs
-replay without those optional tools. Aerodynamic drag estimates apply only
-inside their verified envelopes (coasting `α = 0°` clean cylindrical airframes
-with matched fin sections; powered plumes, boattails, protuberances, nonzero
-incidence and `Mach > 3` are unmodeled).
+replay without those optional tools. Geometry and SU2 flight models apply an
+empirical angle-of-attack correction to zero-incidence axial drag by default.
+Manual curves retain their original behavior. The correction lacks independent
+flight validation. Powered plumes, protuberances and `Mach > 3` remain outside
+the automatic models.
 
 See [documentation](https://github.com/amuileum07/UARC/tree/main/docs),
 [aerodynamic verification](https://github.com/amuileum07/UARC/blob/main/docs/AERODYNAMICS.md),
