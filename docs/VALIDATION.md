@@ -1,5 +1,19 @@
 # Backend verification — 2026-10-25
 
+## Boattails and transitions in SU2 (2026-12-27)
+
+- **Convergence:** all 36 solves of [validate_su2_boattail.py](../backend/scripts/validate_su2_boattail.py)
+  met the unchanged criteria. A failed Mach number is retried once with smaller,
+  fixed time steps; this recovered a transition-plus-boattail body at Mach 1.05.
+- **SU2 against NACA RM L53I01:** boattail savings are overestimated in every case
+  and subsonic totals are 25–87% high on `fine` meshes. See
+  [the tables and causes](AERODYNAMICS.md#5-boattailed-bodies--naca-rm-l53i01) and
+  [the retained results](validation/su2_boattail_audit.json).
+- **`subsonic_v1` against the same tests:** six bodies match within `±0.016` Cd with
+  no change to the equations; a regression test pins the comparison.
+- **Regression:** constant-diameter meshes were byte-identical before and after the
+  change for the example rocket (Gmsh 5.0.0, `square` and `double_wedge` fins).
+
 ## On-demand SU2 installation (2026-12-26)
 
 On Windows without SU2, `uarc-data su2-rocket` downloaded and verified the
@@ -24,8 +38,8 @@ digests only; they were not run.
   and tapered-fin solids, split and fused, are recovered with material-volume
   differences of at most 0.2%. Steps and one-sided bevels are rejected. No STEP
   file from an external CAD tool has been tested.
-- **Drag:** tests check the documented boattail and shoulder equations only. There
-  is no comparison with measured or CFD transition/boattail drag.
+- **Drag:** tests check the documented boattail and shoulder equations. The later
+  comparison above covers boattails; shoulders remain unvalidated.
 
 ## High-speed transonic and supersonic SU2 CFD upgrade and literature validation (2026-12-25)
 

@@ -163,22 +163,25 @@ physical envelopes. Full equations, comparison tables and raw audit data are in
 
 ### Verified / reliable aerodynamic scope
 
-- **Whole-rocket SU2 CFD (`su2_rans_sa_v1`, Mach 0.05–3.0, coasting, `α = 0°`):**
-  reliable to roughly **5–12%** for zero-incidence coasting axial drag (`Cd0`)
+- **Whole-rocket SU2 CFD (`su2_rans_sa_v1`, Mach 1.05–3.0, coasting, `α = 0°`):**
+  within **2–15%** of one free-flight series and **11–38%** above another between
+  Mach 1.05 and 1.2 for zero-incidence coasting axial drag (`Cd0`)
   on smooth single-diameter cylindrical airframes (`L/D ≥ 5`) with any supported
   sharp nose (`conical`, `ogive`, `parabolic`, `elliptical`, `lvhaack`,
   `vonkarman`) and one equal-spaced radial fin set (3–16 uncanted fins) **when
   the actual machined fin cross-section (`double_wedge` or `hexagonal`) is
   selected or recognized from STEP**. Across 85 converged 3D RANS-SA benchmark
   runs with zero tuned constants, UARC matched 1:1 NACA RM A53D02 free-flight
-  measurements within `−1.6%` to `−11.1%` (`Mach 1.06–2.91`, plus Fig. 17's
+  measurements within `−1.6%` to `−15.1%` (`Mach 1.06–2.91`, plus Fig. 17's
   blunt-vs-beveled fin leading-edge `ΔCd0`), supersonic RASAero II `ARCAS-Long`
   power-off `Cd0` within `−4.0%` to `−9.0%` (`Mach 1.05–2.96`), RASAero II
   `Caliber ISP` subsonic `CP` to `0.06%`, and NACA RM L53K17's transonic nose
   wave-drag hierarchy (`Von Kármán < LV-Haack < Ogive < Parabolic << Conical`
   at `Mach 1.05`), with `1.0–3.0%` `standard`-vs-`fine` mesh sensitivity in
-  transonic/supersonic flow. Flight callbacks adjust compressible turbulent skin
-  friction dynamically for local altitude Reynolds number `Re_D(t)` and
+  transonic/supersonic flow. Subsonic SU2 drag is **32–59% too high** at Mach 0.9
+  on the square-base bodies of NACA RM L53I01; prefer `subsonic_v1` below
+  Mach 0.7. Flight callbacks adjust compressible turbulent skin friction
+  dynamically for local altitude Reynolds number `Re_D(t)` and
   equivalent sand-grain roughness `ks`.
 - **Compressible analytical/semi-empirical model (`compressible_v1`, Mach 0–3.0):**
   restricted to sharp `conical` noses (`L_N/D = 3–10`), contiguous equal-radius
@@ -191,7 +194,10 @@ physical envelopes. Full equations, comparison tables and raw audit data are in
 - **Subsonic preliminary model (`subsonic_v1`, Mach 0–0.7):** pointed-nose,
   equal-radius cylindrical bodies with thin streamlined trapezoidal or
   elliptical fins (`−0.8%` to `−1.5%` finless and `±6.6–10.0%` finned vs
-  OpenRocket 24.12); flights exceeding Mach 0.7 halt explicitly.
+  OpenRocket 24.12). Total `Cd0` of six finned free-flight bodies with conical
+  boattails up to 9° half-angle (NACA RM L53I01) is matched within `±0.016`,
+  comparing the model at Mach 0.7 with tests at Mach 0.9.
+  Flights exceeding Mach 0.7 halt explicitly.
 
 ### Out-of-scope / unreliable regimes (use measured curves or external CFD)
 
@@ -207,12 +213,13 @@ physical envelopes. Full equations, comparison tables and raw audit data are in
   automatic and SU2 drag models compute `α = 0°` axial `Cd0` only; induced
   drag, roll/cant aerodynamics, high-incidence vortex separation, aeroheating
   and aeroelasticity are unmodeled.
-- **Boattails, diameter changes and external protuberances:** `subsonic_v1`
-  estimates conical transitions and boattails from their base area and a
-  Newtonian shoulder term, but this extension has **no experimental or CFD
-  validation**. `compressible_v1` and the SU2 mesher reject changing diameters.
-  Rail buttons/guides, launch lugs, camera shrouds, fin brackets and deployed
-  airbrakes are excluded from every smooth baseline (add paired CFD
+- **Boattails above Mach 0.7, transitions and external protuberances:** the SU2
+  mesher accepts conical transitions and boattails but overestimates the drag a
+  boattail saves, by up to 2.9 times above Mach 1, and can rank boattail angles
+  wrongly. Forward-facing shoulders, half-angles above 9° and transitions ahead of
+  the fins have no experimental comparison. `compressible_v1` rejects changing
+  diameters. Rail buttons/guides, launch lugs, camera shrouds, fin brackets and
+  deployed airbrakes are excluded from every smooth baseline (add paired CFD
   increments via [`component_drag`](./docs/DESIGN_INPUTS_KO.md) or supply manual
   drag curves).
 - **Laminar boundary-layer regimes (`Re_L < 1.6×10⁶`) and `Mach ≥ 2` Haack-tip
@@ -227,7 +234,7 @@ physical envelopes. Full equations, comparison tables and raw audit data are in
 ## Development roadmap
 
 - **Aerodynamic extensions.** Model powered exhaust-plume base interaction,
-  validate and extend boattail/transition drag to high speed and SU2, add
+  add wall-resolved SU2 meshes to correct base and boattail drag, add
   airfoil fin meshing, angle-of-attack induced drag, shock-
   adapted nose-tip meshing above Mach 2, and validate paired
   [SU2](https://su2code.github.io/) drag increments across airbrake deployment

@@ -15,6 +15,8 @@ from threading import Event
 from time import monotonic
 from typing import get_args
 
+from pydantic import ValidationError
+
 from app.design import compile_design, resolve_joints
 from app.schemas.aerodynamics import (
     AutomaticDrag,
@@ -54,20 +56,6 @@ def exterior(design: RocketDesign, fin_section: FinSection | None = None):
     if not design.step_airframe:
         raise ValueError("먼저 전체 로켓 STEP을 가져오세요.")
     design, _ = resolve_joints(design)
-    if (
-        any(
-            isinstance(c, SurfaceDesign) and c.surface.surface_type == "tail"
-            for c in design.components
-        )
-        or len(
-            {c.outer_radius for c in design.components if isinstance(c, BodyTubeDesign)}
-        )
-        > 1
-    ):
-        raise ValueError(
-            "SU2 자동 격자는 일정한 직경의 동체만 지원합니다. "
-            "트랜지션·보트테일 기체에는 아음속 모델이나 별도 해석한 항력표를 사용하세요."
-        )
     # Validate a copy and use the exact longitudinal profiles shown by the editor.
     # Strip internal propulsion and non-ks surface finishes that do not affect the
     # smooth closed-base CFD moldline.
@@ -107,8 +95,47 @@ def exterior(design: RocketDesign, fin_section: FinSection | None = None):
         raise ValueError("쐐기·육각 핀 단면은 사다리꼴 또는 삼각 핀에서만 지원합니다.")
     radius = cfg.rocket.radius
     tip = nose.surface.position
-    tubes = [p for p in design.components if isinstance(p, BodyTubeDesign)]
-    length = tip - min(p.position for p in tubes)
+    # Fore-to-aft body stations: (component, start, end, start and end radius).
+    # Compiling the automatic drag above already rejected gaps, overlaps and steps.
+    chain = sorted(
+        [
+            *(
+                (
+                    p,
+                    tip - p.position - p.length,
+                    tip - p.position,
+                    p.outer_radius,
+                    p.outer_radius,
+                )
+                for p in design.components
+                if isinstance(p, BodyTubeDesign)
+            ),
+            *(
+                (
+                    p,
+                    tip - p.surface.position,
+                    tip - p.surface.position + p.surface.length,
+                    p.surface.top_radius,
+                    p.surface.bottom_radius,
+                )
+                for p in surfaces
+                if p.surface.surface_type == "tail"
+            ),
+        ],
+        key=lambda piece: piece[1],
+    )
+    length = chain[-1][2]
+    body = [[round(chain[0][1], 12), round(chain[0][3], 12)]]
+    for _, _, end, r0, r1 in chain:
+        # CAD radii may differ by rounding; that is one cylinder, not a cone.
+        front = body[-1][1]
+        r0, r1 = (
+            front if math.isclose(r, front, rel_tol=1e-6) else r for r in (r0, r1)
+        )
+        if r0 == r1 and len(body) > 1 and body[-1][1] == body[-2][1]:
+            body.pop()
+        body.append([round(end, 12), round(r1, 12)])
+    fin_radius = blade.surface.rocket_radius
     # Reverse the aft-to-tip design axis for a +x freestream. Root points
     # must frame the outer leading and trailing edges for the closed prism.
     meridian = profiles[nose.id]["outline_z_radius_m"]
@@ -127,7 +154,9 @@ def exterior(design: RocketDesign, fin_section: FinSection | None = None):
                 pts.append(pt)
         return pts
 
-    max_thickness = min(radius, 1.6 * radius * math.tan(math.pi / blade.surface.n))
+    max_thickness = min(
+        fin_radius, 1.6 * fin_radius * math.tan(math.pi / blade.surface.n)
+    )
     if (
         not 0.01 <= length <= 100
         or length / radius > 250
@@ -153,14 +182,14 @@ def exterior(design: RocketDesign, fin_section: FinSection | None = None):
         ),
         *(
             DragSurface(
-                component_id=tube.id,
+                component_id=part.id,
                 kind="body",
                 length_m=length,
-                wetted_area_m2=2 * math.pi * radius * tube.length,
+                wetted_area_m2=math.pi * (r0 + r1) * math.hypot(end - start, r1 - r0),
                 form_factor=1.0,
-                roughness_m=_roughness(tube, length),
+                roughness_m=_roughness(part, length),
             )
-            for tube in sorted(tubes, key=lambda t: t.position)
+            for part, start, end, r0, r1 in reversed(chain)
         ),
     ]
     fin_cfg = blade.surface
@@ -194,15 +223,17 @@ def exterior(design: RocketDesign, fin_section: FinSection | None = None):
         radius=radius,
         count=blade.surface.n,
         nose=coords(meridian[::step]),
+        body=body,
         fin=coords(contour),
-        span_radius=radius + blade.surface.span,
+        fin_radius=fin_radius,
+        span_radius=fin_radius + blade.surface.span,
         thickness=blade.thickness,
         fin_section=section,
         surfaces=[s.model_dump(mode="json") for s in drag_surfaces],
     )
 
 
-def case_config(shape, mach, iterations):
+def case_config(shape, mach, iterations, cautious=False):
     diameter = 2 * shape["radius"]
     sector_area = math.pi * shape["radius"] ** 2 / (2 * shape["count"])
     density = PRESSURE / (287.058 * TEMPERATURE)
@@ -238,6 +269,9 @@ def case_config(shape, mach, iterations):
         venkat = 0.08
         cauchy_eps = "3E-5"
         limiter_iter = min(iterations - 50, 250)
+    if cautious:
+        # Same equations and stopping rules; smaller pseudo-time steps only.
+        cfl_block = "CFL_NUMBER= 3\nCFL_ADAPT= NO"
     start_iter = 700 if mach < 0.2 else (450 if mach < 0.5 else 550)
     return (
         reynolds,
@@ -399,6 +433,10 @@ def executable(tools: Path | None = None) -> str | None:
     return str(managed) if managed else None
 
 
+class UnconvergedError(ValueError):
+    """The flow ran but missed the drag or residual criteria."""
+
+
 class Su2Job:
     def __init__(self, folder: Path, tools: Path | None = None):
         self.folder = folder
@@ -450,6 +488,69 @@ class Su2Job:
                 )
             raise ValueError(f"{self.status} 실패 ({log.name})\n{tail}")
 
+    def _solve_mach(self, solver, case, shape, mach, options, surfaces, cautious):
+        case.mkdir()
+        reynolds, config = case_config(shape, mach, options.iterations, cautious)
+        (case / "run.cfg").write_text(config, encoding="ascii")
+        log = case / "solver.log"
+        threads = str(max(1, min(4, os.cpu_count() or 2)))
+        self._run([solver, "-t", threads, "run.cfg"], log, 900)
+        text = log.read_text(encoding="utf-8", errors="replace")
+        version = re.search(r"Release\s+(8\.\d+\.\d+)", text)
+        if not version:
+            raise ValueError("SU2 8.x 실행 로그를 확인하세요.")
+        if (
+            "All convergence criteria satisfied" not in text
+            or "Exit Success" not in text
+        ):
+            raise UnconvergedError(
+                f"{self.status}에서 항력이 수렴하지 않았습니다. 반복 한도나 격자를 변경하세요."
+            )
+        breakdown = case / "forces_breakdown.dat"
+        extra = {}
+        if breakdown.is_file():
+            area = math.pi * shape["radius"] ** 2
+            extra = {
+                "breakdown_path": breakdown,
+                "skin_friction": friction_drag(surfaces, area, mach, reynolds),
+            }
+        try:
+            sample = read_history(case / "history.csv", mach, reynolds, **extra)
+        except ValidationError as error:
+            raise UnconvergedError(
+                f"{self.status}에서 SU2 수렴 기준에 미달했습니다. "
+                "격자나 반복 한도를 조정하세요."
+            ) from error
+        return sample, version[1]
+
+    def mesh(self, shape: dict, options: Su2Options) -> tuple[dict, str]:
+        self.folder.mkdir(parents=True, exist_ok=False)
+        self.status = "Gmsh · 3차원 외부 유동 격자 생성"
+        (self.folder / "geometry.json").write_text(
+            json.dumps(dict(shape=shape, **options.model_dump())), encoding="utf-8"
+        )
+        worker = Path(__file__).resolve().with_name("su2_mesh.py")
+        self._run([sys.executable, "-P", str(worker)], self.folder / "mesh.log", 120)
+        info = json.loads((self.folder / "mesh.json").read_bytes())
+        return info, sha256((self.folder / "flow.su2").read_bytes()).hexdigest()
+
+    def sweep(self, solver, shape, surfaces, options) -> tuple[list[Su2Sample], str]:
+        samples = []
+        for i, mach in enumerate(options.mach, 1):
+            self._check()
+            self.status = f"SU2 · Mach {mach:g} ({i}/{len(options.mach)})"
+            case = self.folder / f"case-{i:02d}"
+            run = (solver, case, shape, mach, options, surfaces)
+            try:
+                sample, version = self._solve_mach(*run, cautious=False)
+            except UnconvergedError:
+                # Adaptive time steps can leave residual bursts near a shock.
+                self.status += " · 작은 시간 간격으로 재시도"
+                case.rename(case.with_name(f"{case.name}-first"))
+                sample, version = self._solve_mach(*run, cautious=True)
+            samples.append(sample)
+        return samples, version
+
     def solve(self, design: RocketDesign, options: Su2Options) -> StepRocketImport:
         if getattr(sys, "frozen", False):
             raise ValueError("Python 버전에서 SU2 해석 후 .uarc로 저장하세요.")
@@ -480,57 +581,15 @@ class Su2Job:
         if solver is None:
             solver = str(install(self.tools, self._progress))
             self._check()
-        self.folder.mkdir(parents=True, exist_ok=False)
-        self.status = "Gmsh · 3차원 외부 유동 격자 생성"
-        (self.folder / "geometry.json").write_text(
-            json.dumps(dict(shape=shape, **options.model_dump())), encoding="utf-8"
-        )
-        worker = Path(__file__).resolve().with_name("su2_mesh.py")
-        self._run([sys.executable, "-P", str(worker)], self.folder / "mesh.log", 120)
-        info = json.loads((self.folder / "mesh.json").read_bytes())
-        mesh_hash = sha256((self.folder / "flow.su2").read_bytes()).hexdigest()
-        threads = str(max(1, min(4, os.cpu_count() or 2)))
-        samples = []
-        for i, mach in enumerate(options.mach, 1):
-            self._check()
-            self.status = f"SU2 · Mach {mach:g} ({i}/{len(options.mach)})"
-            case = self.folder / f"case-{i:02d}"
-            case.mkdir()
-            reynolds, config = case_config(shape, mach, options.iterations)
-            (case / "run.cfg").write_text(config, encoding="ascii")
-            log = case / "solver.log"
-            self._run([solver, "-t", threads, "run.cfg"], log, 900)
-            text = log.read_text(encoding="utf-8", errors="replace")
-            version = re.search(r"Release\s+(8\.\d+\.\d+)", text)
-            if not version:
-                raise ValueError("SU2 8.x 실행 로그를 확인하세요.")
-            if (
-                "All convergence criteria satisfied" not in text
-                or "Exit Success" not in text
-            ):
-                raise ValueError(
-                    f"{self.status}에서 항력이 수렴하지 않았습니다. 반복 한도나 격자를 변경하세요."
-                )
-            breakdown = case / "forces_breakdown.dat"
-            if breakdown.is_file():
-                skin_cd = friction_drag(surfaces, reference_area, mach, reynolds)
-                sample = read_history(
-                    case / "history.csv",
-                    mach,
-                    reynolds,
-                    breakdown_path=breakdown,
-                    skin_friction=skin_cd,
-                )
-            else:
-                sample = read_history(case / "history.csv", mach, reynolds)
-            samples.append(sample)
+        info, mesh_hash = self.mesh(shape, options)
+        samples, version = self.sweep(solver, shape, surfaces, options)
         self._check()
         use_surfaces = surfaces if samples[0].cd_pressure is not None else []
         table = Su2Drag(
             step_sha256=target_design.step_airframe.sha256,
             geometry_sha256=geometry_hash(target_design),
             mesh_sha256=mesh_hash,
-            solver_version=version[1],
+            solver_version=version,
             gmsh_version=info["gmsh"],
             level=options.level,
             fin_section=shape["fin_section"],

@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import sys
 from pathlib import Path
 from typing import get_args
 
@@ -18,6 +19,16 @@ def read_payload(path: Path) -> bytes:
     if len(data) > MAX_PAYLOAD_BYTES:
         raise ValueError("JSON file exceeds the 2 MiB limit.")
     return data
+
+
+def print_json(value) -> None:
+    """Print JSON, escaping it when a pipe's legacy code page lacks a character."""
+    text = json.dumps(value, ensure_ascii=False, allow_nan=False)
+    try:
+        text.encode(sys.stdout.encoding or "utf-8")
+    except UnicodeEncodeError:
+        text = json.dumps(value, allow_nan=False)
+    print(text)
 
 
 def main() -> None:
@@ -106,7 +117,7 @@ def main() -> None:
 
             design = validate_design_file(read_payload(args.source))
             checked = check_assembly(design, tolerance_m=args.tolerance_mm / 1000)
-            print(json.dumps(checked.model_dump(mode="json"), ensure_ascii=False))
+            print_json(checked.model_dump(mode="json"))
             return
         if args.command in {"import-step-rocket", "su2-rocket"}:
             from app.design_files import validate_design_file, write_design_file
@@ -148,21 +159,15 @@ def main() -> None:
                 )
                 extra["work_dir"] = str(folder)
             path = write_design_file(args.output, converted.design.model_dump_json())
-            print(
-                json.dumps(
-                    {
-                        "path": str(path),
-                        **extra,
-                        "airframe": converted.design.step_airframe.model_dump(
-                            mode="json"
-                        ),
-                        "mass_properties": converted.mass_properties.model_dump(
-                            mode="json"
-                        ),
-                    },
-                    ensure_ascii=False,
-                    allow_nan=False,
-                )
+            print_json(
+                {
+                    "path": str(path),
+                    **extra,
+                    "airframe": converted.design.step_airframe.model_dump(mode="json"),
+                    "mass_properties": converted.mass_properties.model_dump(
+                        mode="json"
+                    ),
+                }
             )
             return
         # These commands use the same single-owner data store as the desktop host.
@@ -200,8 +205,6 @@ def main() -> None:
                     imported = manager.import_file(args.source)
                     result = manager.import_openrocket(imported["path"], options)
                     if args.output is not None:
-                        import sys
-
                         for warning in result["warnings"]:
                             print(warning, file=sys.stderr)
                         result = result["design"]
@@ -215,7 +218,7 @@ def main() -> None:
                     }
             output = getattr(args, "output", None)
             if output is None:
-                print(json.dumps(result, ensure_ascii=False, allow_nan=False))
+                print_json(result)
             else:
                 atomic_json(output, result, overwrite=False)
     except (OSError, ValueError, RuntimeError) as error:

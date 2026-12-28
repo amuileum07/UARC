@@ -27,7 +27,8 @@ turbulent from the leading edge.
 
 `su2_rans_sa_v1` solves zero-incidence axial drag on `A_ref = πR²` across user-selected
 ascending Mach numbers in `[0.05, 3.0]` for any airframe converted from a
-[whole-rocket STEP](./STEP_ROCKET_KO.md) (contiguous equal-radius tubes, any
+[whole-rocket STEP](./STEP_ROCKET_KO.md) (contiguous tubes joined by conical
+transitions and boattails, any
 supported sharp nose cone—`conical`, `ogive`, `parabolic`, `elliptical`,
 `lvhaack`, `vonkarman`—and one equal-spaced radial fin set of 3–16 uncanted
 fins):
@@ -192,7 +193,7 @@ parabolic series.
   Fig. 145 curve (`0.450, 0.468, 0.483, 0.535, 0.715, 0.675`), which includes two
   `0.375 × 0.3438 in` rail guides (adding `~0.04–0.05` subsonic and higher
   transonic parasitic wave drag).
-- **Flush-base cylindrical `ARCAS-Long` surrogate vs [NASA TN D-4013](https://ntrs.nasa.gov/citations/19670017607), [NASA TN D-4014](https://ntrs.nasa.gov/citations/19670018307), and RASAero II (`double_wedge` fins, `M = 0.60–2.96`):**
+- **Flush-base cylindrical `ARCAS-Long` surrogate vs [NASA TN D-4013](https://ntrs.nasa.gov/citations/19670020050), [NASA TN D-4014](https://ntrs.nasa.gov/citations/19670020031), and RASAero II (`double_wedge` fins, `M = 0.60–2.96`):**
   in supersonic flow (`M = 1.05, 1.80, 2.30, 2.96`), UARC SU2 `Cd0`
   (`0.5524, 0.4218, 0.3628, 0.3037`) agrees with RASAero II Power-Off `Cd0`
   (`0.607, 0.450, 0.378, 0.326`) within **`−4.0%` to `−9.0%`**, and lies
@@ -205,6 +206,54 @@ parabolic series.
   TN D-4014 within `0.2–3.5%` body length from `M = 0.60` (`79.8%` vs `78.0%`)
   to `M = 2.96` (`72.3%` vs `68.8%`).
 
+#### 5. Boattailed bodies — NACA RM L53I01
+
+[NACA RM L53I01](https://ntrs.nasa.gov/citations/19930087913) (Stoney, 1953) flew
+finned bodies that share a nose and fins and differ only in the afterbody
+(`Re_L ≈ 6–12×10⁶`). Reproduce the 36 solves (12 meshes × 3 Mach numbers) with
+`python scripts/validate_su2_boattail.py --output ../docs/validation/su2_boattail_audit.json`.
+The fins sit on the boattail, which the UARC editor does not accept, so the script
+passes this geometry directly to the UARC mesher and solver settings. Fin tips are
+simplified. Curve reading adds about `±0.005`; the report states `±0.008` (`±0.015`
+for the 4.8° cone above Mach 1.05).
+
+Total Cd, measured / UARC `fine` mesh:
+
+| Afterbody `L/D` | `R_base/R_max` | Half-angle | Mach 0.90 | Mach 1.05 | Mach 1.20 |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1.78 | 1.000 | 0.0° | 0.250 / 0.398 (+59%) | 0.361 / 0.499 (+38%) | 0.339 / 0.412 (+22%) |
+| 1.78 | 0.700 | 4.8° | 0.167 / 0.299 (+79%) | 0.260 / 0.342 (+32%) | 0.255 / 0.288 (+13%) |
+| 1.78 | 0.438 | 9.0° | 0.137 / 0.256 (+87%) | 0.281 / 0.274 (−2%) | 0.279 / 0.241 (−13%) |
+| 5.00 | 1.000 | 0.0° | 0.277 / 0.365 (+32%) | 0.380 / 0.461 (+21%) | 0.361 / 0.403 (+11%) |
+| 5.00 | 0.700 | 1.7° | 0.205 / 0.257 (+25%) | 0.271 / 0.318 (+17%) | 0.268 / 0.289 (+8%) |
+| 5.00 | 0.438 | 3.2° | 0.155 / 0.208 (+34%) | 0.227 / 0.253 (+11%) | 0.225 / 0.237 (+5%) |
+
+Change in Cd from the square-base body, measured / UARC `fine` mesh:
+
+| Afterbody `L/D` | `R_base/R_max` | Mach 0.90 | Mach 1.05 | Mach 1.20 |
+| ---: | ---: | ---: | ---: | ---: |
+| 1.78 | 0.700 | −0.083 / −0.099 | −0.101 / −0.157 | −0.084 / −0.125 |
+| 1.78 | 0.438 | −0.113 / −0.142 | −0.080 / −0.225 | −0.060 / −0.171 |
+| 5.00 | 0.700 | −0.072 / −0.108 | −0.109 / −0.143 | −0.093 / −0.113 |
+| 5.00 | 0.438 | −0.122 / −0.158 | −0.153 / −0.208 | −0.136 / −0.165 |
+
+- **Subsonic totals are too high by 25–87%,** including both square-base bodies
+  (+32% and +59%). Base pressure alone contributes `0.22` at Mach 0.9 on the short
+  square-base body, so most of the excess appears to be base drag. These flights had a
+  higher Reynolds number than the RM A53D02 model above, so laminar flow does not
+  explain it. Below Mach 0.7 prefer `subsonic_v1`, which matches the same bodies
+  within `±0.016` Cd.
+- **The benefit of a boattail is overestimated in every case,** by a factor of
+  1.2–1.5 except for the short 4.8° and 9° cones above Mach 1 (1.5–2.9). At Mach 1.2
+  the test shows the 9° cone losing part of the 4.8° cone's gain; UARC predicts the
+  opposite order.
+- **Mesh refinement does not remove the error.** `standard` and `fine` totals differ
+  by 2–9%, far less than the difference from the tests. The tetrahedral mesh has no
+  wall layers. In a separate wall-resolved axisymmetric diagnostic (SST, body only,
+  not retained in the repository) the 9° cone's pressure drag at Mach 1.2 was
+  `0.143`, against `0.048` here and about `0.12` in the report. That diagnostic also
+  overpredicted square-base drag, so wall layers alone would not close the gap.
+
 ### Remaining limitations of `su2_rans_sa_v1`
 
 - **Closed base (no exhaust plume):** both `power_on` and `power_off` callbacks
@@ -216,10 +265,13 @@ parabolic series.
   flights or miniature wind-tunnel models with extended laminar forebodies
   (`Re_L < 1.6×10⁶`) will experience lower skin friction than UARC's fully
   turbulent envelope.
-- **Single-diameter cylindrical body without boattails or protuberances:** rail
-  buttons, launch lugs, camera shrouds, fin brackets, and aft boattails must be
-  accounted for separately (for example via paired `component_drag` increments
-  or measured curves).
+- **Diameter changes:** conical transitions and boattails are meshed, but the
+  comparison above shows large errors. Use them to compare shapes at subsonic
+  speed, not to choose a boattail angle near or above Mach 1. Transitions ahead of
+  the fins have not been compared with measurements.
+- **No protuberances:** rail buttons, launch lugs, camera shrouds and fin brackets
+  must be accounted for separately (for example via paired `component_drag`
+  increments or measured curves).
 
 ## Compressible conical model (`compressible_v1`)
 
@@ -655,7 +707,7 @@ It is not the complete drag coefficient at arbitrary incidence.
 
    [Original TR-11 scan](https://www.oldrocketplans.com/pubs/Estes/estTR-11/TR-11.pdf).
 
-5. **Conical diameter changes (UARC extension, not validated):** `A_ref` uses the
+5. **Conical diameter changes (UARC extension):** `A_ref` uses the
    largest body radius. An aft reduction with a half-angle up to 10° is assumed to
    stay attached and scales the base term by `(R_base/R_ref)^3`, the same area law
    Eq. 3 applies to the exposed base; the nozzle opening is then subtracted from
@@ -664,6 +716,25 @@ It is not the complete drag coefficient at arbitrary incidence.
    `2 sin²φ · ΔA/A_ref`, reported within the form term. Cone wetted areas are
    exact. The 10° limit is an engineering assumption, and attached-boattail
    pressure drag itself is omitted.
+
+   Total Cd was compared with the finned free-flight bodies of
+   [NACA RM L53I01](https://ntrs.nasa.gov/citations/19930087913) (Stoney, 1953;
+   `Re_L ≈ 6–12×10⁶`). The model is evaluated at its Mach 0.7 limit; the lowest
+   measured points are Mach 0.8–0.9, where the curves are still flat:
+
+   | Afterbody `L/D` | `R_base/R_max` | Half-angle | Measured Cd (M 0.9) | `subsonic_v1` (M 0.7) | Difference |
+   | ---: | ---: | ---: | ---: | ---: | ---: |
+   | 1.78 | 1.000 | 0° | 0.250 | 0.241 | −0.009 |
+   | 1.78 | 0.700 | 4.8° | 0.167 | 0.176 | +0.009 |
+   | 1.78 | 0.438 | 9.0° | 0.137 | 0.148 | +0.011 |
+   | 5.00 | 1.000 | 0° | 0.277 | 0.261 | −0.016 |
+   | 5.00 | 0.700 | 1.7° | 0.205 | 0.199 | −0.006 |
+   | 5.00 | 0.438 | 3.2° | 0.155 | 0.169 | +0.014 |
+
+   Curve reading adds about `±0.005` and the report states `±0.008`. The estimate
+   slightly understates the benefit of a boattail. The equations predate this
+   comparison and were not adjusted. Forward-facing shoulders, half-angles above
+   9° and powered flight remain unvalidated.
 
 The report separates skin friction, form-factor additions and base drag. Total
 Cd0 is their sum. There is no fitted match to another simulator's results.

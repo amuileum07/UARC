@@ -14,6 +14,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
+import numpy as np
 from pydantic import ValidationError
 
 from app import cli
@@ -42,7 +43,7 @@ from app.su2 import (
     read_breakdown,
     read_history,
 )
-from app.su2_drag import Su2Function, friction_drag, geometry_hash
+from app.su2_drag import Su2Function, friction_drag, geometry_hash, su2_report
 
 EXAMPLES = Path(__file__).resolve().parents[2] / "examples"
 
@@ -72,6 +73,42 @@ def _write_history(
         drag = cd + (0.04 * (1.0 - frac)) + (1e-5 if i % 2 else -1e-5)
         lines.append(f"{i}, {rho:.8f}, -6.5, -6.5, -6.5, -6.5, -7.2, {drag:.8f}, 0.0")
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def _boattail_design(design: RocketDesign) -> RocketDesign:
+    """A 25 mm forebody, 20 mm finned body and 15 mm base joined by two cones."""
+    payload = design.model_dump(mode="json")
+    parts = payload["components"]
+    body = next(c for c in parts if c["id"] == "body-1")
+    fins = next(c for c in parts if c["id"] == "fins-1")
+    body.update(position=0.5, length=0.1)
+    aft = {**body, "id": "body-2", "position": 0.05, "length": 0.4}
+    aft["outer_radius"] = 0.02
+    fins["surface"].update(rocket_radius=0.02, position=0.2)
+    parts.append(aft)
+    for name, position, top, bottom in (
+        ("transition", 0.5, 0.025, 0.02),
+        ("boattail", 0.05, 0.02, 0.015),
+    ):
+        surface = {
+            "surface_type": "tail",
+            "position": position,
+            "rocket_radius": 0.025,
+            "top_radius": top,
+            "bottom_radius": bottom,
+            "length": 0.05,
+        }
+        parts.append(
+            {
+                "id": name,
+                "name": name,
+                "material": body["material"],
+                "component_type": "surface",
+                "surface": surface,
+                "thickness": 0.001,
+            }
+        )
+    return RocketDesign.model_validate_json(json.dumps(payload))
 
 
 def _sample_su2_drag(design: RocketDesign, scale: float = 1.0) -> Su2Drag:
@@ -225,6 +262,93 @@ class Su2SchemaAndDragTests(unittest.TestCase):
         next(c for c in canted.components if c.id == "fins-1").surface.cant_angle = 2.0
         with self.assertRaisesRegex(ValueError, "uncanted"):
             exterior(canted)
+
+    def test_exterior_follows_diameter_changes(self):
+        design = _boattail_design(self.design)
+        shape = exterior(design)
+        np.testing.assert_allclose(shape["nose"][-1], [0.2, 0.025])
+        np.testing.assert_allclose(
+            shape["body"],
+            [[0.2, 0.025], [0.3, 0.025], [0.35, 0.02], [0.75, 0.02], [0.8, 0.015]],
+        )
+        # The largest body sets the reference; fins start on their own tube.
+        self.assertAlmostEqual(shape["radius"], 0.025)
+        self.assertAlmostEqual(shape["fin_radius"], 0.02)
+        self.assertAlmostEqual(shape["span_radius"], 0.02 + 0.065)
+        self.assertAlmostEqual(shape["fin"][0][1], 0.02)
+        self.assertNotEqual(geometry_hash(design), geometry_hash(self.design))
+
+        # CAD rounding between two tubes of one diameter does not create a cone.
+        split = json.loads(self.design.model_dump_json())
+        tube = next(c for c in split["components"] if c["id"] == "body-1")
+        aft = {**tube, "id": "body-2", "length": 0.3}
+        aft["outer_radius"] = 0.025 * (1 + 1e-9)
+        tube.update(position=0.3, length=0.3)
+        split["components"].append(aft)
+        split = RocketDesign.model_validate_json(json.dumps(split))
+        np.testing.assert_allclose(
+            exterior(split)["body"], [[0.2, 0.025], [0.8, 0.025]], rtol=1e-12
+        )
+
+        # A constant-diameter airframe keeps its two-point body line and no caveat.
+        self.assertEqual(len(exterior(self.design)["body"]), 2)
+        for candidate, expected in ((design, True), (self.design, False)):
+            solved = candidate.model_copy(
+                update={"su2_drag": _sample_su2_drag(candidate)}
+            )
+            notes = " ".join(su2_report(solved).notes)
+            self.assertEqual("boattail is overestimated" in notes, expected)
+
+    def test_hidden_fin_root_may_not_emerge_through_a_steep_cone(self):
+        from app.su2_mesh import _fin_tool
+
+        shape = {
+            "body": [[0.2, 0.01], [0.3, 0.01], [0.301, 0.02], [0.8, 0.02]],
+            "fin": [[0.302, 0.02], [0.402, 0.06], [0.45, 0.06], [0.45, 0.02]],
+            "fin_radius": 0.02,
+            "span_radius": 0.06,
+            "thickness": 0.002,
+            "fin_section": "double_wedge",
+        }
+        with self.assertRaisesRegex(ValueError, "급한 직경 변화"):
+            _fin_tool(None, shape, None, None)
+
+    def test_failed_mach_is_retried_once_with_fixed_time_steps(self):
+        configs = []
+
+        def run(job, command, log, seconds):
+            configs.append((log.parent / "run.cfg").read_text(encoding="ascii"))
+            text = "Release 8.6.0\nExit Success (SU2_CFD)\n"
+            if passing and len(configs) > 1:
+                text += "All convergence criteria satisfied.\n"
+            log.write_text(text, encoding="utf-8")
+            _write_history(log.parent / "history.csv", rows=360, cd=0.37)
+
+        shape = exterior(self.design)
+        options = Su2Options(mach=[0.8, 1.05], level="preview", iterations=600)
+        for passing in (True, False):
+            configs.clear()
+            job = Su2Job(self.root / f"retry-{passing}")
+            job.folder.mkdir()
+            with patch.object(Su2Job, "_run", autospec=True, side_effect=run):
+                if passing:
+                    samples, version = job.sweep("SU2_CFD", shape, [], options)
+                    self.assertEqual([s.mach for s in samples], [0.8, 1.05])
+                    self.assertEqual(version, "8.6.0")
+                    self.assertEqual(len(configs), 3)
+                    self.assertTrue((job.folder / "case-01-first").is_dir())
+                else:
+                    with self.assertRaisesRegex(ValueError, "수렴하지 않았습니다"):
+                        job.sweep("SU2_CFD", shape, [], options)
+                    self.assertEqual(len(configs), 2)
+            self.assertIn("CFL_ADAPT= YES", configs[0])
+            self.assertIn("CFL_ADAPT= NO", configs[1])
+            # Only the time step changes between attempts.
+            first, second = (
+                [x for x in text.splitlines() if not x.startswith("CFL_")]
+                for text in configs[:2]
+            )
+            self.assertEqual(first, second)
 
     def test_case_config_and_history_reader(self):
         shape = exterior(self.design)
@@ -699,6 +823,17 @@ class Su2SchemaAndDragTests(unittest.TestCase):
         self.assertEqual(exit_ctx.exception.code, 1)
         self.assertIn("Choose a new .uarc output file", stderr.getvalue())
 
+    def test_cli_json_survives_a_legacy_console_encoding(self):
+        for encoding in ("cp949", "utf-8"):
+            raw = io.BytesIO()
+            with redirect_stdout(io.TextIOWrapper(raw, encoding=encoding)) as stream:
+                cli.print_json({"note": "Mach 0\u20130.7 · 항력"})
+                stream.flush()
+            self.assertEqual(
+                json.loads(raw.getvalue().decode(encoding))["note"],
+                "Mach 0\u20130.7 · 항력",
+            )
+
     @staticmethod
     def _capture_error(fn, sink):
         try:
@@ -739,6 +874,11 @@ class LiveGmshMeshTests(unittest.TestCase):
             ("ogive_triangular_square", ogive_delta, "square"),
             ("ogive_triangular_wedge", ogive_delta, "double_wedge"),
             ("conical_elliptical", elliptical, "square"),
+            (
+                "transition_boattail_wedge",
+                _boattail_design(self.design),
+                "double_wedge",
+            ),
         ):
             with self.subTest(case=label):
                 folder = self.root / label

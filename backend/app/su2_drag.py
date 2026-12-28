@@ -127,6 +127,18 @@ def su2_report(design: RocketDesign) -> DragReport:
             "both thrust phases share the closed-base pressure Cd (no exhaust plume model)."
             if table.surfaces
             else "Fixed reference atmosphere. No jet, boundary layer refinement or independent validation. Check mesh sensitivity.",
+            *(
+                [
+                    "Diameter changes are meshed without wall-layer refinement. Against free-flight "
+                    "tests the drag saved by a boattail is overestimated, most strongly near and "
+                    "above Mach 1. Use the result for comparison, not as a final Cd."
+                ]
+                if any(
+                    getattr(getattr(c, "surface", None), "surface_type", "") == "tail"
+                    for c in design.components
+                )
+                else []
+            ),
             "The first pressure Cd is held below the first Mach. Exceeding the final Mach stops the flight.",
         ],
     )
