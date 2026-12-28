@@ -102,6 +102,23 @@ def su2_report(design: RocketDesign) -> DragReport:
         "double_wedge": "symmetric double-wedge",
         "hexagonal": "symmetric hexagonal-bevel",
     }[table.fin_section]
+    warnings = []
+    if table.samples[0].mach < 1:
+        warnings.append(
+            "SU2 can overestimate subsonic drag even without a boattail. At Mach 0.9, "
+            "fine-mesh total Cd was 32–59% above measurements for the two square-base "
+            "bodies in NACA RM L53I01. For flights up to Mach 0.7, prefer subsonic_v1 "
+            "when it supports the airframe."
+        )
+    if any(
+        isinstance(c, SurfaceDesign) and c.surface.surface_type == "tail"
+        for c in design.components
+    ):
+        warnings.append(
+            "Diameter changes are meshed without wall-layer refinement. Against free-flight "
+            "tests the drag saved by a boattail is overestimated, most strongly near and "
+            "above Mach 1. Use the result for comparison, not as a final Cd."
+        )
     return DragReport(
         model=table.model,
         reference_area_m2=table.reference_area_m2,
@@ -127,18 +144,7 @@ def su2_report(design: RocketDesign) -> DragReport:
             "both thrust phases share the closed-base pressure Cd (no exhaust plume model)."
             if table.surfaces
             else "Fixed reference atmosphere. No jet, boundary layer refinement or independent validation. Check mesh sensitivity.",
-            *(
-                [
-                    "Diameter changes are meshed without wall-layer refinement. Against free-flight "
-                    "tests the drag saved by a boattail is overestimated, most strongly near and "
-                    "above Mach 1. Use the result for comparison, not as a final Cd."
-                ]
-                if any(
-                    getattr(getattr(c, "surface", None), "surface_type", "") == "tail"
-                    for c in design.components
-                )
-                else []
-            ),
+            *warnings,
             "The first pressure Cd is held below the first Mach. Exceeding the final Mach stops the flight.",
         ],
     )

@@ -241,8 +241,11 @@ Change in Cd from the square-base body, measured / UARC `fine` mesh:
   (+32% and +59%). Base pressure alone contributes `0.22` at Mach 0.9 on the short
   square-base body, so most of the excess appears to be base drag. These flights had a
   higher Reynolds number than the RM A53D02 model above, so laminar flow does not
-  explain it. Below Mach 0.7 prefer `subsonic_v1`, which matches the same bodies
-  within `±0.016` Cd.
+  explain it. UARC flags every SU2 results table with a sample below Mach 1,
+  including mixed-speed tables and saved designs of any shape. The warning
+  leaves Cd unchanged. For supported flights up to Mach 0.7 prefer
+  `subsonic_v1`. Comparing its Mach 0.7 estimates with the Mach 0.9 tests
+  gives differences within `±0.016` Cd across the six bodies.
 - **The benefit of a boattail is overestimated in every case,** by a factor of
   1.2–1.5 except for the short 4.8° and 9° cones above Mach 1 (1.5–2.9). At Mach 1.2
   the test shows the 9° cone losing part of the 4.8° cone's gain; UARC predicts the

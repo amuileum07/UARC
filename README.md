@@ -233,12 +233,18 @@ physical envelopes. Full equations, comparison tables and raw audit data are in
 
 ## Development roadmap
 
-- **Aerodynamic extensions.** Model powered exhaust-plume base interaction,
-  add wall-resolved SU2 meshes to correct base and boattail drag, add
-  airfoil fin meshing, angle-of-attack induced drag, shock-
-  adapted nose-tip meshing above Mach 2, and validate paired
-  [SU2](https://su2code.github.io/) drag increments across airbrake deployment
-  angles.
+- **Aerodynamic accuracy.** The following work remains open.
+  1. **Angle of attack.** Estimate the extra drag in crosswinds and at rail
+     exit. Check that zero incidence reproduces the existing drag curves.
+  2. **SU2 base drag.** Compare wall-layer meshes and turbulence models against
+     [NACA RM L53I01](./docs/AERODYNAMICS.md#5-boattailed-bodies--naca-rm-l53i01).
+     Check both square-base drag and the change due to a boattail. Wall layers
+     alone left a large error in the preliminary axisymmetric test.
+  3. **Powered flight.** Model how the exhaust plume changes base pressure and
+     compare powered and coasting drag on the same airframe.
+  4. **Geometry.** Mesh airfoil fin profiles, refine the nose-tip shock region
+     at Mach 2 and above, and validate paired SU2 drag increments across
+     airbrake deployment angles.
 - **Hardware verification.** Measure sensor and 200 Hz loop timing on the
   target boards, review the simultaneous sensor outage response and check
   isolation of test inputs from physical outputs in the original firmware.

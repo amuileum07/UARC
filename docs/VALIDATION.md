@@ -1,5 +1,20 @@
 # Backend verification — 2026-10-25
 
+## Subsonic SU2 result warnings (2026-12-28)
+
+On Windows x64, the [report tests](../backend/tests/test_su2.py) check a
+constant-diameter body and a body with both a transition and a boattail.
+Subsonic and mixed tables each produce one subsonic warning. Tables starting
+at Mach 1 or higher omit it. The separate boattail warning still depends on
+geometry. CLI, desktop bridge and reopened design reports agree.
+The [rendering test](../frontend/scripts/su2-results.test.mjs) checks that the
+warning appears above the table with or without a loaded preview.
+
+The three live mesh, SU2 and flight tests passed with Gmsh 5.0.0 and SU2 8.6.0.
+Gmsh reported some ill-shaped tetrahedra in preview meshes. These tests check
+execution and replay. The warning percentages come from the existing
+[free-flight comparison](AERODYNAMICS.md#5-boattailed-bodies--naca-rm-l53i01).
+
 ## Boattails and transitions in SU2 (2026-12-27)
 
 - **Convergence:** all 36 solves of [validate_su2_boattail.py](../backend/scripts/validate_su2_boattail.py)

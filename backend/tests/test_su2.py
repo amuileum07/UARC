@@ -290,14 +290,36 @@ class Su2SchemaAndDragTests(unittest.TestCase):
             exterior(split)["body"], [[0.2, 0.025], [0.8, 0.025]], rtol=1e-12
         )
 
-        # A constant-diameter airframe keeps its two-point body line and no caveat.
         self.assertEqual(len(exterior(self.design)["body"]), 2)
-        for candidate, expected in ((design, True), (self.design, False)):
-            solved = candidate.model_copy(
-                update={"su2_drag": _sample_su2_drag(candidate)}
-            )
-            notes = " ".join(su2_report(solved).notes)
-            self.assertEqual("boattail is overestimated" in notes, expected)
+
+    def test_subsonic_warning_is_independent_of_diameter_changes(self):
+        for design, has_tail in (
+            (self.design, False),
+            (_boattail_design(self.design), True),
+        ):
+            for machs, subsonic in (
+                ((0.05, 0.5), True),
+                ((0.9, 1.2), True),
+                ((1.0, 1.2), False),
+                ((1.05, 2.0), False),
+            ):
+                with self.subTest(has_tail=has_tail, machs=machs):
+                    table = _sample_su2_drag(design)
+                    table.samples = table.samples[:2]
+                    for sample, mach in zip(table.samples, machs, strict=True):
+                        sample.mach = mach
+                    solved = design.model_copy(
+                        update={"su2_drag": table, "automatic_drag": None}
+                    )
+                    notes = su2_report(solved).notes
+                    warnings = [n for n in notes if "NACA RM L53I01" in n]
+                    self.assertEqual(len(warnings), int(subsonic))
+                    if subsonic:
+                        for text in ("Mach 0.9", "32–59%", "subsonic_v1", "Mach 0.7"):
+                            self.assertIn(text, warnings[0])
+                    self.assertEqual(
+                        any("boattail is overestimated" in n for n in notes), has_tail
+                    )
 
     def test_hidden_fin_root_may_not_emerge_through_a_steep_cone(self):
         from app.su2_mesh import _fin_tool
@@ -555,6 +577,7 @@ class Su2SchemaAndDragTests(unittest.TestCase):
         )
         _, rep = compile_design(compiled_design)
         self.assertIn("double-wedge", rep["aerodynamics"]["notes"][0])
+        self.assertIn("NACA RM L53I01", " ".join(rep["aerodynamics"]["notes"]))
         mutated_sec = compiled_design.model_copy(deep=True)
         next(
             c for c in mutated_sec.components if c.id == "fins-1"
@@ -801,8 +824,12 @@ class Su2SchemaAndDragTests(unittest.TestCase):
         self.assertEqual(
             cli_report["mass_properties"]["aerodynamics"]["model"], "su2_rans_sa_v1"
         )
+        notes = cli_report["mass_properties"]["aerodynamics"]["notes"]
+        self.assertIn("NACA RM L53I01", " ".join(notes))
+        self.assertEqual(solved.mass_properties.aerodynamics.notes, notes)
         reloaded = validate_design_file(out.read_bytes())
         self.assertEqual(len(reloaded.su2_drag.samples), 2)
+        self.assertEqual(su2_report(reloaded).notes, notes)
 
         stderr = io.StringIO()
         with (
