@@ -75,7 +75,9 @@ def _run_trial(config: SimulationConfig, draw: MonteCarloDraw) -> MonteCarloTria
     # before construction, separately from the local input generator.
     np.random.seed(draw.recovery_seed)
     rocket, environment = build_simulation(config, draw=draw)
-    summary = summarize_flight(run_simulation(rocket, environment, config.flight))
+    summary = summarize_flight(
+        run_simulation(rocket, environment, config.flight), loads=False
+    )
     return MonteCarloTrial(
         **draw.model_dump(),
         termination_reason=summary["termination_reason"],

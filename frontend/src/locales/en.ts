@@ -794,7 +794,13 @@ export const en: Record<string, string> = {
   "이 설계 불러오기": "Load this design",
   "최고 고도": "Maximum altitude",
   "최대 속도": "Maximum speed",
+  "레일 이탈 속도": "Rail exit speed",
+  "최대 가속도 · 상승 중": "Maximum acceleration · ascent",
   "비행 시간": "Flight time",
+  "이 실행은 레일 이탈 속도와 최대 가속도를 저장하기 전 버전의 결과입니다. 동일 입력으로 재실행하면 표시됩니다.":
+    "This run was saved by a version without rail exit speed and maximum acceleration. Rerun it with the same input to show them.",
+  "레일 이탈 속도는 위쪽 레일 버튼이 레일을 벗어날 때의 지면 기준 속도입니다. 최대 가속도는 기체가 실제로 움직이는 가속도여서 가속도계 값과 중력만큼 다르며, 낙하산이 펴질 때의 충격은 포함하지 않습니다.":
+    "Rail exit speed is the ground speed when the upper rail button leaves the rail. Maximum acceleration is the airframe's actual motion, so it differs from an accelerometer reading by gravity. It excludes the shock of the parachute opening.",
   "그래프 변수": "Plotted variable",
   "선택한 구간에 자료가 없습니다. 조회 범위를 변경하세요.":
     "No data in the selected range. Change the range.",

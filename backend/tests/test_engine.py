@@ -165,6 +165,7 @@ class GeneralEngineTests(unittest.TestCase):
         self.assertIsNone(summary["apogee_agl_m"])
         self.assertIsNone(summary["apogee_time_s"])
         self.assertIsNone(summary["impact_speed_m_s"])
+        self.assertIsNone(summary["rail_exit_speed_m_s"])
         self.assertAlmostEqual(summary["duration_s"], 0.1)
         json.dumps(summary, allow_nan=False)
 

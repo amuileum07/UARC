@@ -12,6 +12,9 @@ import { runStateLabels, telemetryLabels } from "../../lib/telemetry";
 import { TelemetryQuery } from "./Query";
 import { AnalysisResults } from "./AnalysisResults";
 
+const measure = (value: number | null | undefined, unit: string) =>
+  value == null ? "—" : `${value.toFixed(1)} ${unit}`;
+
 function InputStatus() {
   const { problems, runStatus } = useWorkspace();
   const messages = new Set(Object.values(problems));
@@ -233,9 +236,26 @@ export function Results() {
           <strong>{summary.max_speed_m_s.toFixed(1)} m/s</strong>
         </span>
         <span>
+          {t("레일 이탈 속도")}{" "}
+          <strong>{measure(summary.rail_exit_speed_m_s, "m/s")}</strong>
+        </span>
+        <span>
+          {t("최대 가속도 · 상승 중")}{" "}
+          <strong>{measure(summary.max_acceleration_m_s2, "m/s²")}</strong>
+        </span>
+        <span>
           {t("비행 시간")} <strong>{summary.duration_s.toFixed(2)} s</strong>
         </span>
       </div>
+      <p className="muted">
+        {summary.max_acceleration_m_s2 === undefined
+          ? t(
+              "이 실행은 레일 이탈 속도와 최대 가속도를 저장하기 전 버전의 결과입니다. 동일 입력으로 재실행하면 표시됩니다.",
+            )
+          : t(
+              "레일 이탈 속도는 위쪽 레일 버튼이 레일을 벗어날 때의 지면 기준 속도입니다. 최대 가속도는 기체가 실제로 움직이는 가속도여서 가속도계 값과 중력만큼 다르며, 낙하산이 펴질 때의 충격은 포함하지 않습니다.",
+            )}
+      </p>
       <AnalysisResults runId={w.result.runId} summary={summary} />
       <label className="field chart-select">
         {t("그래프 변수")}

@@ -202,6 +202,12 @@ class FlightSummary(EngineConfig):
     max_altitude_agl_m: Number
     max_speed_m_s: NonNegative
     max_speed_time_s: Number
+    # None when the flight never left a rail, and in runs saved before this field.
+    rail_exit_speed_m_s: NonNegative | None = None
+    rail_exit_time_s: Number | None = None
+    # Ascent only: parachute opening shock is not modelled.
+    max_acceleration_m_s2: NonNegative | None = None
+    max_acceleration_time_s: Number | None = None
     impact_x_m: Number | None
     impact_y_m: Number | None
     impact_speed_m_s: NonNegative | None

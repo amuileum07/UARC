@@ -478,11 +478,45 @@ def _result_number(value: Any) -> float:
     return number
 
 
-def summarize_flight(flight: Flight) -> dict[str, Any]:
+def _rail_exit(flight: Flight) -> dict[str, float]:
+    """Ground speed when the upper rail button leaves the rail.
+
+    A flight resumed from a given state has no rail phase, although RocketPy
+    records its start as the exit.
+    """
+    left_rail = len(flight.out_of_rail_state) > 1
+    if not left_rail or flight.out_of_rail_time <= flight.t_initial:
+        return {}
+    return {
+        "rail_exit_speed_m_s": _result_number(
+            np.linalg.norm(flight.out_of_rail_state[3:6])
+        ),
+        "rail_exit_time_s": _result_number(flight.out_of_rail_time),
+    }
+
+
+def _ascent_acceleration(flight: Flight) -> dict[str, float]:
+    """Largest inertial acceleration up to apogee or the first parachute."""
+    ends = [float(time) for time, _ in flight.parachute_events]
+    if len(flight.apogee_state) > 1:
+        ends.append(float(flight.apogee_time))
+    history = np.asarray(flight.acceleration.source, dtype=float)
+    ascent = history[history[:, 0] <= min(ends, default=np.inf)]
+    if not len(ascent):
+        return {}
+    time, peak = ascent[np.argmax(ascent[:, 1])]
+    return {
+        "max_acceleration_m_s2": _result_number(peak),
+        "max_acceleration_time_s": _result_number(time),
+    }
+
+
+def summarize_flight(flight: Flight, *, loads: bool = True) -> dict[str, Any]:
     """Extract JSON-compatible metrics for the simulated interval only.
 
     Missing apogee/impact events are None, not RocketPy's zero sentinels. ASL
     refers to sea level; AGL is relative to the environment's launch elevation.
+    ``loads=False`` skips acceleration, which evaluates the whole flight again.
     """
     apogee_reached = len(flight.apogee_state) > 1
     landed = len(flight.impact_state) > 1
@@ -521,6 +555,8 @@ def summarize_flight(flight: Flight) -> dict[str, Any]:
         "max_altitude_agl_m": _result_number(maximum_altitude - flight.env.elevation),
         "max_speed_m_s": _result_number(flight.max_speed),
         "max_speed_time_s": _result_number(flight.max_speed_time),
+        **_rail_exit(flight),
+        **(_ascent_acceleration(flight) if loads else {}),
         "impact_x_m": _result_number(flight.x_impact) if landed else None,
         "impact_y_m": _result_number(flight.y_impact) if landed else None,
         "impact_speed_m_s": _result_number(np.linalg.norm(flight.impact_state[3:6]))

@@ -37,6 +37,23 @@ The same options work with a `.uarc` design and `--design`, or with a raw
 `SimulationConfig` without `--design`. Each settings file replaces the matching
 object under `flight` for this run. The source file stays unchanged.
 
+## Rail exit speed and maximum acceleration
+
+**비행 결과** and `summary` report both values for the nominal flight.
+
+| Field | Meaning |
+| --- | --- |
+| `rail_exit_speed_m_s`, `rail_exit_time_s` | Ground speed and time when the upper rail button leaves the rail. Without rail buttons, the nozzle travels the full rail length. Wind is not subtracted. |
+| `max_acceleration_m_s2`, `max_acceleration_time_s` | Largest acceleration of the airframe relative to the ground, from launch to apogee or the first parachute trigger. An accelerometer reads this vector minus gravity, so its value differs. |
+
+Parachute opening shock is not modelled and is left out. Use a separate estimate
+for recovery loads. UARC does not judge whether a rail exit speed is sufficient;
+compare it with the wind and your launch rules.
+
+Rail exit is `null` when the flight starts from a given state or ends on the
+rail. Runs saved before these fields existed show `—`; rerun them with the same
+input to fill the values. Monte Carlo trials do not record either value.
+
 ## Monte Carlo trials
 
 Set `flight.monte_carlo` to the contents of

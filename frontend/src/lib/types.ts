@@ -316,6 +316,10 @@ export type FlightSummary = {
   max_altitude_agl_m: number;
   max_speed_m_s: number;
   max_speed_time_s: number;
+  rail_exit_speed_m_s?: number | null;
+  rail_exit_time_s?: number | null;
+  max_acceleration_m_s2?: number | null;
+  max_acceleration_time_s?: number | null;
   impact_x_m: number | null;
   impact_y_m: number | null;
   impact_speed_m_s: number | null;
