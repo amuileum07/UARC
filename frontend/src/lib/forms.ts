@@ -123,6 +123,7 @@ export function parseNumericTable(text: string): [number, number][] {
 }
 export const finSectionLabels = {
   square: "평판 사각 단면",
+  rounded: "평판 · 둥근 앞뒤 가장자리",
   double_wedge: "대칭 이중 쐐기 (다이아몬드)",
   hexagonal: "대칭 육각 베벨 (앞·뒤 모따기)",
   airfoil: "대칭 에어포일·곡면",
@@ -195,6 +196,10 @@ export const fieldLabels: Record<string, string> = {
   wind_north_std_m_s: "북쪽 풍속 표준편차",
   mass_std_pct: "기체 질량 표준편차",
   drag_std_pct: "항력 계수 표준편차",
+  thrust_std_pct: "추력 표준편차",
+  rail_angle_std_deg: "발사각 표준편차",
+  parachute_drag_std_pct: "낙하산 항력 면적 표준편차",
+  parachute_delay_std_s: "낙하산 전개 지연 표준편차",
   thrust_source: "추력",
   nozzle_radius: "노즐 반경",
   nozzle_position: "노즐 위치",
@@ -246,6 +251,8 @@ export const fieldLabels: Record<string, string> = {
 };
 export function fieldUnit(key: string) {
   if (key.endsWith("_std_pct")) return "%";
+  if (key.endsWith("_std_deg")) return "°";
+  if (key.endsWith("_std_s") && !key.endsWith("_m_s")) return "s";
   if (key === "gravity") return "m/s²";
   if (key.includes("inertia")) return "kg·m²";
   if (key === "noise" || key === "pressure" || key === "reference_pressure")

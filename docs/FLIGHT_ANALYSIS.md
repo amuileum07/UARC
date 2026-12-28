@@ -65,13 +65,24 @@ each independent trial.
 | `samples` | 2–500 additional flights. The nominal flight is excluded from all distributions. |
 | `seed` | Integer from 0 through 4294967295. The default is 0. |
 | `wind_east_std_m_s`, `wind_north_std_m_s` | Standard deviations of independent zero-mean normal wind offsets in m/s. Each offset applies at every altitude. |
-| `mass_std_pct` | Relative standard deviation of airframe mass, 0–100%. Inertia scales by the same factor. Airframe CG, motor and propellant stay fixed. |
-| `drag_std_pct` | Relative standard deviation of airframe Cd, 0–100%. One factor multiplies both powered and coasting drag, including automatic models. Parachute drag stays fixed. |
+| `mass_std_pct` | Relative standard deviation of airframe mass, 0–100%. Inertia scales by the same factor. Airframe CG and propellant mass stay fixed. |
+| `drag_std_pct` | Relative standard deviation of airframe Cd, 0–100%. One factor multiplies both powered and coasting drag, including automatic models. Parachutes have their own field. |
+| `thrust_std_pct` | Relative standard deviation of motor thrust, 0–100%. One factor scales the whole curve and the total impulse. Burn time and propellant mass stay fixed. |
+| `rail_angle_std_deg` | Standard deviation of the rail pointing error, 0–15°. It is applied independently about two perpendicular axes, so a vertical rail can lean in any direction. |
+| `parachute_drag_std_pct` | Relative standard deviation of parachute drag area, 0–100%. One factor applies to every parachute. |
+| `parachute_delay_std_s` | Standard deviation of the deployment delay in seconds, 0–60. One normal offset is added to the lag of every parachute. The resulting lag is never below zero. |
 
-Omitted spreads are zero. Each mass and drag multiplier is lognormal with
-mean 1. For a fractional standard deviation `s`, the logarithm has variance
-`log(1 + s²)` and mean equal to minus half that variance. This keeps both
-factors positive. Wind offsets preserve the shape of the existing wind profile.
+Omitted spreads are zero. Each mass, drag, thrust and parachute drag multiplier
+is lognormal with mean 1. For a fractional standard deviation `s`, the logarithm has variance
+`log(1 + s²)` and mean equal to minus half that variance. This keeps every
+factor positive. Wind offsets preserve the shape of the existing wind profile.
+
+The thrust, rail and parachute draws use a separate random stream. Adding them
+does not change the wind, mass and drag draws of an existing seed. The rail
+error has no effect on a flight that starts from a given state. The trials do
+not model a parachute that fails to open, a motor that fails to ignite, or
+burn time variation. Use spreads measured for your own motor, rail and
+parachute. The example values in the interface are starting points only.
 
 UARC draws inputs with a local NumPy generator and builds a fresh RocketPy
 rocket and environment for each trial. The normal solver path retains terrain

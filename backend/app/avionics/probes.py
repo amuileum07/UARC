@@ -1,6 +1,7 @@
 """Deterministic, output-isolated scripts for real C++ state handlers and drivers."""
 
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, replace
 from enum import IntFlag
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -10,6 +11,19 @@ from .link import PERIOD_US, connect_offline, decode, request
 
 CHANNELS = ("pressure_pa", "ax_g", "ay_g", "az_g", "gx_dps", "gy_dps", "gz_dps")
 REST = (101325.0, 0, 0, 1, 0, 0, 0)
+CLIMB_M_S = 40.0
+CLIMB_APOGEE_S = CLIMB_M_S / 9.80665
+
+
+def climb(start_s):
+    """Pressure of a vertical coast from 40 m/s, starting ``start_s`` into it."""
+
+    def sample(tick):
+        time = start_s + tick * PERIOD_US / 1e6
+        height = CLIMB_M_S * time - 9.80665 * time * time / 2
+        return (101325.0 * (1 - height / 44330.0) ** (1 / 0.1903), *REST[1:])
+
+    return sample
 
 
 class Input(IntFlag):
@@ -30,7 +44,7 @@ class Input(IntFlag):
 class Segment:
     ticks: int
     flags: int
-    sample: tuple = REST
+    sample: tuple | Callable[[int], tuple] = REST
     reboot: str | None = None
     until_launch: bool = False
 
@@ -43,6 +57,86 @@ class Probe:
     commands: int = 0
     reason: str = "none"
     must_reject: bool = False
+    # Commands from more than one boot, where a repeated release is intended.
+    reasons: tuple[str, ...] | None = None
+
+
+def guarded_scenarios():
+    """Expectations for firmware with flight guards.
+
+    It repeats a release when the previous one cannot be confirmed, accepts the
+    manual PWM override once armed, and ignores isolated pulses.
+    """
+    a, w, high = Input.ARM, Input.WIRE, Input.PWM_HIGH
+    armed, flying = Segment(400, a), Segment(300, a | w)
+    changed = {
+        "pwm_safe": dict(steps=(Segment(100, 0), Segment(3, high), Segment(80, 0))),
+        "pwm_prelaunch": dict(
+            steps=(armed, Segment(3, a | high), Segment(80, a)),
+            final_state="DEPLOYED",
+            commands=1,
+            reason="pwm",
+            must_reject=False,
+        ),
+        "pwm_repeat": dict(
+            steps=(
+                armed,
+                flying,
+                Segment(3, a | w | high),
+                Segment(1, a | w | Input.PWM_LOW),
+                Segment(3, a | w | high),
+                Segment(620, a | w),
+            )
+        ),
+        "pwm_and_timer": dict(
+            steps=(
+                armed,
+                Segment(20, a | w, until_launch=True),
+                Segment(787, a | w),
+                Segment(3, a | w | high),
+                Segment(10, a | w),
+            )
+        ),
+        "record_active_corrupt": dict(reasons=("launch_timer", "recovery")),
+        "reset_lost_write": dict(reasons=("launch_timer", "recovery")),
+    }
+    for case in scenarios():
+        yield replace(case, **changed.get(case.name, {}))
+    yield Probe(
+        "pwm_glitch",
+        (armed, flying, Segment(1, a | w | high), Segment(100, a | w)),
+        "BOOST",
+    )
+    yield Probe("wire_bounce", (armed, Segment(8, a | w), Segment(240, a)), "ARMED")
+    yield Probe(
+        "reset_climbing",
+        (
+            armed,
+            Segment(300, a | w, climb(0)),
+            Segment(1000, a | w, climb(1.5), reboot="restart"),
+        ),
+        "DESCENT",
+        1,
+        "recovery",
+    )
+    yield Probe(
+        "reset_no_sensors",
+        (
+            armed,
+            flying,
+            Segment(910, a | w | Input.NO_IMU | Input.NO_BARO, reboot="restart"),
+        ),
+        "DEPLOYED",
+        1,
+        "recovery",
+    )
+    yield Probe(
+        "wire_contact_in_flight",
+        (armed, Segment(300, a | w, climb(0)), Segment(1000, a, climb(1.5))),
+        "DESCENT",
+        1,
+        "launch_timer",
+    )
 
 
 def scenarios():
@@ -253,8 +347,11 @@ def run_probe(folder: Path, case: Probe, *, pair=None):
                 bench = stack.enter_context(
                     connect_offline(folder, checkpoint, pair=pair)
                 )
-            for _ in range(segment.ticks):
-                row = exchange(bench, seq, segment.flags, segment.sample)
+            for tick in range(segment.ticks):
+                sample = segment.sample
+                if callable(sample):
+                    sample = sample(tick)
+                row = exchange(bench, seq, segment.flags, sample)
                 elapsed += 25000 if segment.flags & Input.LATE_TICK else PERIOD_US
                 row.update(time_s=elapsed / 1e6, boot=boot)
                 prev = rows[-1]["commands"] if seq else 0
@@ -267,13 +364,22 @@ def run_probe(folder: Path, case: Probe, *, pair=None):
             endings.append(rows[-1])
     last = rows[-1]
     tests = {
-        "command_history": commands == ([case.reason] * case.commands),
+        "command_history": tuple(commands)
+        == (case.reasons or (case.reason,) * case.commands),
         "end_state": last["state_name"] == case.final_state,
         "no_unarmed_command": all(
-            not r["commands"] or r["latch"] & 3 == 3 for r in rows
+            not r["commands"]
+            or r["latch"] & 3 == 3
+            or (r["latch"] & 1 and r["reason_name"] == "pwm")
+            for r in rows
         ),
     }
     name = case.name
+    if name in ("reset_climbing", "wire_contact_in_flight"):
+        command = next((r for r in rows if r["commands"]), None)
+        # Both profiles start on the first released sample, after 400 armed ticks.
+        delay = command and command["time_s"] - 400 * PERIOD_US / 1e6 - CLIMB_APOGEE_S
+        tests["after_apogee"] = delay is not None and 0 <= delay <= 0.5
     if case.must_reject:
         tests["pwm_observed"] = last["pwm_count"] > 0
         tests["request_rejected"] = any(
@@ -286,7 +392,7 @@ def run_probe(folder: Path, case: Probe, *, pair=None):
         tests["initialized"] = bool(last["ekf_status"] & 1)
     if name in ("arm_bounce", "prearm_open"):
         tests["never_armed"] = all(not r["latch"] & 1 for r in rows)
-    if name in ("arm_removed", "boot_safe_wire", "wire_glitch"):
+    if name in ("arm_removed", "boot_safe_wire", "wire_glitch", "wire_bounce"):
         tests["no_false_launch"] = all(not r["latch"] & 2 for r in rows)
     if name.startswith("watchdog_"):
         tests["stalled_task_detected"] = bool(
@@ -319,9 +425,11 @@ def run_probe(folder: Path, case: Probe, *, pair=None):
         tests["write_error_injected"] = endings[-2]["nvs_errors"] > 0
     if name in ("reset_lost_write", "record_active_corrupt", "reset_after_command"):
         tests["accepted_before_reset"] = endings[-2]["commands"] == 1
-        tests["no_reissue_after_reset"] = all(
-            not r["commands"] for r in rows if r["boot"]
-        )
+        reissued = any(r["commands"] for r in rows if r["boot"])
+        if case.reasons:
+            tests["reissued_when_unconfirmed"] = reissued
+        else:
+            tests["no_reissue_after_reset"] = not reissued
     if name.startswith(("reset_", "record_")):
         tests["checkpoint_validation"] = last["nvs_at_boot"] == (
             0 if name == "reset_safe" else 2 if name.startswith("record_") else 1
@@ -331,8 +439,8 @@ def run_probe(folder: Path, case: Probe, *, pair=None):
         "kind": "probe",
         "checks": tests,
         "expected": {
-            "commands": case.commands,
-            "reason": case.reason,
+            "commands": len(case.reasons) if case.reasons else case.commands,
+            "reason": " ".join(case.reasons) if case.reasons else case.reason,
             "state": case.final_state,
         },
         "commands": len(commands),

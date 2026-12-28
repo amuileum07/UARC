@@ -139,6 +139,7 @@ export const en: Record<string, string> = {
   "첫 번째 열은 중복 없이 증가해야 합니다.":
     "The first column must increase without repeats.",
   "평판 사각 단면": "Flat plate, square section",
+  "평판 · 둥근 앞뒤 가장자리": "Flat plate, rounded edges",
   "대칭 이중 쐐기 (다이아몬드)": "Symmetric double wedge (diamond)",
   "대칭 육각 베벨 (앞·뒤 모따기)":
     "Symmetric hexagonal bevel (leading and trailing)",
@@ -795,6 +796,12 @@ export const en: Record<string, string> = {
   "최고 고도": "Maximum altitude",
   "최대 속도": "Maximum speed",
   "레일 이탈 속도": "Rail exit speed",
+  "추력 표준편차": "Thrust standard deviation",
+  "발사각 표준편차": "Launch angle standard deviation",
+  "낙하산 항력 면적 표준편차": "Parachute drag area standard deviation",
+  "낙하산 전개 지연 표준편차": "Parachute delay standard deviation",
+  "추력은 연소 시간을 유지한 채 곡선 전체가 커지거나 작아집니다. 발사각 오차는 레일이 설정한 방향에서 두 직각 방향으로 각각 기우는 각도입니다. 낙하산 오차는 한 번의 비행에서 모든 낙하산에 똑같이 적용합니다. 낙하산이 펴지지 않는 고장은 포함하지 않습니다.":
+    "Thrust scales the whole curve and keeps the burn time. The launch angle error tilts the rail from its set direction about each of two perpendicular axes. The parachute errors apply equally to every parachute in one flight. Parachute failure is not included.",
   "최대 가속도 · 상승 중": "Maximum acceleration · ascent",
   "비행 시간": "Flight time",
   "이 실행은 레일 이탈 속도와 최대 가속도를 저장하기 전 버전의 결과입니다. 동일 입력으로 재실행하면 표시됩니다.":
@@ -922,6 +929,21 @@ export const en: Record<string, string> = {
   "SU2 항력 해제": "Remove SU2 drag",
   "기체 항력": "Airframe drag",
   "항력 계산 방식": "Drag method",
+  "형상 기반 Cd₀ · Mach 0–0.7 (권장)":
+    "Geometry-based Cd₀ · Mach 0–0.7 (recommended)",
+  "발사 안내 부품": "Launch guide",
+  "없음 또는 모름": "None or unknown",
+  "발사 러그 (봉 안내관)": "Launch lug (rod tube)",
+  개수: "Count",
+  바깥지름: "Outer diameter",
+  "동체 표면에서 튀어나온 높이": "Height above the body surface",
+  "핀·동체 간섭": "Fin–body interference",
+  "Mach 0–0.7의 영 받음각 축방향 항력 추정입니다. 마찰·기저 항력에 핀 앞뒤 가장자리, 핀과 동체의 간섭, 발사 안내 부품의 항력을 더합니다. 핀 단면은 핀 부품에서 고르세요. 공개된 비행시험과의 오차는 항력계수로 대략 −15~+25%였습니다.":
+    "Zero-incidence axial drag estimate for Mach 0–0.7. It adds fin edges, fin–body interference and launch guides to friction and base drag. Choose the fin section on the fin component. Against published flight tests, the drag coefficient was off by about −15 to +25%.",
+  "핀 뿌리 필렛, 그 밖의 돌출물과 박리 항력은 포함하지 않습니다. 지원 범위를 넘는 형상·속도는 오류로 중단됩니다.":
+    "Fin root fillets, other protrusions and separation drag are not included. Shapes or speeds outside the supported range stop with an error.",
+  "부품 표면의 등가 모래 거칠기 ks를 반영합니다. 미지정 표면은 일반 도장면(20 µm)으로 가정하며 Ra는 자동 변환하지 않습니다. 실제 비행에서는 설정한 위치·기상의 레이놀즈수를 매 시간 적용합니다.":
+    "Uses the equivalent sand-grain roughness ks of each surface. Surfaces without a value are assumed to have production paint (20 µm); Ra is not converted. In flight, the Reynolds number follows the configured site and weather at every step.",
   "직접 입력 · 측정 곡선": "Direct input · measured curves",
   "형상 기반 Cd₀ · Mach 0–3 예비 추정":
     "Geometry-based Cd₀ · preliminary, Mach 0–3",
@@ -933,8 +955,8 @@ export const en: Record<string, string> = {
     "The legacy Mach 0–0.7 model. It assumes a pointed nose and uncanted fins with a streamlined section. Transonic and supersonic drag are not included.",
   "{0}핀 끝·부품 간섭, 돌출물과 박리 항력은 포함하지 않습니다. 지원 범위를 넘는 형상·속도는 오류로 중단됩니다.":
     "{0}Fin tips, part interference, protrusions and separation drag are not included. Shapes and speeds outside the supported range stop with an error.",
-  "초음속 원뿔 압력 계산은 NASA 기준표와 대조했습니다. 천음속·핀 포함 전체 항력의 독립 실험 검증은 완료되지 않았습니다. ":
-    "The supersonic cone pressure was checked against NASA tables. Transonic drag and total drag with fins have not been validated by independent experiments. ",
+  "초음속 원뿔 압력 계산은 NASA 기준표와 대조했습니다. 전체 항력을 NACA 비행시험과 비교하면 Mach 0.9에서 약 40%, Mach 1.2에서 약 10% 크게 나옵니다. Mach 0.7 이하 비행에는 권장 모델을 쓰세요. ":
+    "Supersonic cone pressure was checked against NASA reference tables. Compared with NACA flight tests, total drag comes out about 40% high at Mach 0.9 and about 10% high at Mach 1.2. For flights up to Mach 0.7, use the recommended model. ",
   "부품 표면의 등가 모래 거칠기 ks를 반영합니다. 미지정 표면은 매끈한 표면으로 가정하며 Ra는 자동 변환하지 않습니다. 실제 비행에서는 설정한 위치·기상의 레이놀즈수를 매 시간 적용합니다.":
     "Uses the equivalent sand roughness ks of each part's surface. Surfaces without a value are assumed smooth, and Ra is not converted. In flight, the Reynolds number follows the configured position and weather at every moment.",
   "받음각 0° · 기준 대기 {0} K · {1} Pa, A = {2} m²":
@@ -1321,8 +1343,8 @@ export const en: Record<string, string> = {
   "품질이 낮은 사면체가 있습니다. 다른 격자 밀도로 계산한 항력과 비교하세요.":
     "Some tetrahedra have low quality. Compare the drag with another mesh density.",
   "아음속 항력 과대평가 주의": "Subsonic drag may be overpredicted",
-  "보트테일이 없는 두 기체를 마하 0.9에서 비교했을 때 기존 SU2 3차원 세밀 격자로 계산한 전체 항력계수가 비행시험값(NACA RM L53I01)보다 32~59% 높았습니다. 최고 마하수가 0.7 이하이고 기체 형상이 맞으면 기존 아음속 모델(subsonic_v1)을 권장합니다.":
-    "For two airframes without a boattail at Mach 0.9, total drag from the original fine 3D SU2 mesh was 32–59% above flight tests (NACA RM L53I01). If the highest Mach number is 0.7 or less and the shape fits, use the legacy subsonic model (subsonic_v1).",
+  "보트테일이 없는 두 기체를 마하 0.9에서 비교했을 때 기존 SU2 3차원 세밀 격자로 계산한 전체 항력계수가 비행시험값(NACA RM L53I01)보다 32~59% 높았습니다. 최고 마하수가 0.7 이하이고 기체 형상이 맞으면 아음속 모델(subsonic_v2)을 권장합니다.":
+    "For two airframes without a boattail at Mach 0.9, total drag from the original fine 3D SU2 mesh was 32–59% above flight tests (NACA RM L53I01). If the highest Mach number is 0.7 or less and the shape fits, use the subsonic model (subsonic_v2).",
   "받음각 0° 전체 항력 · 기준 면적 {0} m²":
     "Total drag at 0° angle of attack · reference area {0} m²",
   "압력 Cd": "Pressure Cd",

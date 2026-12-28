@@ -31,8 +31,41 @@ DragIncrements = Annotated[list[ComponentDrag], Field(max_length=8)]
 IncidenceModel = Literal["off", "niskanen_v1"]
 
 
+DragModel = Literal["subsonic_v1", "subsonic_v2", "compressible_v1"]
+
+
+class LaunchGuide(EngineConfig):
+    """Identical external launch guides, each in undisturbed flow."""
+
+    kind: Literal["rail_button", "launch_lug"] = "rail_button"
+    count: Annotated[int, Field(ge=1, le=8)] = 2
+    diameter_m: Positive = Field(description="Button or outer lug diameter, m.")
+    height_m: Positive | None = Field(
+        default=None,
+        exclude_if=lambda v: v is None,
+        description="Rail button height above the body, m.",
+    )
+
+    @model_validator(mode="after")
+    def button_height(self):
+        if (self.kind == "rail_button") != (self.height_m is not None):
+            raise ValueError(
+                "Rail buttons need a height above the body; launch lugs have none."
+            )
+        return self
+
+
 class AutomaticDrag(EngineConfig):
-    model: Literal["subsonic_v1", "compressible_v1"] = "subsonic_v1"
+    model: DragModel = "subsonic_v1"
+    launch_guide: LaunchGuide | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+
+    @model_validator(mode="after")
+    def supported_guide(self):
+        if self.launch_guide is not None and self.model != "subsonic_v2":
+            raise ValueError("Launch guide drag requires subsonic_v2.")
+        return self
 
 
 MeshLevel = Literal["preview", "standard", "fine"]
@@ -40,7 +73,9 @@ BodyLayers = Literal["off", "SA", "SST"]
 FinSection = Literal["square", "double_wedge", "hexagonal"]
 # Recognized shapes. "airfoil" has curved faces; "beveled" is any other symmetric
 # faceted section. The SU2 mesher needs one of the three FinSection shapes.
-DesignFinSection = Literal["square", "double_wedge", "hexagonal", "airfoil", "beveled"]
+DesignFinSection = Literal[
+    "square", "rounded", "double_wedge", "hexagonal", "airfoil", "beveled"
+]
 MachPoint = Annotated[Number, Field(ge=0.05, le=3)]
 Digest = Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
 
@@ -52,6 +87,16 @@ class DragSurface(EngineConfig):
     wetted_area_m2: Positive
     form_factor: Annotated[Number, Field(ge=1)]
     roughness_m: NonNegative = 0.0
+    edge_cd: NonNegative = Field(
+        default=0.0,
+        exclude_if=lambda v: v == 0,
+        description="Blunt fin edge pressure Cd on the reference area at Mach 0.",
+    )
+    covered_ratio: NonNegative = Field(
+        default=0.0,
+        exclude_if=lambda v: v == 0,
+        description="Fin planform area inside the body / exposed area.",
+    )
 
     @model_validator(mode="after")
     def small_roughness(self):
@@ -254,7 +299,7 @@ class CompressibleGeometry(EngineConfig):
 
 
 class DragGeometry(EngineConfig):
-    model: Literal["subsonic_v1", "compressible_v1"] = "subsonic_v1"
+    model: DragModel = "subsonic_v1"
     reference_radius_m: Positive
     body_length_m: Positive
     nozzle_radius_m: NonNegative = 0.0
@@ -268,6 +313,11 @@ class DragGeometry(EngineConfig):
         exclude_if=lambda v: v == 0,
         description="Pressure Cd of forward-facing diameter increases.",
     )
+    launch_guide_cd: NonNegative = Field(
+        default=0.0,
+        exclude_if=lambda v: v == 0,
+        description="Launch guide Cd on the reference area at Mach 0.",
+    )
     surfaces: Annotated[list[DragSurface], Field(min_length=1, max_length=64)]
     compressible: CompressibleGeometry | None = None
 
@@ -280,6 +330,11 @@ class DragGeometry(EngineConfig):
             raise ValueError("The nozzle exit must be smaller than the body base.")
         if not any(surface.kind == "body" for surface in self.surfaces):
             raise ValueError("Automatic drag requires a body surface.")
+        if self.model != "subsonic_v2" and (
+            self.launch_guide_cd
+            or any(s.edge_cd or s.covered_ratio for s in self.surfaces)
+        ):
+            raise ValueError("Fin edge and launch guide terms require subsonic_v2.")
         if self.model == "compressible_v1" and (
             self.base_radius_m is not None or self.shoulder_cd
         ):
@@ -317,13 +372,19 @@ class DragSample(EngineConfig):
     total_on: NonNegative
     nose_pressure: NonNegative = 0.0
     fin_pressure: NonNegative = 0.0
+    interference: NonNegative = Field(default=0.0, exclude_if=lambda v: v == 0)
+    launch_guide: NonNegative = Field(default=0.0, exclude_if=lambda v: v == 0)
     component_off: NonNegative = Field(default=0.0, exclude_if=lambda v: v == 0)
     component_on: NonNegative = Field(default=0.0, exclude_if=lambda v: v == 0)
 
 
 class DragReport(EngineConfig):
     model: Literal[
-        "subsonic_v1", "compressible_v1", "su2_rans_sa_v1", "su2_rans_body_v1"
+        "subsonic_v1",
+        "subsonic_v2",
+        "compressible_v1",
+        "su2_rans_sa_v1",
+        "su2_rans_body_v1",
     ] = "subsonic_v1"
     reference_area_m2: Positive
     reference_temperature_k: Positive

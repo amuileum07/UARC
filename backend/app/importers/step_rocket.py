@@ -186,7 +186,7 @@ def import_step_rocket(template: RocketDesign, path: Path) -> StepRocketImport:
     try:
         _, report = compile_design(design)
     except ValueError as high_speed_error:
-        design.automatic_drag = AutomaticDrag(model="subsonic_v1")
+        design.automatic_drag = AutomaticDrag(model="subsonic_v2")
         _, report = compile_design(design)
         design.step_airframe.notes.append(
             f"아음속 항력 모델만 적용했습니다. Mach 0.7을 초과하면 중단됩니다. {high_speed_error}"

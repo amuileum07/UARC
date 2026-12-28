@@ -32,6 +32,7 @@ from app.schemas import (
 from app.simulation.engine import (
     build_simulation,
     run_simulation,
+    sample_flight,
     sensor_readings,
     summarize_flight,
 )
@@ -156,6 +157,109 @@ class MonteCarloTests(unittest.TestCase):
                         0.9 * getattr(nominal, key)(*point),
                     )
                 self.assertEqual(config.model_dump_json(), before)
+
+    def test_new_spreads_keep_existing_seeded_draws(self):
+        settings = analysis_design().flight.monte_carlo
+        wider = settings.model_copy(
+            update={
+                "thrust_std_pct": 3.0,
+                "rail_angle_std_deg": 1.0,
+                "parachute_drag_std_pct": 10.0,
+                "parachute_delay_std_s": 0.2,
+            }
+        )
+        fields = ("recovery_seed", "wind_east_offset_m_s", "mass_factor", "drag_factor")
+        for old, new in zip(sample_inputs(settings), sample_inputs(wider), strict=True):
+            for field in fields:
+                self.assertEqual(getattr(old, field), getattr(new, field))
+            self.assertEqual((old.thrust_factor, old.rail_tilt_offset_deg), (1, 0))
+            self.assertNotEqual(new.thrust_factor, 1)
+            self.assertNotEqual(new.rail_side_offset_deg, 0)
+        many = wider.model_copy(update={"samples": 500})
+        draws = list(sample_inputs(many))
+        thrust = np.array([d.thrust_factor for d in draws])
+        self.assertAlmostEqual(thrust.mean(), 1, delta=0.005)
+        self.assertAlmostEqual(thrust.std(), 0.03, delta=0.004)
+        tilt = np.array(
+            [(d.rail_tilt_offset_deg, d.rail_side_offset_deg) for d in draws]
+        )
+        np.testing.assert_allclose(tilt.std(axis=0), 1, atol=0.12)
+        # Reports saved before these inputs existed remain readable.
+        old = {
+            key: value
+            for key, value in draws[0].model_dump().items()
+            if key in {"trial", "wind_north_offset_m_s", *fields}
+        }
+        self.assertEqual(MonteCarloDraw.model_validate(old).parachute_drag_factor, 1)
+
+    def test_rail_offsets_rotate_the_launch_direction_by_the_sampled_angle(self):
+        def direction(flight):
+            i, h = np.radians([flight.inclination, flight.heading])
+            return np.array([np.cos(i) * np.sin(h), np.cos(i) * np.cos(h), np.sin(i)])
+
+        base = dict(trial=1, recovery_seed=0, mass_factor=1.0, drag_factor=1.0)
+        base |= dict(wind_east_offset_m_s=0.0, wind_north_offset_m_s=0.0)
+        for inclination, heading in ((90, 0), (85, 350), (60, 120)):
+            flight = FlightConfig(
+                rail_length=1, inclination=inclination, heading=heading
+            )
+            for tilt, side in ((2, 0), (-7, 0), (0, 3), (3, -4), (0, 0)):
+                with self.subTest(inclination=inclination, tilt=tilt, side=side):
+                    draw = MonteCarloDraw(
+                        **base, rail_tilt_offset_deg=tilt, rail_side_offset_deg=side
+                    )
+                    moved = sample_flight(flight, draw)
+                    cosine = direction(flight) @ direction(moved)
+                    self.assertAlmostEqual(
+                        np.degrees(np.arccos(min(cosine, 1))),
+                        np.hypot(tilt, side),
+                        places=5,
+                    )
+                    self.assertLessEqual(moved.inclination, 90)
+                    if not side and inclination + tilt <= 90:
+                        self.assertAlmostEqual(moved.inclination, inclination + tilt)
+
+    def test_thrust_and_parachute_factors_change_only_their_inputs(self):
+        config, _ = compile_payload(design_payload())
+        config.rocket.parachutes[0].lag = 0.5
+        before = config.model_dump_json()
+        base = dict(trial=1, recovery_seed=0, mass_factor=1.0, drag_factor=1.0)
+        base |= dict(wind_east_offset_m_s=0.0, wind_north_offset_m_s=0.0)
+        draw = MonteCarloDraw(
+            **base,
+            thrust_factor=1.1,
+            parachute_drag_factor=0.8,
+            parachute_delay_offset_s=-2.0,
+        )
+        nominal, _ = build_simulation(config)
+        sampled, _ = build_simulation(config, draw=draw)
+        for time in (0.02, 0.4, 0.95):
+            self.assertAlmostEqual(
+                sampled.motor.thrust(time), 1.1 * nominal.motor.thrust(time)
+            )
+            self.assertAlmostEqual(
+                sampled.motor.total_mass(time), nominal.motor.total_mass(time)
+            )
+        self.assertEqual(sampled.motor.burn_time, nominal.motor.burn_time)
+        chute, original = sampled.parachutes[0], nominal.parachutes[0]
+        self.assertAlmostEqual(chute.cd_s, 0.8 * original.cd_s)
+        self.assertEqual((original.lag, chute.lag), (0.5, 0))
+        self.assertEqual(config.model_dump_json(), before)
+        # Reshaped and clipped curves scale from the values actually flown.
+        for change in (
+            {"reshape_thrust_curve": (1.5, 80.0)},
+            {"burn_time": (0.1, 0.8)},
+        ):
+            with self.subTest(change=change):
+                config.motor = config.motor.model_copy(update=change)
+                nominal, _ = build_simulation(config)
+                sampled, _ = build_simulation(config, draw=draw)
+                self.assertAlmostEqual(
+                    sampled.motor.total_impulse, 1.1 * nominal.motor.total_impulse
+                )
+                self.assertAlmostEqual(
+                    sampled.motor.burn_out_time, nominal.motor.burn_out_time
+                )
 
     def test_zero_spread_matches_nominal_terrain_flight(self):
         config, _ = compile_payload(design_payload())

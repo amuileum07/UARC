@@ -114,7 +114,7 @@ def su2_report(design: RocketDesign) -> DragReport:
         warnings.append(
             "SU2 can overestimate subsonic drag even without a boattail. At Mach 0.9, "
             "the original 3D fine-mesh total Cd was 32–59% above measurements for the two square-base "
-            "bodies in NACA RM L53I01. For flights up to Mach 0.7, prefer subsonic_v1 "
+            "bodies in NACA RM L53I01. For flights up to Mach 0.7, prefer subsonic_v2 "
             "when it supports the airframe."
         )
     if layered:

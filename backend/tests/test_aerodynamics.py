@@ -253,6 +253,107 @@ class AerodynamicsTests(unittest.TestCase):
             with self.subTest(fineness=fineness, ratio=ratio):
                 self.assertAlmostEqual(cd, measured, delta=0.018)
 
+    def test_detailed_subsonic_terms_match_hand_calculation(self):
+        payload = automatic_payload()
+        legacy = compile_payload(payload)[0].rocket.automatic_drag
+        payload["automatic_drag"] = {
+            "model": "subsonic_v2",
+            "launch_guide": {
+                "kind": "rail_button",
+                "count": 2,
+                "diameter_m": 0.01,
+                "height_m": 0.008,
+            },
+        }
+        smooth = {"name": "smooth", "roughness_m": 0}
+        for part in payload["components"][:3]:
+            part["surface_finish"] = {
+                **smooth,
+                "roughness_type": "equivalent_sand_grain",
+            }
+        area = math.pi * 0.025**2
+        blunt = 4 * 0.002 * 0.08 / area
+        for section, edge in (
+            ("square", 0.7568),
+            ("rounded", 0.3568),
+            ("airfoil", 0.0),
+        ):
+            payload["components"][2]["fin_section"] = section
+            geometry = compile_payload(payload)[0].rocket.automatic_drag
+            old = drag_coefficients(legacy, 0.3, 3e5)
+            new = drag_coefficients(geometry, 0.3, 3e5)
+            blunt_face = 1 + 0.3**2 / 4 + 0.3**4 / 40
+            fin = next(s for s in geometry.surfaces if s.kind == "fin")
+            cf = skin_friction(3e5 * fin.length_m / 0.05, fin.length_m, 0)
+            streamlined = cf * fin.wetted_area_m2 / area * fin.form_factor
+            covered = 0.12 * 0.025 / ((0.12 + 0.05) / 2 * 0.08)
+            with self.subTest(section=section):
+                self.assertAlmostEqual(new.fin_pressure, edge * blunt * blunt_face)
+                self.assertAlmostEqual(
+                    new.interference, (streamlined + new.fin_pressure) * covered
+                )
+                self.assertAlmostEqual(
+                    new.launch_guide, 0.8 * 2 * 0.01 * 0.008 / area * blunt_face
+                )
+                self.assertAlmostEqual(
+                    new.total_off,
+                    old.total_off
+                    + new.fin_pressure
+                    + new.interference
+                    + new.launch_guide,
+                )
+
+    def test_detailed_model_defaults_and_rejects_misplaced_inputs(self):
+        payload = automatic_payload()
+        saved = SimulationConfig.model_validate(
+            compile_payload(payload)[0].model_dump()
+        ).model_dump_json()
+        for key in ("edge_cd", "covered_ratio", "launch_guide"):
+            self.assertNotIn(key, saved)
+        payload["automatic_drag"] = {"model": "subsonic_v2"}
+        config, report = compile_payload(payload)
+        for surface in config.rocket.automatic_drag.surfaces:
+            self.assertEqual(surface.roughness_m, 20e-6)
+        notes = " ".join(report["aerodynamics"]["notes"])
+        self.assertIn("20 um", notes)
+        self.assertIn("Launch guides are not entered", notes)
+        encoded = config.model_dump_json()
+        self.assertEqual(
+            encoded, SimulationConfig.model_validate_json(encoded).model_dump_json()
+        )
+        lug = {"kind": "launch_lug", "count": 1, "diameter_m": 0.005}
+        for drag in (
+            {"model": "subsonic_v1", "launch_guide": lug},
+            {"model": "subsonic_v2", "launch_guide": {**lug, "height_m": 0.01}},
+            {"model": "subsonic_v2", "launch_guide": {**lug, "kind": "rail_button"}},
+        ):
+            payload["automatic_drag"] = drag
+            with self.subTest(drag=drag), self.assertRaises(ValidationError):
+                compile_payload(payload)
+
+    def test_detailed_model_is_closer_to_published_flights(self):
+        """Independent of the constants: tracked altitudes and team altimeters."""
+        from scripts.validate_subsonic_drag import alpha_flights, team_flights
+
+        rows = [r for r in alpha_flights() if r["ks_um"] == 20]
+        error = {
+            model: math.sqrt(
+                sum(r[f"{model}_error_percent"] ** 2 for r in rows) / len(rows)
+            )
+            for model in ("subsonic_v1", "subsonic_v2")
+        }
+        self.assertGreater(error["subsonic_v1"], 30)
+        self.assertLess(error["subsonic_v2"], 17)
+        teams, check = team_flights()
+        # RocketPy's own six-degree-of-freedom result for the same constant Cd.
+        self.assertAlmostEqual(check["Bella Lui, Cd 0.43"], 460.5, delta=3)
+        for row in teams:
+            with self.subTest(row=row):
+                self.assertLess(
+                    abs(row["subsonic_v2_error_percent"]),
+                    abs(row["subsonic_v1_error_percent"]),
+                )
+
     def test_flare_adds_shoulder_drag_and_reference_uses_the_largest_radius(self):
         payload = self.tailed(0.03)
         payload["components"][-1]["surface"]["rocket_radius"] = 0.03

@@ -1,5 +1,7 @@
 import { t, translateMessage } from "../../lib/i18n";
 import { ConfigFields } from "../../components/ConfigFields";
+import { NumberField } from "../../components/Fields";
+import type { LaunchGuide } from "../../lib/types";
 import { useWorkspace } from "../../workspace";
 import { ComponentDragEditor } from "./DesignTables";
 import { Su2Results } from "./Su2Controls";
@@ -46,10 +48,76 @@ function IncidenceDragEditor() {
   );
 }
 
+const LAUNCH_GUIDES: Record<string, LaunchGuide> = {
+  rail_button: {
+    kind: "rail_button",
+    count: 2,
+    diameter_m: 0.011,
+    height_m: 0.01,
+  },
+  launch_lug: { kind: "launch_lug", count: 1, diameter_m: 0.005 },
+};
+
+function LaunchGuideEditor() {
+  const { design, edit } = useWorkspace();
+  const guide = design.automatic_drag?.launch_guide ?? null;
+  const path = ["automatic_drag", "launch_guide"];
+  const millimeters = (value: number) => Number((value * 1000).toPrecision(10));
+  return (
+    <>
+      <label className="field">
+        {t("발사 안내 부품")}
+        <select
+          value={guide?.kind ?? "none"}
+          onChange={(event) =>
+            edit(path, LAUNCH_GUIDES[event.target.value] ?? null)
+          }
+        >
+          <option value="none">{t("없음 또는 모름")}</option>
+          <option value="rail_button">{t("레일 버튼")}</option>
+          <option value="launch_lug">{t("발사 러그 (봉 안내관)")}</option>
+        </select>
+      </label>
+      {guide && (
+        <>
+          <label className="field">
+            {t("개수")}
+            <select
+              value={guide.count ?? 2}
+              onChange={(event) =>
+                edit([...path, "count"], Number(event.target.value))
+              }
+            >
+              {[1, 2, 3, 4, 5, 6, 7, 8].map((count) => (
+                <option key={count}>{count}</option>
+              ))}
+            </select>
+          </label>
+          <NumberField
+            label={t("바깥지름")}
+            unit="mm"
+            value={millimeters(guide.diameter_m)}
+            onChange={(value) => edit([...path, "diameter_m"], value / 1000)}
+          />
+          {guide.kind !== "launch_lug" && (
+            <NumberField
+              label={t("동체 표면에서 튀어나온 높이")}
+              unit="mm"
+              value={millimeters(guide.height_m ?? 0)}
+              onChange={(value) => edit([...path, "height_m"], value / 1000)}
+            />
+          )}
+        </>
+      )}
+    </>
+  );
+}
+
 export function DragEditor() {
   const w = useWorkspace();
   const automatic = w.design.automatic_drag != null;
   const highSpeed = w.design.automatic_drag?.model === "compressible_v1";
+  const detailed = w.design.automatic_drag?.model === "subsonic_v2";
   const report =
     w.previewState === "ready" && w.preview?.design === w.design
       ? w.preview.result.mass_properties.aerodynamics
@@ -86,13 +154,18 @@ export function DragEditor() {
             const model = event.target.value;
             w.edit(
               ["automatic_drag"],
-              model === "subsonic_v1" || model === "compressible_v1"
+              model === "subsonic_v1" ||
+                model === "subsonic_v2" ||
+                model === "compressible_v1"
                 ? { model }
                 : null,
             );
           }}
         >
           <option value="manual">{t("직접 입력 · 측정 곡선")}</option>
+          <option value="subsonic_v2">
+            {t("형상 기반 Cd₀ · Mach 0–0.7 (권장)")}
+          </option>
           <option value="compressible_v1">
             {t("형상 기반 Cd₀ · Mach 0–3 예비 추정")}
           </option>
@@ -110,6 +183,12 @@ export function DragEditor() {
                 "Mach 0–3의 영 받음각 축방향 항력 추정입니다. 원뿔형 노즈 (길이/직경 3–10), 동일 직경의 연속 동체, 사다리꼴 핀 3·4개를 지원합니다. 핀은 양 끝이 뾰족한 대칭 쐐기 단면을 가정하며, 두께/시위는 전체 폭에서 5% 이하, 중간 시위선 후퇴각은 ±10° 이내여야 합니다. 핀 질량·3D 형상은 평판 근사이므로, 실제 다듬은 핀은 부품의 실측 질량을 입력하세요.",
               )}
             </p>
+          ) : detailed ? (
+            <p className="muted">
+              {t(
+                "Mach 0–0.7의 영 받음각 축방향 항력 추정입니다. 마찰·기저 항력에 핀 앞뒤 가장자리, 핀과 동체의 간섭, 발사 안내 부품의 항력을 더합니다. 핀 단면은 핀 부품에서 고르세요. 공개된 비행시험과의 오차는 항력계수로 대략 −15~+25%였습니다.",
+              )}
+            </p>
           ) : (
             <p className="muted">
               {t(
@@ -117,19 +196,28 @@ export function DragEditor() {
               )}
             </p>
           )}
+          {detailed && <LaunchGuideEditor />}
           <p className="muted">
-            {t(
-              "{0}핀 끝·부품 간섭, 돌출물과 박리 항력은 포함하지 않습니다. 지원 범위를 넘는 형상·속도는 오류로 중단됩니다.",
-              highSpeed &&
-                t(
-                  "초음속 원뿔 압력 계산은 NASA 기준표와 대조했습니다. 천음속·핀 포함 전체 항력의 독립 실험 검증은 완료되지 않았습니다. ",
-                ),
-            )}
+            {detailed
+              ? t(
+                  "핀 뿌리 필렛, 그 밖의 돌출물과 박리 항력은 포함하지 않습니다. 지원 범위를 넘는 형상·속도는 오류로 중단됩니다.",
+                )
+              : t(
+                  "{0}핀 끝·부품 간섭, 돌출물과 박리 항력은 포함하지 않습니다. 지원 범위를 넘는 형상·속도는 오류로 중단됩니다.",
+                  highSpeed &&
+                    t(
+                      "초음속 원뿔 압력 계산은 NASA 기준표와 대조했습니다. 전체 항력을 NACA 비행시험과 비교하면 Mach 0.9에서 약 40%, Mach 1.2에서 약 10% 크게 나옵니다. Mach 0.7 이하 비행에는 권장 모델을 쓰세요. ",
+                    ),
+                )}
           </p>
           <p className="muted">
-            {t(
-              "부품 표면의 등가 모래 거칠기 ks를 반영합니다. 미지정 표면은 매끈한 표면으로 가정하며 Ra는 자동 변환하지 않습니다. 실제 비행에서는 설정한 위치·기상의 레이놀즈수를 매 시간 적용합니다.",
-            )}
+            {detailed
+              ? t(
+                  "부품 표면의 등가 모래 거칠기 ks를 반영합니다. 미지정 표면은 일반 도장면(20 µm)으로 가정하며 Ra는 자동 변환하지 않습니다. 실제 비행에서는 설정한 위치·기상의 레이놀즈수를 매 시간 적용합니다.",
+                )
+              : t(
+                  "부품 표면의 등가 모래 거칠기 ks를 반영합니다. 미지정 표면은 매끈한 표면으로 가정하며 Ra는 자동 변환하지 않습니다. 실제 비행에서는 설정한 위치·기상의 레이놀즈수를 매 시간 적용합니다.",
+                )}
           </p>
           {report ? (
             <>
@@ -187,7 +275,11 @@ export function DragEditor() {
                       <th scope="col">{t("마찰")}</th>
                       <th scope="col">{t("형상 보정")}</th>
                       {highSpeed && <th scope="col">{t("노즈 압력")}</th>}
-                      {highSpeed && <th scope="col">{t("핀 압력")}</th>}
+                      {(highSpeed || detailed) && (
+                        <th scope="col">{t("핀 압력")}</th>
+                      )}
+                      {detailed && <th scope="col">{t("핀·동체 간섭")}</th>}
+                      {detailed && <th scope="col">{t("발사 안내 부품")}</th>}
                       {!!w.design.component_drag?.length && (
                         <th scope="col">{t("추가 · 연소 후")}</th>
                       )}
@@ -203,8 +295,14 @@ export function DragEditor() {
                         {highSpeed && (
                           <td>{sample.nose_pressure?.toFixed(4)}</td>
                         )}
-                        {highSpeed && (
+                        {(highSpeed || detailed) && (
                           <td>{sample.fin_pressure?.toFixed(4)}</td>
+                        )}
+                        {detailed && (
+                          <td>{(sample.interference ?? 0).toFixed(4)}</td>
+                        )}
+                        {detailed && (
+                          <td>{(sample.launch_guide ?? 0).toFixed(4)}</td>
                         )}
                         {!!w.design.component_drag?.length && (
                           <td>{(sample.component_off ?? 0).toFixed(4)}</td>

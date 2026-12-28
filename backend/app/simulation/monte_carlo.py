@@ -13,7 +13,12 @@ from app.schemas import (
     MonteCarloTrial,
     SimulationConfig,
 )
-from app.simulation.engine import build_simulation, run_simulation, summarize_flight
+from app.simulation.engine import (
+    build_simulation,
+    run_simulation,
+    sample_flight,
+    summarize_flight,
+)
 
 
 def _factor(std_pct: float, normal: float) -> float:
@@ -24,8 +29,11 @@ def _factor(std_pct: float, normal: float) -> float:
 
 def sample_inputs(settings: MonteCarloConfig) -> Iterator[MonteCarloDraw]:
     rng = np.random.default_rng(settings.seed)
+    # A separate stream keeps wind, mass and drag draws of existing seeds unchanged.
+    extra = np.random.default_rng((settings.seed, 1))
     for trial in range(1, settings.samples + 1):
         east, north, mass, drag = rng.standard_normal(4)
+        thrust, tilt, side, canopy, delay = extra.standard_normal(5)
         yield MonteCarloDraw(
             trial=trial,
             recovery_seed=int(rng.integers(2**32)),
@@ -33,6 +41,12 @@ def sample_inputs(settings: MonteCarloConfig) -> Iterator[MonteCarloDraw]:
             wind_north_offset_m_s=float(north * settings.wind_north_std_m_s) + 0.0,
             mass_factor=_factor(settings.mass_std_pct, mass),
             drag_factor=_factor(settings.drag_std_pct, drag),
+            thrust_factor=_factor(settings.thrust_std_pct, thrust),
+            rail_tilt_offset_deg=float(tilt * settings.rail_angle_std_deg) + 0.0,
+            rail_side_offset_deg=float(side * settings.rail_angle_std_deg) + 0.0,
+            parachute_drag_factor=_factor(settings.parachute_drag_std_pct, canopy),
+            parachute_delay_offset_s=float(delay * settings.parachute_delay_std_s)
+            + 0.0,
         )
 
 
@@ -76,7 +90,8 @@ def _run_trial(config: SimulationConfig, draw: MonteCarloDraw) -> MonteCarloTria
     np.random.seed(draw.recovery_seed)
     rocket, environment = build_simulation(config, draw=draw)
     summary = summarize_flight(
-        run_simulation(rocket, environment, config.flight), loads=False
+        run_simulation(rocket, environment, sample_flight(config.flight, draw)),
+        loads=False,
     )
     return MonteCarloTrial(
         **draw.model_dump(),

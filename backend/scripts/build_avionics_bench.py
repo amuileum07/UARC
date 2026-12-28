@@ -64,6 +64,10 @@ SOURCES = [
 ]
 
 
+# Present only in firmware revisions that carry the flight guards.
+GUARDS = ("include/flight_guards.h", "src/flight_guards.cpp")
+
+
 def stage(firmware: Path, target: Path, *, offline=False, candidate=False) -> str:
     firmware, target = firmware.resolve(), target.resolve()
     if (
@@ -87,6 +91,13 @@ def stage(firmware: Path, target: Path, *, offline=False, candidate=False) -> st
         files.update(
             {"src/mc06_pwm.cpp", "src/watchdog_health.cpp", "src/persistent_store.cpp"}
         )
+    guarded = [(firmware / name).is_file() for name in GUARDS]
+    if any(guarded):
+        if not all(guarded):
+            raise FileNotFoundError("Incomplete flight guard sources.")
+        if not offline:
+            raise ValueError("Guarded firmware is supported only by offline tests.")
+        files.update(GUARDS)
     if candidate and not offline:
         raise ValueError("Candidates are restricted to offline tests.")
     if (
@@ -153,11 +164,17 @@ def stage(firmware: Path, target: Path, *, offline=False, candidate=False) -> st
             r"^\s*-DFLIGHT_PHYSICAL_DEPLOY_OUTPUT=([01])\s*$", ini, re.M
         )
         injection = re.findall(
-            r"^constexpr bool kEnableBenchInjection = (true|false);", header, re.M
+            r"^constexpr bool kEnableBenchInjection = "
+            r"(true|false|!kPhysicalDeployOutputEnabled);",
+            header,
+            re.M,
         )
+        if physical == ["1"] and injection == ["!kPhysicalDeployOutputEnabled"]:
+            injection = ["false"]
         audit = {
             "original_source_id": original.hexdigest(),
             "source_files": len(files),
+            "flight_guards": all(guarded),
             "original_build_options": ini.splitlines(),
             "physical_output": physical == ["1"] if len(physical) == 1 else None,
             "test_input": injection == ["true"] if len(injection) == 1 else None,

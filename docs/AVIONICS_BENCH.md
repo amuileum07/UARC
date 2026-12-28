@@ -171,6 +171,28 @@ bench configuration only. It cannot establish production FreeRTOS deadlines,
 real sensor timing, actuator response, watchdog recovery, storage, radio
 performance or flight readiness. The tested firmware's `serviceTvc()` is empty.
 
+## Firmware with flight guards
+
+A firmware tree that contains `include/flight_guards.h` and
+`src/flight_guards.cpp` is built and tested as the original variant. The
+builder records `flight_guards: true`, and some expectations change because the
+guarded firmware prefers a repeated release to a missing one:
+
+| Test | Unguarded expectation | Guarded expectation |
+| --- | --- | --- |
+| `record_active_corrupt`, `reset_lost_write` | No release after the reboot | Release again when the earlier one cannot be confirmed |
+| `pwm_prelaunch` | Rejected | Accepted once armed, as a manual override |
+| `pwm_safe`, `pwm_repeat`, `pwm_and_timer` | One long pulse is a request | Three long pulses in a row are a request |
+| `combined_gap` | Immediate emergency release | Release inside the normal apogee window |
+
+Seven tests run only for guarded firmware: a lone PWM pulse, a bouncing launch
+wire, a reboot while climbing, a reboot without sensors, launch-wire contact in
+flight, permanent loss of both sensors, and a barometer that reports an endless
+climb. The last one checks the 2 s limit on waiting past the 4 s timer. If you
+change either firmware constant, update `GUARD_TIMER_S` and `GUARD_HOLD_S` in
+`backend/app/avionics/assessment.py`. Results with these expectations cannot be
+compared one to one with an earlier `original` or `candidate` report.
+
 ## Regression tests
 
 ```powershell

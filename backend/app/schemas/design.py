@@ -132,7 +132,7 @@ class SurfaceDesign(MaterialComponent):
         if self.fin_section is not None:
             if not self.surface.surface_type.endswith("_fins"):
                 raise ValueError("fin_section applies only to fin surfaces.")
-            if self.fin_section != "square" and not isinstance(
+            if self.fin_section not in ("square", "rounded") and not isinstance(
                 self.surface, TrapezoidalFinsConfig
             ):
                 raise ValueError(

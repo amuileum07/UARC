@@ -17,6 +17,8 @@ from app.simulation.engine import (
     build_simulation,
     configured_sensors,
     run_simulation,
+    sample_flight,
+    sample_parachutes,
     summarize_flight,
 )
 
@@ -430,11 +432,13 @@ def verify_flight(config: SimulationConfig, loop: ControlLoop, *, draw=None) -> 
     # Flight evaluates the discrete controller before the parachute trigger at
     # each node. Only the bench decision can open the simulated parachute.
     rocket.parachutes.clear()
-    options = config.rocket.parachutes[0].model_dump(
+    body = config.rocket if draw is None else sample_parachutes(config.rocket, draw)
+    options = body.parachutes[0].model_dump(
         exclude={"trigger", "sampling_rate", "noise"}
     )
     rocket.add_parachute(trigger=commanded, sampling_rate=RATE, **options)
-    settings = config.flight.model_copy(update={"time_overshoot": True})
+    launch = config.flight if draw is None else sample_flight(config.flight, draw)
+    settings = launch.model_copy(update={"time_overshoot": True})
     ground = (
         ground_samples(config.flight.sensors, environment)
         if loop.bench.offline and loop.armed

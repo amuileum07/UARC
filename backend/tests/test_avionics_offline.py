@@ -27,7 +27,14 @@ from app.avionics.link import (
     decode,
 )
 from app.avionics.nodes import sensor_kinematics
-from app.avionics.probes import REST, Input, exchange, run_probe, scenarios
+from app.avionics.probes import (
+    REST,
+    Input,
+    exchange,
+    guarded_scenarios,
+    run_probe,
+    scenarios,
+)
 from app.avionics.replay import frames, replay, sd_frames, sd_records
 
 CRITERIA = Criteria.model_validate_json(
@@ -334,6 +341,44 @@ class AcceptanceTests(unittest.TestCase):
         checks = assess(result, rows, CRITERIA, fault="imu_gap")["checks"]
         self.assertFalse(checks["imu_detected"])
         self.assertTrue(checks["imu_recovered"])
+
+    def test_guarded_expectations_extend_the_original_suite(self):
+        original = {case.name: case for case in scenarios()}
+        guarded = {case.name: case for case in guarded_scenarios()}
+        self.assertLess(set(original), set(guarded))
+        changed = {k for k, case in original.items() if guarded[k] != case}
+        self.assertEqual(
+            changed,
+            {
+                "pwm_safe",
+                "pwm_prelaunch",
+                "pwm_repeat",
+                "pwm_and_timer",
+                "record_active_corrupt",
+                "reset_lost_write",
+            },
+        )
+
+    def test_guarded_firmware_must_not_release_early_without_sensors(self):
+        result, rows = fixture()
+        result["command_minus_apogee_s"] = -1.1
+        plain = assess(result, rows, CRITERIA, fault="combined_gap")["checks"]
+        self.assertNotIn("apogee_window", plain)
+        guarded = assess(result, rows, CRITERIA, fault="combined_gap", guards=True)
+        self.assertFalse(guarded["checks"]["apogee_window"])
+
+    def test_permanent_faults_do_not_recover(self):
+        lost = fault_transform("combined_loss")
+        for tick in (300, 5000):
+            flags, _ = lost(WARMUP + tick, 0, REST)
+            self.assertTrue(flags & Input.NO_IMU and flags & Input.NO_BARO)
+        climb = fault_transform("baro_false_climb")
+        pressures = [
+            climb(WARMUP + tick, 0, REST)[1][0] for tick in (299, 300, 301, 900)
+        ]
+        self.assertEqual(pressures[0], pressures[1])
+        self.assertGreater(pressures[1], pressures[2])
+        self.assertGreater(pressures[2], pressures[3])
 
     def test_failure_not_dropped_from_monte_carlo(self):
         group = stats(

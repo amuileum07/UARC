@@ -1,0 +1,344 @@
+{
+  "alpha_flights": [
+    {
+      "model_rocket": "Type A",
+      "ks_um": 0.0,
+      "measured_cd": 0.975,
+      "subsonic_v1": 0.482,
+      "subsonic_v1_error_percent": -50.6,
+      "subsonic_v2": 1.195,
+      "subsonic_v2_error_percent": 22.6
+    },
+    {
+      "model_rocket": "Type A",
+      "ks_um": 20.0,
+      "measured_cd": 0.975,
+      "subsonic_v1": 0.482,
+      "subsonic_v1_error_percent": -50.6,
+      "subsonic_v2": 1.195,
+      "subsonic_v2_error_percent": 22.6
+    },
+    {
+      "model_rocket": "Type A",
+      "ks_um": 60.0,
+      "measured_cd": 0.975,
+      "subsonic_v1": 0.542,
+      "subsonic_v1_error_percent": -44.4,
+      "subsonic_v2": 1.269,
+      "subsonic_v2_error_percent": 30.2
+    },
+    {
+      "model_rocket": "Type B",
+      "ks_um": 0.0,
+      "measured_cd": 0.781,
+      "subsonic_v1": 0.468,
+      "subsonic_v1_error_percent": -40.0,
+      "subsonic_v2": 0.853,
+      "subsonic_v2_error_percent": 9.2
+    },
+    {
+      "model_rocket": "Type B",
+      "ks_um": 20.0,
+      "measured_cd": 0.781,
+      "subsonic_v1": 0.468,
+      "subsonic_v1_error_percent": -40.0,
+      "subsonic_v2": 0.853,
+      "subsonic_v2_error_percent": 9.2
+    },
+    {
+      "model_rocket": "Type B",
+      "ks_um": 60.0,
+      "measured_cd": 0.781,
+      "subsonic_v1": 0.542,
+      "subsonic_v1_error_percent": -30.6,
+      "subsonic_v2": 0.943,
+      "subsonic_v2_error_percent": 20.7
+    },
+    {
+      "model_rocket": "Type C",
+      "ks_um": 0.0,
+      "measured_cd": 0.65,
+      "subsonic_v1": 0.465,
+      "subsonic_v1_error_percent": -28.4,
+      "subsonic_v2": 0.557,
+      "subsonic_v2_error_percent": -14.2
+    },
+    {
+      "model_rocket": "Type C",
+      "ks_um": 20.0,
+      "measured_cd": 0.65,
+      "subsonic_v1": 0.465,
+      "subsonic_v1_error_percent": -28.4,
+      "subsonic_v2": 0.557,
+      "subsonic_v2_error_percent": -14.2
+    },
+    {
+      "model_rocket": "Type C",
+      "ks_um": 60.0,
+      "measured_cd": 0.65,
+      "subsonic_v1": 0.542,
+      "subsonic_v1_error_percent": -16.6,
+      "subsonic_v2": 0.651,
+      "subsonic_v2_error_percent": 0.2
+    },
+    {
+      "model_rocket": "Up-Rated",
+      "ks_um": 0.0,
+      "measured_cd": 0.421,
+      "subsonic_v1": 0.403,
+      "subsonic_v1_error_percent": -4.4,
+      "subsonic_v2": 0.477,
+      "subsonic_v2_error_percent": 13.3
+    },
+    {
+      "model_rocket": "Up-Rated",
+      "ks_um": 20.0,
+      "measured_cd": 0.421,
+      "subsonic_v1": 0.403,
+      "subsonic_v1_error_percent": -4.4,
+      "subsonic_v2": 0.477,
+      "subsonic_v2_error_percent": 13.3
+    },
+    {
+      "model_rocket": "Up-Rated",
+      "ks_um": 60.0,
+      "measured_cd": 0.421,
+      "subsonic_v1": 0.488,
+      "subsonic_v1_error_percent": 16.0,
+      "subsonic_v2": 0.578,
+      "subsonic_v2_error_percent": 37.4
+    }
+  ],
+  "naca_rm_l53i01": [
+    {
+      "afterbody_l_d": 1.78,
+      "base_ratio": 1.0,
+      "measured_cd": 0.25,
+      "subsonic_v1": 0.244,
+      "subsonic_v2": 0.266
+    },
+    {
+      "afterbody_l_d": 1.78,
+      "base_ratio": 0.7,
+      "measured_cd": 0.167,
+      "subsonic_v1": 0.178,
+      "subsonic_v2": 0.201
+    },
+    {
+      "afterbody_l_d": 1.78,
+      "base_ratio": 0.438,
+      "measured_cd": 0.137,
+      "subsonic_v1": 0.15,
+      "subsonic_v2": 0.173
+    },
+    {
+      "afterbody_l_d": 5.0,
+      "base_ratio": 1.0,
+      "measured_cd": 0.277,
+      "subsonic_v1": 0.264,
+      "subsonic_v2": 0.287
+    },
+    {
+      "afterbody_l_d": 5.0,
+      "base_ratio": 0.7,
+      "measured_cd": 0.205,
+      "subsonic_v1": 0.202,
+      "subsonic_v2": 0.225
+    },
+    {
+      "afterbody_l_d": 5.0,
+      "base_ratio": 0.438,
+      "measured_cd": 0.155,
+      "subsonic_v1": 0.172,
+      "subsonic_v2": 0.195
+    }
+  ],
+  "compressible_v1_near_sonic": [
+    {
+      "afterbody_l_d": 1.78,
+      "mach": 0.9,
+      "measured_cd": 0.25,
+      "compressible_v1": 0.359,
+      "of_which_base": 0.225,
+      "error_percent": 43.4
+    },
+    {
+      "afterbody_l_d": 1.78,
+      "mach": 1.05,
+      "measured_cd": 0.361,
+      "compressible_v1": 0.421,
+      "of_which_base": 0.238,
+      "error_percent": 16.6
+    },
+    {
+      "afterbody_l_d": 1.78,
+      "mach": 1.2,
+      "measured_cd": 0.339,
+      "compressible_v1": 0.37,
+      "of_which_base": 0.208,
+      "error_percent": 9.1
+    },
+    {
+      "afterbody_l_d": 5.0,
+      "mach": 0.9,
+      "measured_cd": 0.277,
+      "compressible_v1": 0.392,
+      "of_which_base": 0.225,
+      "error_percent": 41.6
+    },
+    {
+      "afterbody_l_d": 5.0,
+      "mach": 1.05,
+      "measured_cd": 0.38,
+      "compressible_v1": 0.453,
+      "of_which_base": 0.238,
+      "error_percent": 19.3
+    },
+    {
+      "afterbody_l_d": 5.0,
+      "mach": 1.2,
+      "measured_cd": 0.361,
+      "compressible_v1": 0.401,
+      "of_which_base": 0.208,
+      "error_percent": 11.0
+    }
+  ],
+  "team_flights": [
+    {
+      "rocket": "NDRT 2020",
+      "measured_apogee_m": 1316.7,
+      "fin_section": "square",
+      "fin_thickness_mm": 3.17,
+      "ks_um": 0.0,
+      "subsonic_v1_m": 1643.6,
+      "subsonic_v1_error_percent": 24.8,
+      "subsonic_v2_m": 1472.6,
+      "subsonic_v2_error_percent": 11.8
+    },
+    {
+      "rocket": "NDRT 2020",
+      "measured_apogee_m": 1316.7,
+      "fin_section": "square",
+      "fin_thickness_mm": 3.17,
+      "ks_um": 20.0,
+      "subsonic_v1_m": 1601.4,
+      "subsonic_v1_error_percent": 21.6,
+      "subsonic_v2_m": 1437.6,
+      "subsonic_v2_error_percent": 9.2
+    },
+    {
+      "rocket": "NDRT 2020",
+      "measured_apogee_m": 1316.7,
+      "fin_section": "square",
+      "fin_thickness_mm": 3.17,
+      "ks_um": 60.0,
+      "subsonic_v1_m": 1538.3,
+      "subsonic_v1_error_percent": 16.8,
+      "subsonic_v2_m": 1384.2,
+      "subsonic_v2_error_percent": 5.1
+    },
+    {
+      "rocket": "NDRT 2020",
+      "measured_apogee_m": 1316.7,
+      "fin_section": "rounded",
+      "fin_thickness_mm": 3.17,
+      "ks_um": 0.0,
+      "subsonic_v1_m": 1643.6,
+      "subsonic_v1_error_percent": 24.8,
+      "subsonic_v2_m": 1536.3,
+      "subsonic_v2_error_percent": 16.7
+    },
+    {
+      "rocket": "NDRT 2020",
+      "measured_apogee_m": 1316.7,
+      "fin_section": "rounded",
+      "fin_thickness_mm": 3.17,
+      "ks_um": 20.0,
+      "subsonic_v1_m": 1601.4,
+      "subsonic_v1_error_percent": 21.6,
+      "subsonic_v2_m": 1496.7,
+      "subsonic_v2_error_percent": 13.7
+    },
+    {
+      "rocket": "NDRT 2020",
+      "measured_apogee_m": 1316.7,
+      "fin_section": "rounded",
+      "fin_thickness_mm": 3.17,
+      "ks_um": 60.0,
+      "subsonic_v1_m": 1538.3,
+      "subsonic_v1_error_percent": 16.8,
+      "subsonic_v2_m": 1437.5,
+      "subsonic_v2_error_percent": 9.2
+    },
+    {
+      "rocket": "Bella Lui",
+      "measured_apogee_m": 458.97,
+      "fin_section": "square",
+      "fin_thickness_mm": 3.0,
+      "ks_um": 20.0,
+      "subsonic_v1_m": 473.3,
+      "subsonic_v1_error_percent": 3.1,
+      "subsonic_v2_m": 455.9,
+      "subsonic_v2_error_percent": -0.7
+    },
+    {
+      "rocket": "Bella Lui",
+      "measured_apogee_m": 458.97,
+      "fin_section": "square",
+      "fin_thickness_mm": 5.0,
+      "ks_um": 20.0,
+      "subsonic_v1_m": 473.2,
+      "subsonic_v1_error_percent": 3.1,
+      "subsonic_v2_m": 448.4,
+      "subsonic_v2_error_percent": -2.3
+    },
+    {
+      "rocket": "Bella Lui",
+      "measured_apogee_m": 458.97,
+      "fin_section": "rounded",
+      "fin_thickness_mm": 3.0,
+      "ks_um": 20.0,
+      "subsonic_v1_m": 473.3,
+      "subsonic_v1_error_percent": 3.1,
+      "subsonic_v2_m": 461.9,
+      "subsonic_v2_error_percent": 0.6
+    },
+    {
+      "rocket": "Bella Lui",
+      "measured_apogee_m": 458.97,
+      "fin_section": "rounded",
+      "fin_thickness_mm": 5.0,
+      "ks_um": 20.0,
+      "subsonic_v1_m": 473.2,
+      "subsonic_v1_error_percent": 3.1,
+      "subsonic_v2_m": 458.1,
+      "subsonic_v2_error_percent": -0.2
+    },
+    {
+      "rocket": "Bella Lui",
+      "measured_apogee_m": 458.97,
+      "fin_section": "airfoil",
+      "fin_thickness_mm": 3.0,
+      "ks_um": 20.0,
+      "subsonic_v1_m": 473.3,
+      "subsonic_v1_error_percent": 3.1,
+      "subsonic_v2_m": 467.5,
+      "subsonic_v2_error_percent": 1.9
+    },
+    {
+      "rocket": "Bella Lui",
+      "measured_apogee_m": 458.97,
+      "fin_section": "airfoil",
+      "fin_thickness_mm": 5.0,
+      "ks_um": 20.0,
+      "subsonic_v1_m": 473.2,
+      "subsonic_v1_error_percent": 3.1,
+      "subsonic_v2_m": 467.3,
+      "subsonic_v2_error_percent": 1.8
+    }
+  ],
+  "integrator_check_m": {
+    "Bella Lui, Cd 0.43": 461.2,
+    "NDRT 2020, Cd 0.44": 1315.1
+  }
+}

@@ -30,6 +30,8 @@ test("sensor edits preserve other instruments and clear the last recorder", () =
   );
   assert.equal(fieldUnit("mass_std_pct"), "%");
   assert.equal(fieldUnit("wind_north_std_m_s"), "m/s");
+  assert.equal(fieldUnit("rail_angle_std_deg"), "°");
+  assert.equal(fieldUnit("parachute_delay_std_s"), "s");
 });
 
 test("landing plot excludes missing events and keeps equal east/north scales", () => {

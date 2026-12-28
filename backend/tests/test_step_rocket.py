@@ -242,7 +242,7 @@ class StepRocketTests(unittest.TestCase):
         )
         self.assertAlmostEqual(parts["nose"].surface.base_radius, 0.032)
         self.assertAlmostEqual(parts["fins-1"].surface.rocket_radius, 0.025)
-        self.assertEqual(result.mass_properties.aerodynamics.model, "subsonic_v1")
+        self.assertEqual(result.mass_properties.aerodynamics.model, "subsonic_v2")
         self.assertTrue(any("0.7" in n for n in d.step_airframe.notes))
         self.assertTrue(any("0.01% 미만" in n for n in d.step_airframe.notes))
         # The body tube was replaced, so only the independent joint survives.
@@ -297,7 +297,7 @@ class StepRocketTests(unittest.TestCase):
                     np.interp(grid, x[:, 0], x[:, 1]), naca, atol=0.02
                 )
                 self.assertEqual(
-                    result.mass_properties.aerodynamics.model, "subsonic_v1"
+                    result.mass_properties.aerodynamics.model, "subsonic_v2"
                 )
         with self.assertRaisesRegex(ValueError, "근사 단면"):
             exterior(result.design)

@@ -185,7 +185,7 @@ physical envelopes. Full equations, comparison tables and raw audit data are in
   wave-drag hierarchy (`Von Kármán < LV-Haack < Ogive < Parabolic << Conical`
   at `Mach 1.05`), with `1.0–3.0%` `standard`-vs-`fine` mesh sensitivity in
   transonic/supersonic flow. Subsonic SU2 drag is **32–59% too high** at Mach 0.9
-  on the square-base bodies of NACA RM L53I01; prefer `subsonic_v1` below
+  on the square-base bodies of NACA RM L53I01; prefer `subsonic_v2` below
   Mach 0.7. Flight callbacks adjust compressible turbulent skin friction
   dynamically for local altitude Reynolds number `Re_D(t)` and
   equivalent sand-grain roughness `ks`.
@@ -204,6 +204,11 @@ physical envelopes. Full equations, comparison tables and raw audit data are in
   wedges (`≤ 0.68%`) and Herrin & Dutton `Mach 2.46` cylindrical base drag
   (`−0.37%`); transonic joins and 2D strip fins remain preliminary estimates
   without 3D fin-body interference.
+- **Detailed subsonic model (`subsonic_v2`, Mach 0–0.7, recommended):** adds fin
+  edges, fin–body interference and launch guides. Four Estes flight-test
+  variants are matched within −14 to +23% on Cd (`subsonic_v1`: −51 to −4%).
+  Apogee error is −2 to +2% for one student rocket and +9 to +14% for another.
+  See [the comparison](./docs/AERODYNAMICS.md#comparison-with-flights).
 - **Subsonic preliminary model (`subsonic_v1`, Mach 0–0.7):** pointed-nose,
   equal-radius cylindrical bodies with thin streamlined trapezoidal or
   elliptical fins (`−0.8%` to `−1.5%` finless and `±6.6–10.0%` finned vs

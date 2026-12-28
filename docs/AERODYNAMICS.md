@@ -5,6 +5,7 @@ Select the model in **로켓 전체 → 기체 항력 → 항력 계산 방식**
 | Model | Range | Geometry |
 | --- | --- | --- |
 | Manual (`automatic_drag: null`) | Defined by the input curve | Existing design capabilities |
+| `subsonic_v2` (recommended below Mach 0.7) | Mach 0–0.7 | `subsonic_v1` plus fin edges, fin–body interference and launch guides |
 | `subsonic_v1` | Mach 0–0.7 | Existing pointed-nose / streamlined-fin estimate |
 | `compressible_v1` | Mach 0–3 | Conical nose; optional thin sharp double-wedge trapezoidal fins |
 | `su2_rans_sa_v1` (`su2_drag`) | Mach 0.05–3 (up to solved table `max_mach`) | Converted [whole-rocket STEP](./STEP_ROCKET_KO.md) exterior (all supported pointed nose shapes; 3–16 radial fins with `square`, `double_wedge`, or `hexagonal` section), closed base, zero incidence |
@@ -838,6 +839,94 @@ the [flight correction](#angle-of-attack-in-flight).
 
 The report separates skin friction, form-factor additions and base drag. Total
 Cd0 is their sum. There is no fitted match to another simulator's results.
+
+## Detailed subsonic model (`subsonic_v2`): equations and sources
+
+`subsonic_v2` keeps every `subsonic_v1` relation above and adds three terms that
+the older model leaves out. Saved designs keep their model, so earlier results
+do not change. All coefficients are on `A_ref = π R²`; `q0/q = 1 + M²/4 + M⁴/40`
+scales the pressure on blunt faces.
+
+1. **Fin edges.** `Cd_edge = K · n t s / A_ref · q0/q`, with thickness `t` and
+   exposed semi-span `s`. TR-11 (Figs. 38–40, `t/c = 0.0625`) gives fin Cd on the planform
+   area of 0.0563 (square), 0.0313 (rounded) and 0.0090 (streamlined). The
+   difference from the streamlined fin, moved to the frontal area, is `K = 0.757`
+   for `square` and `0.357` for `rounded`. Wedge, hexagonal and airfoil sections
+   use `K = 0`; `beveled` uses the rounded value and says so in the notes.
+2. **Fin–body interference.** TR-11 Eq. 21 applies the fin drag coefficient to the
+   fin area hidden inside the body:
+   `Cd_int = (Cd_fin + Cd_edge) · C_root R_mount / S_fin`. The Mandell/DATCOM form
+   quoted by Box, Bishop & Hunt, *Estimating the dynamic and aerodynamic parameters
+   of passively controlled high power rockets for flight simulation* (2009), Eq. 44,
+   uses the same area. Root
+   fillets can lower this term; no published value was found, so none is applied.
+3. **Launch guides.** `Cd = K N A_front / A_ref · q0/q`. Rail buttons use `K = 0.80`
+   on diameter × height and launch lugs `K = 0.74` on the full outer disc. Both
+   are Hoerner's values for protrusions on a wall, as quoted in the
+   [OpenRocket technical documentation](https://openrocket.info/documentation.html).
+   Enter them under **발사 안내 부품**; without them the notes say the drag is missing.
+
+A surface without a measured `ks` is assumed to have production paint, `ks = 20 µm`
+(Hoerner, p. 5-3), instead of the smooth surface of `subsonic_v1`.
+
+### Comparison with flights
+
+[validate_subsonic_drag.py](../backend/scripts/validate_subsonic_drag.py) reproduces every
+number below; [the retained results](validation/subsonic_drag_audit.json) also list
+smooth and 60 µm surfaces. No constant was adjusted to these flights.
+
+**Model rockets.** TR-11, pp. 42–46: Cd back-calculated from tracked altitudes of
+Estes Alpha variants at 25–34 m/s, averaged over a few flights each. This is the
+same report as the fin-edge constants, but a separate measurement.
+
+| Variant | Fin section | Flight Cd | `subsonic_v1` | `subsonic_v2` |
+| --- | --- | ---: | ---: | ---: |
+| Type A | Square | 0.975 | 0.482 (−51%) | 1.195 (+23%) |
+| Type B | Rounded | 0.781 | 0.468 (−40%) | 0.853 (+9%) |
+| Type C | Streamlined | 0.650 | 0.465 (−28%) | 0.557 (−14%) |
+| Up-Rated | Streamlined, boattail | 0.421 | 0.403 (−4%) | 0.477 (+13%) |
+
+**Student rockets.** Inputs and barometric apogees published with
+[RocketPy's flight examples](https://docs.rocketpy.org/), flown here without wind. The same
+integrator with RocketPy's constant Cd gives 461 m and 1315 m; RocketPy gives
+460.5 m and 1293 m.
+
+| Rocket | Measured | Assumed | `subsonic_v1` | `subsonic_v2` |
+| --- | ---: | --- | ---: | ---: |
+| Notre Dame 2020 | 1316.7 m | 3.2 mm fins, sanded (rounded) edges | +21.6% | +13.7% |
+| Notre Dame 2020 | 1316.7 m | Same fins, square edges | +21.6% | +9.2% |
+| Bella Lui | 459.0 m | Fin thickness 3–5 mm, any section | +3.1% | −2.3 to +1.9% |
+
+The Notre Dame apogee is still too high: matching it needs a constant Cd near 0.44, while
+`subsonic_v2` gives about 0.29 and the team's own wind-tunnel test gave 0.30. Wind,
+launch angle, finish and motor scatter are not separated from drag here.
+
+**Sharp thin fins.** On the six NACA RM L53I01 bodies above, `subsonic_v2` is 0.010–0.040
+higher than the test, where `subsonic_v1` is within about 0.02. The interference
+term is therefore too large for thin, sharp metal fins.
+
+In short: expect roughly −15 to +25% on Cd. `subsonic_v2` is clearly better for
+flat-plate fins and exposed launch guides, and slightly conservative for polished
+airframes. Import a measured curve when one is available.
+
+### Why Mach 0.7–1.05 is not extended yet
+
+`compressible_v1` was compared with the two square-base NACA bodies, using a cone
+of equal fineness and unswept fins of equal area as stand-ins:
+
+| Afterbody `L/D` | Mach | Measured Cd | `compressible_v1` | Of which base | Difference |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1.78 | 0.90 | 0.250 | 0.359 | 0.225 | +43% |
+| 1.78 | 1.05 | 0.361 | 0.421 | 0.238 | +17% |
+| 1.78 | 1.20 | 0.339 | 0.370 | 0.208 | +9% |
+| 5.00 | 0.90 | 0.277 | 0.392 | 0.225 | +42% |
+| 5.00 | 1.05 | 0.380 | 0.453 | 0.238 | +19% |
+| 5.00 | 1.20 | 0.361 | 0.401 | 0.208 | +11% |
+
+The base term causes most of the excess at Mach 0.9. These bodies are the only finned
+free-flight totals collected here. Refitting the base drag to them would leave
+nothing to check the result against, so the model is unchanged. A second set of
+transonic measurements with base pressure is needed first.
 
 ## Weather, preview and numerical domain
 

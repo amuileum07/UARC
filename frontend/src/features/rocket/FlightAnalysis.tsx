@@ -13,6 +13,10 @@ const EXAMPLE_MONTE_CARLO: MonteCarloConfig = {
   wind_north_std_m_s: 0.5,
   mass_std_pct: 2,
   drag_std_pct: 5,
+  thrust_std_pct: 3,
+  rail_angle_std_deg: 1,
+  parachute_drag_std_pct: 10,
+  parachute_delay_std_s: 0.2,
 };
 
 export function FlightAnalysis() {
@@ -40,6 +44,11 @@ export function FlightAnalysis() {
             <p className="muted">
               {t(
                 "처음 표시되는 표준편차는 예시입니다. 각 방향의 바람은 모든 고도에서 같은 양만큼 바뀝니다. 질량은 모터를 제외하며, 관성도 같은 비율로 변합니다.",
+              )}
+            </p>
+            <p className="muted">
+              {t(
+                "추력은 연소 시간을 유지한 채 곡선 전체가 커지거나 작아집니다. 발사각 오차는 레일이 설정한 방향에서 두 직각 방향으로 각각 기우는 각도입니다. 낙하산 오차는 한 번의 비행에서 모든 낙하산에 똑같이 적용합니다. 낙하산이 펴지지 않는 고장은 포함하지 않습니다.",
               )}
             </p>
             <ConfigFields

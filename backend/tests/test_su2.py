@@ -315,7 +315,7 @@ class Su2SchemaAndDragTests(unittest.TestCase):
                     warnings = [n for n in notes if "NACA RM L53I01" in n]
                     self.assertEqual(len(warnings), int(subsonic))
                     if subsonic:
-                        for text in ("Mach 0.9", "32–59%", "subsonic_v1", "Mach 0.7"):
+                        for text in ("Mach 0.9", "32–59%", "subsonic_v2", "Mach 0.7"):
                             self.assertIn(text, warnings[0])
                     self.assertEqual(
                         any("boattail is overestimated" in n for n in notes), has_tail

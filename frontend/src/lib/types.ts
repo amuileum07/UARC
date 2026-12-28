@@ -20,7 +20,8 @@ export type AssemblyCheck = {
 };
 
 export type AutomaticDrag = {
-  model?: "subsonic_v1" | "compressible_v1";
+  model?: "subsonic_v1" | "subsonic_v2" | "compressible_v1";
+  launch_guide?: LaunchGuide | null;
 };
 
 export type BodySolution = {
@@ -166,12 +167,13 @@ export type DragFin = {
 };
 
 export type DragGeometry = {
-  model?: "subsonic_v1" | "compressible_v1";
+  model?: "subsonic_v1" | "subsonic_v2" | "compressible_v1";
   reference_radius_m: number;
   body_length_m: number;
   nozzle_radius_m?: number;
   base_radius_m?: number | null;
   shoulder_cd?: number;
+  launch_guide_cd?: number;
   surfaces: Array<DragSurface>;
   compressible?: CompressibleGeometry | null;
 };
@@ -179,6 +181,7 @@ export type DragGeometry = {
 export type DragReport = {
   model?:
     | "subsonic_v1"
+    | "subsonic_v2"
     | "compressible_v1"
     | "su2_rans_sa_v1"
     | "su2_rans_body_v1";
@@ -203,6 +206,8 @@ export type DragSample = {
   total_on: number;
   nose_pressure?: number;
   fin_pressure?: number;
+  interference?: number;
+  launch_guide?: number;
   component_off?: number;
   component_on?: number;
 };
@@ -214,6 +219,8 @@ export type DragSurface = {
   wetted_area_m2: number;
   form_factor: number;
   roughness_m?: number;
+  edge_cd?: number;
+  covered_ratio?: number;
 };
 
 export type DriverInstall = {
@@ -429,6 +436,13 @@ export type JointConfig = {
   angle_limits_deg?: [number, number] | null;
 };
 
+export type LaunchGuide = {
+  kind?: "rail_button" | "launch_lug";
+  count?: number;
+  diameter_m: number;
+  height_m?: number | null;
+};
+
 export type LibraryInventory = {
   directory: string;
   installed: Array<LibraryRelease>;
@@ -584,6 +598,10 @@ export type MonteCarloConfig = {
   drag_std_pct?: number;
   samples: number;
   seed?: number;
+  thrust_std_pct?: number;
+  rail_angle_std_deg?: number;
+  parachute_drag_std_pct?: number;
+  parachute_delay_std_s?: number;
   measurements?: MeasurementEstimate | null;
 };
 
@@ -603,6 +621,11 @@ export type MonteCarloTrial = {
   wind_north_offset_m_s: number;
   mass_factor: number;
   drag_factor: number;
+  thrust_factor?: number;
+  rail_tilt_offset_deg?: number;
+  rail_side_offset_deg?: number;
+  parachute_drag_factor?: number;
+  parachute_delay_offset_s?: number;
   termination_reason: "impact" | "apogee" | "time_limit" | "stopped";
   apogee_agl_m: number | null;
   impact_x_m: number | null;
@@ -974,6 +997,7 @@ export type SurfaceDesign = {
   thickness: number;
   fin_section?:
     | "square"
+    | "rounded"
     | "double_wedge"
     | "hexagonal"
     | "airfoil"

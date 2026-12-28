@@ -43,9 +43,14 @@ FAULTS = (
     "imu_intermittent",
 )
 
+# Only firmware with flight guards defines a time limit for these cases.
+GUARD_FAULTS = ("combined_loss", "baro_false_climb")
+GUARD_TIMER_S = 4.0
+GUARD_HOLD_S = 2.0
+
 
 def fault_transform(name):
-    if name not in FAULTS:
+    if name not in FAULTS + GUARD_FAULTS:
         raise ValueError("Unknown virtual sensor scenario.")
     history = deque(maxlen=21)
     frozen = filtered = None
@@ -68,6 +73,13 @@ def fault_transform(name):
             sample = (sample[0], *sample[1:3], 30.0, 2500.0, *sample[5:])
         elif name == "imu_intermittent" and tick >= 0 and tick % 10 == 0:
             flags |= Input.NO_IMU
+        elif name == "combined_loss" and tick >= 300:
+            flags |= Input.NO_IMU | Input.NO_BARO
+        elif name == "baro_false_climb" and tick >= 300:
+            # About 20 m/s of apparent climb that never ends.
+            if frozen is None:
+                frozen = tuple(sample)
+            sample = (frozen[0] - 1.2 * (tick - 300), *sample[1:])
         elif 300 <= tick < 400:
             if frozen is None:
                 frozen = tuple(sample)
@@ -84,9 +96,10 @@ def fault_transform(name):
     return transform
 
 
-def assess(result, rows, criteria: Criteria, *, fault=None):
+def assess(result, rows, criteria: Criteria, *, fault=None, guards=False):
     """Check every tick. A deliberate fault has its own detection expectation."""
     armed = result["scenario"] != "unarmed"
+    emergency = fault == "combined_gap" and not guards
     active = rows[WARMUP:]
     command = next((r for r in rows if r["commands"]), None)
     keys = (
@@ -133,11 +146,15 @@ def assess(result, rows, criteria: Criteria, *, fault=None):
             and command["reason_name"]
             in (
                 ("sensor_failure",)
-                if fault == "combined_gap"
+                if emergency
+                else ("sensor_failure", "launch_timer")
+                if fault == "combined_loss"
+                else ("launch_timer",)
+                if fault == "baro_false_climb"
                 else ("launch_timer", "velocity_apogee")
             )
         )
-        if criteria.require_firmware_landing:
+        if criteria.require_firmware_landing and fault not in GUARD_FAULTS:
             checks["firmware_landed"] = states[-1] == "LANDED"
             touchdown = result["diagnostics"].get("touchdown_s")
             if touchdown is not None:
@@ -148,7 +165,12 @@ def assess(result, rows, criteria: Criteria, *, fault=None):
         offset = result["command_minus_apogee_s"]
         # Record emergency timing separately. The nominal apogee window does
         # not define when emergency recovery should occur.
-        if fault != "combined_gap":
+        if fault == "baro_false_climb":
+            checks["bounded_hold"] = bool(
+                command
+                and abs(command["time_s"] - GUARD_TIMER_S - GUARD_HOLD_S) <= 0.02
+            )
+        elif not emergency:
             checks["apogee_window"] = (
                 offset is not None
                 and criteria.earliest_offset_s <= offset <= criteria.latest_offset_s
@@ -202,13 +224,17 @@ def assess(result, rows, criteria: Criteria, *, fault=None):
                 checks[label + "_held_invalid"] = len(window) == 100 and all(
                     not r["sensor_status"] & bit for r in window[-10:]
                 )
+        elif fault == "combined_loss":
+            checks[label + "_detected"] = not any(
+                r["sensor_status"] & bit for r in active[400:]
+            )
         else:
             checks[label + "_healthy"] = all(r["sensor_status"] & bit for r in active)
     if fault == "saturation":
         checks["clamped"] = len(active) > 45 and all(
             r["az_g"] == 16 and r["gx_dps"] == 2000 for r in active[40:46]
         )
-    if fault == "combined_gap":
+    if emergency:
         checks["dual_fault_at_acceptance"] = bool(
             command
             and not command["sensor_status"] & 5

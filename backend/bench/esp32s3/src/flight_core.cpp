@@ -39,6 +39,9 @@ namespace simulated {
 #include "../shim/Arduino.h"
 #endif
 #include "app_state.cpp"
+#if __has_include("flight_guards.cpp")
+#include "flight_guards.cpp"
+#endif
 #include "crc32.cpp"
 #include "deploy.cpp"
 #include "vertical_ekf.cpp"

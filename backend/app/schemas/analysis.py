@@ -115,6 +115,11 @@ class MonteCarloConfig(Dispersion):
 
     samples: SampleCount
     seed: Seed = 0
+    thrust_std_pct: Annotated[NonNegative, Field(le=100)] = 0.0
+    # Pointing error about each of two perpendicular axes of the rail.
+    rail_angle_std_deg: Annotated[NonNegative, Field(le=15)] = 0.0
+    parachute_drag_std_pct: Annotated[NonNegative, Field(le=100)] = 0.0
+    parachute_delay_std_s: Annotated[NonNegative, Field(le=60)] = 0.0
     measurements: MeasurementEstimate | None = Field(
         default=None, exclude_if=lambda v: v is None
     )
@@ -127,6 +132,12 @@ class MonteCarloDraw(EngineConfig):
     wind_north_offset_m_s: Number
     mass_factor: Positive
     drag_factor: Positive
+    # Defaults keep reports saved before these inputs readable.
+    thrust_factor: Positive = 1.0
+    rail_tilt_offset_deg: Number = 0.0
+    rail_side_offset_deg: Number = 0.0
+    parachute_drag_factor: Positive = 1.0
+    parachute_delay_offset_s: Number = 0.0
 
 
 class MonteCarloTrial(MonteCarloDraw):

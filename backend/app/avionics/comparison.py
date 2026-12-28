@@ -22,6 +22,13 @@ NAMES = {
     "imu_gap": "IMU 갱신 중단",
     "baro_gap": "기압계 갱신 중단",
     "combined_gap": "두 센서 갱신 중단",
+    "combined_loss": "두 센서 완전 상실",
+    "baro_false_climb": "끝나지 않는 거짓 상승",
+    "pwm_glitch": "외부 PWM 잡음",
+    "wire_bounce": "발사 와이어 튐",
+    "reset_climbing": "상승 중 재부팅",
+    "reset_no_sensors": "재부팅 후 센서 없음",
+    "wire_contact_in_flight": "비행 중 와이어 접촉",
     "imu_frozen": "IMU 값 고정",
     "baro_frozen": "기압계 값 고정",
     "sensor_lag": "센서 지연 100 ms",
@@ -95,7 +102,9 @@ def p0_evidence(rows):
     reset = {}
     for name in ("reset_after_command", "record_active_corrupt", "reset_lost_write"):
         item = indexed.get(name, {})
-        reset[name] = item.get("commands_per_boot") == [1, 0] and item.get(
+        # A guarded firmware repeats the release if the record was lost.
+        repeats = "reissued_when_unconfirmed" in item.get("checks", {})
+        reset[name] = item.get("commands_per_boot") == [1, int(repeats)] and item.get(
             "passed", False
         )
     frozen = {}

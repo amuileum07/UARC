@@ -19,11 +19,11 @@ from app.schemas import MonteCarloConfig, SensorSuite
 from app.schemas.radio import RADIO_SETTINGS
 from app.simulation.monte_carlo import sample_inputs
 
-from .assessment import FAULTS, Criteria, assess, fault_transform
+from .assessment import FAULTS, GUARD_FAULTS, Criteria, assess, fault_transform
 from .firmware_sensors import SensorPair
 from .flight import WARMUP, ControlLoop, check_input, verify_flight
 from .link import connect_offline
-from .probes import run_probe, scenarios
+from .probes import guarded_scenarios, run_probe, scenarios
 from .report import render_report
 
 
@@ -145,7 +145,8 @@ def run_flight(
     finally:
         np.random.set_state(rng)
     rows = loop.rows
-    record = assess(result, rows, criteria, fault=fault)
+    guards = bool(manifest["audit"].get("flight_guards"))
+    record = assess(result, rows, criteria, fault=fault, guards=guards)
     record.update(
         flight_sensors=vars(pair) if pair else None,
         name=name,
@@ -248,7 +249,8 @@ def run_suite(args):
         )
 
     for key, folder in folders.items():
-        for case in scenarios():
+        guarded = manifests[key]["audit"].get("flight_guards")
+        for case in guarded_scenarios() if guarded else scenarios():
             dest = out / key / case.name
             dest.mkdir(parents=True)
             save(key, *run_probe(folder, case, pair=pair), dest)
@@ -264,6 +266,8 @@ def run_suite(args):
     if short:
         flights.insert(1, ("short", short, None, None))
     flights.extend((name, inputs, name, None) for name in FAULTS)
+    if all(m["audit"].get("flight_guards") for m in manifests.values()):
+        flights.extend((name, inputs, name, None) for name in GUARD_FAULTS)
     if settings:
         flights.extend(
             (f"trial_{draw.trial:03d}", inputs, None, draw)

@@ -24,7 +24,11 @@ function designFinSection(design: RocketDesign): FinSection | "" {
       part.surface.surface_type?.endsWith("_fins")
     ) {
       const section = part.fin_section ?? "square";
-      return section === "airfoil" || section === "beveled" ? "" : section;
+      return section === "airfoil" ||
+        section === "beveled" ||
+        section === "rounded"
+        ? ""
+        : section;
     }
   }
   return "square";
@@ -299,7 +303,7 @@ export function Su2Results({
         <p className="notice warning" role="note">
           <strong>{t("아음속 항력 과대평가 주의")}</strong>{" "}
           {t(
-            "보트테일이 없는 두 기체를 마하 0.9에서 비교했을 때 기존 SU2 3차원 세밀 격자로 계산한 전체 항력계수가 비행시험값(NACA RM L53I01)보다 32~59% 높았습니다. 최고 마하수가 0.7 이하이고 기체 형상이 맞으면 기존 아음속 모델(subsonic_v1)을 권장합니다.",
+            "보트테일이 없는 두 기체를 마하 0.9에서 비교했을 때 기존 SU2 3차원 세밀 격자로 계산한 전체 항력계수가 비행시험값(NACA RM L53I01)보다 32~59% 높았습니다. 최고 마하수가 0.7 이하이고 기체 형상이 맞으면 아음속 모델(subsonic_v2)을 권장합니다.",
           )}
         </p>
       )}

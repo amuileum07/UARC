@@ -48,7 +48,7 @@ test("SU2 warns once above any table with subsonic samples, even before preview 
       assert.equal(html.split("NACA RM L53I01").length - 1, expected);
       assert.match(html, /받음각 0° 전체 항력/);
       if (expected) {
-        assert.match(html, /아음속.*32~59%.*subsonic_v1.*<table>/);
+        assert.match(html, /아음속.*32~59%.*subsonic_v2.*<table>/);
       }
     }
   }
@@ -109,7 +109,7 @@ test("flight incidence correction follows the baseline and the saved override", 
       ),
     );
   }
-  const automatic = { automatic_drag: { model: "subsonic_v1" } };
+  const automatic = { automatic_drag: { model: "subsonic_v2" } };
   const su2 = {
     su2_drag: {
       samples: [{ mach: 1.2, cd: 0.4, cd_range: 0.0001, log_rms_density: -6 }],

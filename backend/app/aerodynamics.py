@@ -36,6 +36,21 @@ MAX_MACH = 0.7
 ATTACHED_BOATTAIL_RAD = radians(10)
 
 
+# Blunt-edge pressure Cd on the fin frontal area (thickness x span). TR-11 Fig. 39
+# and the accompanying text give 0.0563, 0.0313 and 0.0090 on the planform area for
+# square, rounded and streamlined sections at thickness/chord 0.0625.
+FIN_EDGE_CD = {
+    "square": (0.0563 - 0.0090) / 0.0625,
+    "rounded": (0.0313 - 0.0090) / 0.0625,
+}
+# Hoerner p. 5-8, quoted by Niskanen (2013): circular pin on a wall, and a protrusion at least twice as long
+# as it is high, both on the frontal area.
+GUIDE_CD = {"rail_button": 0.80, "launch_lug": 0.74}
+# Mass-produced aircraft paint, Hoerner p. 5-3. The same table lists 5 um for the
+# best sprayed paint and 200 um for paint sprayed incorrectly.
+DEFAULT_ROUGHNESS_M = 20e-6
+
+
 def skin_friction(reynolds: float, length: float, roughness: float) -> float:
     """Plate-average turbulent Cf. Re<1e4 uses a finite low-speed floor."""
     smooth = 0.455 / log10(max(reynolds, 1e4)) ** 2.58
@@ -52,25 +67,26 @@ class DragValues:
     base_on: float
     nose_pressure: float = 0.0
     fin_pressure: float = 0.0
+    interference: float = 0.0
+    launch_guide: float = 0.0
 
     @property
     def total_off(self):
-        return (
-            self.skin_friction
-            + self.form
-            + self.base_off
-            + self.nose_pressure
-            + self.fin_pressure
-        )
+        return self._without_base + self.base_off
 
     @property
     def total_on(self):
+        return self._without_base + self.base_on
+
+    @property
+    def _without_base(self):
         return (
             self.skin_friction
             + self.form
-            + self.base_on
             + self.nose_pressure
             + self.fin_pressure
+            + self.interference
+            + self.launch_guide
         )
 
 
@@ -90,6 +106,9 @@ def drag_coefficients(
     diameter = 2 * geometry.reference_radius_m
     reference_area = pi * geometry.reference_radius_m**2
     friction = form = forebody = body_skin = body_skin_at_one = 0.0
+    edges = interference = 0.0
+    # Stagnation / dynamic pressure of isentropic flow. Blunt faces follow it.
+    stagnation = 1 + mach**2 / 4 + mach**4 / 40
     for surface in geometry.surfaces:
         local_re = reynolds * surface.length_m / diameter
         cf = (
@@ -102,6 +121,10 @@ def drag_coefficients(
         skin = cf * surface.wetted_area_m2 / reference_area
         friction += skin
         form += skin * (surface.form_factor - 1)
+        if surface.kind == "fin":
+            edge = surface.edge_cd * stagnation
+            edges += edge
+            interference += (skin * surface.form_factor + edge) * surface.covered_ratio
         if surface.kind == "body":
             forebody += skin * surface.form_factor
             body_skin += skin
@@ -132,6 +155,9 @@ def drag_coefficients(
         form + geometry.shoulder_cd,
         base * base_ratio**1.5,
         base * exposed**1.5,
+        fin_pressure=edges,
+        interference=interference,
+        launch_guide=geometry.launch_guide_cd * stagnation,
     )
 
 
@@ -162,6 +188,7 @@ class DragFunction:
 def compile_drag(design: RocketDesign, components: list[dict], radius: float):
     """Validate the supported outer mold line and derive immutable solver geometry."""
     high_speed = design.automatic_drag.model == "compressible_v1"
+    detailed = design.automatic_drag.model == "subsonic_v2"
     tubes = sorted(
         (c for c in design.components if isinstance(c, BodyTubeDesign)),
         key=lambda c: c.position,
@@ -261,10 +288,15 @@ def compile_drag(design: RocketDesign, components: list[dict], radius: float):
     fin_geometry = []
     patches, notes = [], []
 
-    def add(component, kind, length, area, factor):
+    def add(component, kind, length, area, factor, **terms):
         finish = component.surface_finish
         roughness = 0.0
-        if finish is None:
+        if finish is None and detailed:
+            roughness = min(DEFAULT_ROUGHNESS_M, length / 200)
+            notes.append(
+                f"{component.id}: no measured ks; production paint (20 um) assumed."
+            )
+        elif finish is None:
             notes.append(
                 f"{component.id}: no measured ks; hydraulically smooth assumed."
             )
@@ -283,6 +315,7 @@ def compile_drag(design: RocketDesign, components: list[dict], radius: float):
                 wetted_area_m2=area,
                 form_factor=factor,
                 roughness_m=roughness,
+                **terms,
             )
         )
 
@@ -298,10 +331,10 @@ def compile_drag(design: RocketDesign, components: list[dict], radius: float):
     add(nose, "body", total_length, area, body_factor)
     for fin in fins:
         surface = fin.surface
-        if high_speed and fin.fin_section == "airfoil":
+        if high_speed and fin.fin_section in ("airfoil", "rounded"):
             raise ValueError(
                 f"{fin.id}: Mach 0–3 automatic Cd0 assumes sharp faceted fins, "
-                "not an airfoil section."
+                f"not the {fin.fin_section} section."
             )
         if high_speed:
             if not isinstance(surface, TrapezoidalFinsConfig) or surface.tip_chord <= 0:
@@ -369,12 +402,28 @@ def compile_drag(design: RocketDesign, components: list[dict], radius: float):
             )
         if fin.thickness / chord > 0.1:
             raise ValueError(f"{fin.id}: fin thickness/MAC must be ≤ 0.1.")
+        terms = {}
+        if detailed:
+            section = fin.fin_section or "square"
+            if section == "beveled":
+                section = "rounded"
+                notes.append(
+                    f"{fin.id}: mixed bevel edges use the rounded-edge estimate."
+                )
+            frontal = surface.n * fin.thickness * surface.span
+            terms = {
+                "edge_cd": FIN_EDGE_CD.get(section, 0.0)
+                * frontal
+                / (pi * reference**2),
+                "covered_ratio": surface.root_chord * surface.rocket_radius / planform,
+            }
         add(
             fin,
             "fin",
             chord,
             2 * surface.n * planform,
             1.0 if high_speed else 1 + 2 * fin.thickness / chord,
+            **terms,
         )
     nozzle_radius = 0.0
     if design.motor is not None:
@@ -391,6 +440,17 @@ def compile_drag(design: RocketDesign, components: list[dict], radius: float):
                 "Automatic Cd0 currently requires a nozzle flush with the body base."
             )
         nozzle_radius = motor.nozzle_radius
+    guide = design.automatic_drag.launch_guide
+    guide_cd = 0.0
+    if guide is not None:
+        frontal = (
+            guide.diameter_m * guide.height_m
+            if guide.kind == "rail_button"
+            else pi * guide.diameter_m**2 / 4
+        )
+        guide_cd = GUIDE_CD[guide.kind] * guide.count * frontal / (pi * reference**2)
+    elif detailed:
+        notes.append("Launch guides are not entered, so their drag is not included.")
     compressible = None
     if high_speed:
         from app.compressible_drag import prepare_compressible
@@ -405,6 +465,7 @@ def compile_drag(design: RocketDesign, components: list[dict], radius: float):
             None if isclose(base_radius, reference, rel_tol=1e-7) else base_radius
         ),
         shoulder_cd=shoulder_cd,
+        launch_guide_cd=guide_cd,
         surfaces=patches,
         compressible=compressible,
     )
@@ -482,6 +543,8 @@ def drag_report(
                 total_on=values.total_on + on.at(mach),
                 nose_pressure=values.nose_pressure,
                 fin_pressure=values.fin_pressure,
+                interference=values.interference,
+                launch_guide=values.launch_guide,
             )
         )
     return DragReport(
@@ -495,7 +558,10 @@ def drag_report(
             "Preliminary Cd0: Mach 0–3, conical nose and sharp symmetric double-wedge fins."
             if high_speed
             else "Preliminary Cd0: Mach ≤ 0.7, slender sharp-nosed axisymmetric body.",
-            "Finite-span/sweep pressure interactions, square edges, protuberances, "
+            "Fin edges, fin-body interference and entered launch guides are included. "
+            "Fin fillets, other protuberances and separation are not modeled."
+            if geometry.model == "subsonic_v2"
+            else "Finite-span/sweep pressure interactions, square edges, protuberances, "
             "and separation are not modeled.",
             "Transonic nose rise is calibrated to NACA RM L53K17 L_n/D=3 flight data; scaling to other fineness ratios is unvalidated."
             if high_speed

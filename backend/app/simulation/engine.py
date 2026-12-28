@@ -2,7 +2,19 @@
 
 from collections.abc import Sequence
 from copy import deepcopy
-from math import ceil, floor, isclose, isfinite, sqrt
+from math import (
+    atan2,
+    ceil,
+    cos,
+    degrees,
+    floor,
+    hypot,
+    isclose,
+    isfinite,
+    radians,
+    sin,
+    sqrt,
+)
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -584,6 +596,64 @@ def summarize_flight(flight: Flight, *, loads: bool = True) -> dict[str, Any]:
     return FlightSummary.model_validate(summary).model_dump(mode="json")
 
 
+def sample_flight(flight: FlightConfig, draw: MonteCarloDraw) -> FlightConfig:
+    """Point the rail along a sampled direction near the configured one.
+
+    The two offsets rotate the rail within its vertical plane and sideways, so a
+    vertical rail tilts equally in every direction. Changing inclination and
+    heading separately would tilt it along one line only.
+    """
+    tilt, side = radians(draw.rail_tilt_offset_deg), radians(draw.rail_side_offset_deg)
+    angle = hypot(tilt, side)
+    if not angle or flight.initial_solution is not None:
+        return flight
+    inclination, heading = radians(flight.inclination), radians(flight.heading)
+    up, level = sin(inclination), cos(inclination)
+    forward = cos(angle) * level - sin(angle) * tilt / angle * up
+    vertical = cos(angle) * up + sin(angle) * tilt / angle * level
+    right = sin(angle) * side / angle
+    return FlightConfig.model_validate(
+        {
+            **flight.model_dump(),
+            "inclination": degrees(atan2(vertical, hypot(forward, right))),
+            "heading": degrees(heading + atan2(right, forward)),
+        }
+    )
+
+
+def _scale_thrust(config: MotorConfig, factor: float) -> MotorConfig:
+    """Scale the thrust curve as used, after file loading, reshaping and clipping."""
+    nominal = MOTOR_TYPES[config.motor_type](
+        **config.model_dump(exclude={"motor_type"})
+    )
+    curve = [(float(t), float(f) * factor) for t, f in nominal.thrust.source]
+    return type(config).model_validate(
+        {
+            **config.model_dump(),
+            "thrust_source": curve,
+            "burn_time": (curve[0][0], curve[-1][0]),
+            "reshape_thrust_curve": False,
+        }
+    )
+
+
+def sample_parachutes(body: RocketConfig, draw: MonteCarloDraw) -> RocketConfig:
+    """Apply one canopy drag factor and delay to every parachute in a trial."""
+    return body.model_copy(
+        update={
+            "parachutes": [
+                parachute.model_copy(
+                    update={
+                        "cd_s": parachute.cd_s * draw.parachute_drag_factor,
+                        "lag": max(0.0, parachute.lag + draw.parachute_delay_offset_s),
+                    }
+                )
+                for parachute in body.parachutes
+            ]
+        }
+    )
+
+
 def build_simulation(
     config: SimulationConfig, *, draw: MonteCarloDraw | None = None
 ) -> tuple[Rocket, Environment]:
@@ -591,9 +661,12 @@ def build_simulation(
     surfaces = [
         (build_surface(surface), surface.position) for surface in config.surfaces
     ]
+    motor_config = config.motor
+    if draw is not None and motor_config is not None and draw.thrust_factor != 1:
+        motor_config = _scale_thrust(motor_config, draw.thrust_factor)
     motor = (
-        build_motor(config.motor, tanks=build_tanks(config.tanks))
-        if config.motor is not None
+        build_motor(motor_config, tanks=build_tanks(config.tanks))
+        if motor_config is not None
         else None
     )
     body = config.rocket
@@ -606,6 +679,8 @@ def build_simulation(
                 "inertia": tuple(value * draw.mass_factor for value in body.inertia),
             }
         )
+    if draw is not None:
+        body = sample_parachutes(body, draw)
     rocket = build_rocket(motor, body, surfaces=surfaces)
     environment = build_environment(config.environment)
     if draw is not None:
