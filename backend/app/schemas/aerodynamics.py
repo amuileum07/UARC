@@ -31,7 +31,9 @@ DragIncrements = Annotated[list[ComponentDrag], Field(max_length=8)]
 IncidenceModel = Literal["off", "niskanen_v1"]
 
 
-DragModel = Literal["subsonic_v1", "subsonic_v2", "compressible_v1"]
+DragModel = Literal["subsonic_v1", "subsonic_v2", "transonic_v1", "compressible_v1"]
+# Models that add fin edges, fin-body interference and launch guides.
+DETAILED_MODELS = ("subsonic_v2", "transonic_v1")
 
 
 class LaunchGuide(EngineConfig):
@@ -63,8 +65,8 @@ class AutomaticDrag(EngineConfig):
 
     @model_validator(mode="after")
     def supported_guide(self):
-        if self.launch_guide is not None and self.model != "subsonic_v2":
-            raise ValueError("Launch guide drag requires subsonic_v2.")
+        if self.launch_guide is not None and self.model not in DETAILED_MODELS:
+            raise ValueError("Launch guide drag requires subsonic_v2 or transonic_v1.")
         return self
 
 
@@ -298,6 +300,14 @@ class CompressibleGeometry(EngineConfig):
         return self
 
 
+class TransonicGeometry(EngineConfig):
+    """Wave-drag Cd on the reference area; see app/transonic_drag.py."""
+
+    nose_wave_cd: NonNegative = Field(description="At the Mach 1.05 peak.")
+    fin_wave_cd: NonNegative = Field(description="At Mach 1 and above.")
+    boattail_wave_cd: NonNegative = Field(description="At Mach 1.05 and above.")
+
+
 class DragGeometry(EngineConfig):
     model: DragModel = "subsonic_v1"
     reference_radius_m: Positive
@@ -320,6 +330,9 @@ class DragGeometry(EngineConfig):
     )
     surfaces: Annotated[list[DragSurface], Field(min_length=1, max_length=64)]
     compressible: CompressibleGeometry | None = None
+    transonic: TransonicGeometry | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
 
     @model_validator(mode="after")
     def valid_base(self):
@@ -330,11 +343,15 @@ class DragGeometry(EngineConfig):
             raise ValueError("The nozzle exit must be smaller than the body base.")
         if not any(surface.kind == "body" for surface in self.surfaces):
             raise ValueError("Automatic drag requires a body surface.")
-        if self.model != "subsonic_v2" and (
+        if self.model not in DETAILED_MODELS and (
             self.launch_guide_cd
             or any(s.edge_cd or s.covered_ratio for s in self.surfaces)
         ):
-            raise ValueError("Fin edge and launch guide terms require subsonic_v2.")
+            raise ValueError(
+                "Fin edge and launch guide terms require subsonic_v2 or transonic_v1."
+            )
+        if (self.model == "transonic_v1") != (self.transonic is not None):
+            raise ValueError("Transonic terms are required only for transonic_v1.")
         if self.model == "compressible_v1" and (
             self.base_radius_m is not None or self.shoulder_cd
         ):
@@ -366,6 +383,7 @@ class DragSample(EngineConfig):
         default=None, exclude_if=lambda v: v is None
     )
     form: NonNegative | None = Field(default=None, exclude_if=lambda v: v is None)
+    boattail_pressure: NonNegative = Field(default=0.0, exclude_if=lambda v: v == 0)
     base_off: NonNegative | None = Field(default=None, exclude_if=lambda v: v is None)
     base_on: NonNegative | None = Field(default=None, exclude_if=lambda v: v is None)
     total_off: NonNegative
@@ -382,6 +400,7 @@ class DragReport(EngineConfig):
     model: Literal[
         "subsonic_v1",
         "subsonic_v2",
+        "transonic_v1",
         "compressible_v1",
         "su2_rans_sa_v1",
         "su2_rans_body_v1",

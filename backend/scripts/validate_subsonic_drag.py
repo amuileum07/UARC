@@ -8,21 +8,29 @@ Sources, assumptions and conclusions: docs/AERODYNAMICS.md, subsonic_v2.
 import argparse
 import json
 from itertools import pairwise
-from math import cos, hypot, pi, radians, sin, sqrt
+from math import acos, atan, cos, hypot, pi, radians, sin, sqrt
 from pathlib import Path
 
 from app.aerodynamics import FIN_EDGE_CD, GUIDE_CD, drag_coefficients
 from app.design import compile_design
 from app.schemas import RocketDesign
-from app.schemas.aerodynamics import DragGeometry, DragSurface
+from app.schemas.aerodynamics import (
+    DETAILED_MODELS,
+    DragGeometry,
+    DragSurface,
+    TransonicGeometry,
+)
+from app.transonic_drag import boattail_wave_cd, fin_wave_cd, nose_wave_cd
 
 EXAMPLE = Path(__file__).resolve().parents[2] / "examples" / "design.json"
 INCH, FOOT = 0.0254, 0.3048
 MODELS = ("subsonic_v1", "subsonic_v2")
 
 
-def geometry(model, radius, sections, fins, ks=0.0, section="airfoil", guide=0.0):
-    """Tangent-ogive or parabolic nose, then (length, aft radius) sections."""
+def geometry(
+    model, radius, sections, fins, ks=0.0, section="airfoil", guide=0.0, sweep=None
+):
+    """Tangent-ogive, von Karman or parabolic nose, then (length, aft radius) sections."""
     (nose, kind), *rest = sections
     if kind == "ogive":
         arc = (radius**2 + nose**2) / (2 * radius)
@@ -30,10 +38,17 @@ def geometry(model, radius, sections, fins, ks=0.0, section="airfoil", guide=0.0
             (nose * i / 400, sqrt(arc**2 - (nose * (1 - i / 400)) ** 2) + radius - arc)
             for i in range(401)
         ]
+    elif kind == "vonkarman":
+        angles = [acos(1 - i / 200) for i in range(401)]
+        line = [
+            (nose * i / 400, radius * sqrt(max(0, a - sin(2 * a) / 2) / pi))
+            for i, a in enumerate(angles)
+        ]
     else:
         line = [
             (nose * i / 400, radius * (i / 200 - (i / 400) ** 2)) for i in range(401)
         ]
+    profile = list(line)
     for length, aft in rest:
         line.append((line[-1][0] + length, aft))
     total = line[-1][0]
@@ -46,7 +61,26 @@ def geometry(model, radius, sections, fins, ks=0.0, section="airfoil", guide=0.0
     chord = 2 / 3 * (root**2 + root * tip + tip**2) / (root + tip)
     area = pi * radius**2
     fineness = total / (2 * radius)
-    detailed = model == "subsonic_v2"
+    detailed = model in DETAILED_MODELS
+    waves = None
+    if model == "transonic_v1":
+        waves = TransonicGeometry(
+            nose_wave_cd=nose_wave_cd(kind, profile, nose, radius, radius),
+            fin_wave_cd=fin_wave_cd(
+                count,
+                root,
+                tip,
+                span,
+                thickness,
+                root - tip if sweep is None else sweep,
+                radius,
+            ),
+            boattail_wave_cd=sum(
+                boattail_wave_cd(atan((r0 - r1) / (x1 - x0)), r0, r1, radius)
+                for (x0, r0), (x1, r1) in pairwise(line[400:])
+                if r1 < r0
+            ),
+        )
     terms = {
         "edge_cd": FIN_EDGE_CD.get(section, 0.0) * count * thickness * span / area,
         "covered_ratio": root * mount / planform,
@@ -57,6 +91,7 @@ def geometry(model, radius, sections, fins, ks=0.0, section="airfoil", guide=0.0
         body_length_m=total,
         base_radius_m=line[-1][1],
         launch_guide_cd=guide / area if detailed else 0.0,
+        transonic=waves,
         surfaces=[
             DragSurface(
                 component_id="body",
@@ -147,6 +182,42 @@ def boattail_flights():
             reynolds = 1.225 * 0.7 * 340.3 * 2 * radius / 1.789e-5
             row[model] = round(drag_coefficients(shape, 0.7, reynolds).total_off, 3)
         rows.append(row)
+    return rows
+
+
+def transonic_bodies():
+    """transonic_v1 against the total Cd of six NACA RM L53I01 bodies."""
+    radius, chord = 0.01905, 0.04572
+    rows = []
+    for aft, ratio, measured in (
+        (1.78, 1.0, (0.250, 0.361, 0.339)),
+        (1.78, 0.7, (0.167, 0.260, 0.255)),
+        (1.78, 0.438, (0.137, 0.281, 0.279)),
+        (5.0, 1.0, (0.277, 0.380, 0.361)),
+        (5.0, 0.7, (0.205, 0.271, 0.268)),
+        (5.0, 0.438, (0.155, 0.227, 0.225)),
+    ):
+        shape = geometry(
+            "transonic_v1",
+            radius,
+            [(7.13 * 2 * radius, "parabolic"), (aft * 2 * radius, radius * ratio)],
+            (3, chord, chord, chord, 0.00127, radius),
+            sweep=chord,
+        )
+        for mach, value in zip((0.9, 1.05, 1.2), measured, strict=True):
+            reynolds = 1.225 * mach * 340.3 * 2 * radius / 1.789e-5
+            cd = drag_coefficients(shape, mach, reynolds)
+            rows.append(
+                {
+                    "afterbody_l_d": aft,
+                    "base_ratio": ratio,
+                    "mach": mach,
+                    "measured_cd": value,
+                    "transonic_v1": round(cd.total_off, 3),
+                    "of_which_base": round(cd.base_off, 3),
+                    "error_percent": round((cd.total_off / value - 1) * 100, 1),
+                }
+            )
     return rows
 
 
@@ -351,6 +422,7 @@ def main():
     report = {
         "alpha_flights": alpha_flights(),
         "naca_rm_l53i01": boattail_flights(),
+        "transonic_v1_naca_rm_l53i01": transonic_bodies(),
         "compressible_v1_near_sonic": near_sonic(),
         "team_flights": teams,
         "integrator_check_m": check,

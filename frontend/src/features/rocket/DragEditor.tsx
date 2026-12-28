@@ -117,7 +117,9 @@ export function DragEditor() {
   const w = useWorkspace();
   const automatic = w.design.automatic_drag != null;
   const highSpeed = w.design.automatic_drag?.model === "compressible_v1";
-  const detailed = w.design.automatic_drag?.model === "subsonic_v2";
+  const transonic = w.design.automatic_drag?.model === "transonic_v1";
+  const detailed =
+    transonic || w.design.automatic_drag?.model === "subsonic_v2";
   const report =
     w.previewState === "ready" && w.preview?.design === w.design
       ? w.preview.result.mass_properties.aerodynamics
@@ -152,20 +154,25 @@ export function DragEditor() {
           value={w.design.automatic_drag?.model ?? "manual"}
           onChange={(event) => {
             const model = event.target.value;
+            const guide = w.design.automatic_drag?.launch_guide;
             w.edit(
               ["automatic_drag"],
-              model === "subsonic_v1" ||
-                model === "subsonic_v2" ||
-                model === "compressible_v1"
-                ? { model }
-                : null,
+              guide && (model === "transonic_v1" || model === "subsonic_v2")
+                ? { model, launch_guide: guide }
+                : model === "subsonic_v1" ||
+                    model === "subsonic_v2" ||
+                    model === "transonic_v1" ||
+                    model === "compressible_v1"
+                  ? { model }
+                  : null,
             );
           }}
         >
           <option value="manual">{t("직접 입력 · 측정 곡선")}</option>
-          <option value="subsonic_v2">
-            {t("형상 기반 Cd₀ · Mach 0–0.7 (권장)")}
+          <option value="transonic_v1">
+            {t("형상 기반 Cd₀ · Mach 0–1.2 (권장)")}
           </option>
+          <option value="subsonic_v2">{t("형상 기반 Cd₀ · Mach 0–0.7")}</option>
           <option value="compressible_v1">
             {t("형상 기반 Cd₀ · Mach 0–3 예비 추정")}
           </option>
@@ -181,6 +188,12 @@ export function DragEditor() {
             <p className="muted">
               {t(
                 "Mach 0–3의 영 받음각 축방향 항력 추정입니다. 원뿔형 노즈 (길이/직경 3–10), 동일 직경의 연속 동체, 사다리꼴 핀 3·4개를 지원합니다. 핀은 양 끝이 뾰족한 대칭 쐐기 단면을 가정하며, 두께/시위는 전체 폭에서 5% 이하, 중간 시위선 후퇴각은 ±10° 이내여야 합니다. 핀 질량·3D 형상은 평판 근사이므로, 실제 다듬은 핀은 부품의 실측 질량을 입력하세요.",
+              )}
+            </p>
+          ) : transonic ? (
+            <p className="muted">
+              {t(
+                "Mach 0–1.2의 영 받음각 축방향 항력 추정입니다. 아음속 항목(마찰, 기저, 핀 가장자리, 핀과 동체의 간섭, 발사 안내 부품)에 음속 근처의 노즈·핀·보트테일 파동 항력과 기저 항력 증가를 더합니다. 원뿔, 오자이브, 포물선, Haack 계열 노즈를 지원합니다. 공개된 학생 로켓 11대의 최고 고도와 비교한 오차는 평균 −5%, 범위 −19~+14%였습니다. 핀 단면에 따라 고도가 10% 이상 달라지므로 실제 단면을 꼭 고르세요.",
               )}
             </p>
           ) : detailed ? (
@@ -206,7 +219,7 @@ export function DragEditor() {
                   "{0}핀 끝·부품 간섭, 돌출물과 박리 항력은 포함하지 않습니다. 지원 범위를 넘는 형상·속도는 오류로 중단됩니다.",
                   highSpeed &&
                     t(
-                      "초음속 원뿔 압력 계산은 NASA 기준표와 대조했습니다. 전체 항력을 NACA 비행시험과 비교하면 Mach 0.9에서 약 40%, Mach 1.2에서 약 10% 크게 나옵니다. Mach 0.7 이하 비행에는 권장 모델을 쓰세요. ",
+                      "초음속 원뿔 압력 계산은 NASA 기준표와 대조했습니다. 전체 항력을 NACA 비행시험과 비교하면 Mach 0.9에서 약 40%, Mach 1.2에서 약 10% 크게 나옵니다. Mach 1.2 이하 비행에는 권장 모델을 쓰세요. ",
                     ),
                 )}
           </p>
@@ -274,12 +287,15 @@ export function DragEditor() {
                       <th scope="col">Mach</th>
                       <th scope="col">{t("마찰")}</th>
                       <th scope="col">{t("형상 보정")}</th>
-                      {highSpeed && <th scope="col">{t("노즈 압력")}</th>}
+                      {(highSpeed || transonic) && (
+                        <th scope="col">{t("노즈 압력")}</th>
+                      )}
                       {(highSpeed || detailed) && (
                         <th scope="col">{t("핀 압력")}</th>
                       )}
                       {detailed && <th scope="col">{t("핀·동체 간섭")}</th>}
                       {detailed && <th scope="col">{t("발사 안내 부품")}</th>}
+                      {transonic && <th scope="col">{t("보트테일 압력")}</th>}
                       {!!w.design.component_drag?.length && (
                         <th scope="col">{t("추가 · 연소 후")}</th>
                       )}
@@ -292,7 +308,7 @@ export function DragEditor() {
                         <th scope="row">{sample.mach.toFixed(1)}</th>
                         <td>{sample.skin_friction?.toFixed(4)}</td>
                         <td>{sample.form?.toFixed(4)}</td>
-                        {highSpeed && (
+                        {(highSpeed || transonic) && (
                           <td>{sample.nose_pressure?.toFixed(4)}</td>
                         )}
                         {(highSpeed || detailed) && (
@@ -303,6 +319,9 @@ export function DragEditor() {
                         )}
                         {detailed && (
                           <td>{(sample.launch_guide ?? 0).toFixed(4)}</td>
+                        )}
+                        {transonic && (
+                          <td>{(sample.boattail_pressure ?? 0).toFixed(4)}</td>
                         )}
                         {!!w.design.component_drag?.length && (
                           <td>{(sample.component_off ?? 0).toFixed(4)}</td>

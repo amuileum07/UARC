@@ -1,5 +1,73 @@
 # Backend verification — 2026-10-25
 
+## Published student rocket flights (2026-12-29)
+
+Eleven rockets from the MIT-licensed examples of
+[RocketPy](https://github.com/RocketPy-Team/RocketPy) were flown through UARC's
+engine. The airframe, masses, motor, rail and parachutes are the teams' own; the
+weather is ERA5 except where noted. Drag comes from `transonic_v1`, not from the
+team. The data is not bundled. With a clone of that repository, reproduce the
+[audit](validation/team_flights_audit.json) from `backend/`:
+
+```bash
+uv run python scripts/validate_team_flights.py --rocketpy ../../RocketPy --output ../docs/validation/team_flights_audit.json
+```
+
+| Rocket | Max Mach | Altimeter apogee, m | UARC reading, m | Error | Error with team drag | Apogee time, s | 90% range, m | Measured true height, m |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Andromeda | 1.01 | 3443 | 3648 | +6.0% | +0.4% | +0.1 | 3411–4266 | 3609 ✓ |
+| Astra | 0.90 | 3250 | 3017 | −7.2% | −10.8% | +0.4 | 2762–3614 | 3417 ✓ |
+| Cavour | 0.90 | 2789 | 2683 | −3.8% | −3.1% | −1.5 | 2439–3221 | 2911 ✓ |
+| Erebus | 0.86 | 3020 | 2624 | −13.1% | −12.0% | −1.0 | 2377–3134 | 3128 ✓ |
+| Genesis | 0.84 | 2916 | 2671 | −8.4% | −0.1% | −1.2 | 2430–3205 | 3056 ✓ |
+| Halcyon | 0.81 | 3450 | 3057 | −11.4% | −10.9% | −2.5 | 2747–3705 | 3612 ✓ |
+| Lince | 0.97 | 3587 | 3526 | −1.7% | −12.4% | −2.4 | 3248–4143 | 3759 ✓ |
+| Juno III | 0.72 | 3213 | 2617 | −18.5% | −13.7% | −4.8 | 2418–3248 | 3495 ✗ |
+| Prometheus | 0.95 | 3904 | 3637 | −6.8% | – | −1.9 | 3298–4359 | 4117 ✓ |
+| NDRT 2020 | 0.54 | 1317 | 1506 | +14.4% | +0.0% | +0.8 | 1265–1693 | 1294 ✓ |
+| Bella Lui | 0.25 | 459 | 461 | +0.5% | +0.2% | +0.0 | 385–530 | 460 ✓ |
+
+**Apogee.** The error averages −4.5% with a standard deviation of 9.2%. With the drag
+curves the teams supplied, it averages −6.2% with a standard deviation of 6.2%. Juno III
+uses a student-built motor, and its error stays at −13.7% with the team's drag, so drag
+alone does not explain it. The notebook results of the seven EuRoC teams are reproduced within 12 m.
+
+**Altimeters.** Official heights are barometric. An altimeter assumes the standard
+atmosphere and reads low on a warm day: Prometheus logged 3904 m against 4133 m from
+satellite navigation, Juno III 3262 m against 3369 m. The comparison therefore uses the
+height the altimeter would show (`apogee_barometric_agl_m`). The conversion gives
+5234 m for Hedy's logged pressures, and its altimeter showed 5230 m.
+
+**Fin construction.** The teams do not publish fin sections or finish. The nominal case
+is a 3 mm rounded fin with production paint, fixed before the first run. A streamlined
+section with smooth paint gives +5.7% on average, a 4 mm square section with rough
+paint −17.1%. Enter the real section: it matters more than any other input here.
+
+**Uncertainty.** Sixty Monte Carlo trials used standard deviations of 15% drag, 5%
+thrust, 1% mass, 1° rail angle and 2 m/s for each wind component. The measured height
+falls inside the 5–95% range for 10 of 11 rockets, where 9.9 are expected. These values
+follow from earlier Cd comparisons and ordinary motor scatter, but they were chosen
+after the errors above were known, and 11 flights cannot confirm them precisely.
+
+**Apogee time.** UARC reaches apogee 4.8 s early to 0.8 s late, 1.3 s early on average.
+Do not use a predicted time as the only parachute trigger.
+
+**Landing.** Only three flights have a usable satellite track and weather:
+
+| Rocket | Real drift, m | Distance from UARC landing, m | Last fix / predicted landing, s |
+| --- | ---: | ---: | ---: |
+| Genesis | 409 | 191 | 178 / 171 |
+| Halcyon | 7675 | 2100 | 609 / 464 |
+| Juno III | 1471 | 937 | 148 / 143 |
+
+The miss ranges from 0.2 to 2.1 km, so landing predictions are not verified well enough
+to set a safety zone by themselves. Parachute drag areas are the teams' estimates.
+
+**Not covered.** Static margin has no flight measurement here. Air brakes (Camoes), a
+liquid engine without a thrust time base (Hedy) and rockets without a log (Valetudo,
+Defiance) were left out. Prometheus used the standard atmosphere scaled to its logged
+pressure and heights, without wind.
+
 ## SU2 wall layers and turbulence models (2026-12-28)
 
 The [paired calculations](SU2_BODY_VALIDATION_KO.md) use SU2 8.6.0 and

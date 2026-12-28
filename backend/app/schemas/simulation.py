@@ -197,6 +197,9 @@ class FlightSummary(EngineConfig):
     duration_s: NonNegative
     apogee_asl_m: Number | None
     apogee_agl_m: Number | None
+    # What a barometric altimeter zeroed on the pad shows: it assumes the standard
+    # atmosphere, so it reads low on a warm day. Older results do not have it.
+    apogee_barometric_agl_m: Number | None = None
     apogee_time_s: Number | None
     max_altitude_asl_m: Number
     max_altitude_agl_m: Number

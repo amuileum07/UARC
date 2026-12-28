@@ -186,11 +186,15 @@ def import_step_rocket(template: RocketDesign, path: Path) -> StepRocketImport:
     try:
         _, report = compile_design(design)
     except ValueError as high_speed_error:
-        design.automatic_drag = AutomaticDrag(model="subsonic_v2")
-        _, report = compile_design(design)
-        design.step_airframe.notes.append(
-            f"아음속 항력 모델만 적용했습니다. Mach 0.7을 초과하면 중단됩니다. {high_speed_error}"
-        )
+        design.automatic_drag = AutomaticDrag(model="transonic_v1")
+        note = f"Mach 1.2까지의 항력 모델을 적용했습니다. {high_speed_error}"
+        try:
+            _, report = compile_design(design)
+        except ValueError:
+            design.automatic_drag = AutomaticDrag(model="subsonic_v2")
+            _, report = compile_design(design)
+            note = f"아음속 항력 모델만 적용했습니다. Mach 0.7을 초과하면 중단됩니다. {high_speed_error}"
+        design.step_airframe.notes.append(note)
     else:
         design.step_airframe.notes.append(
             "압축성 모델은 핀 단면을 대칭 이중 쐐기로 근사합니다. 적용 범위는 Mach 0~3입니다."

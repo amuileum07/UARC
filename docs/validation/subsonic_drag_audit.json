@@ -153,6 +153,170 @@
       "subsonic_v2": 0.195
     }
   ],
+  "transonic_v1_naca_rm_l53i01": [
+    {
+      "afterbody_l_d": 1.78,
+      "base_ratio": 1.0,
+      "mach": 0.9,
+      "measured_cd": 0.25,
+      "transonic_v1": 0.26,
+      "of_which_base": 0.1,
+      "error_percent": 4.2
+    },
+    {
+      "afterbody_l_d": 1.78,
+      "base_ratio": 1.0,
+      "mach": 1.05,
+      "measured_cd": 0.361,
+      "transonic_v1": 0.412,
+      "of_which_base": 0.238,
+      "error_percent": 14.2
+    },
+    {
+      "afterbody_l_d": 1.78,
+      "base_ratio": 1.0,
+      "mach": 1.2,
+      "measured_cd": 0.339,
+      "transonic_v1": 0.374,
+      "of_which_base": 0.208,
+      "error_percent": 10.2
+    },
+    {
+      "afterbody_l_d": 1.78,
+      "base_ratio": 0.7,
+      "mach": 0.9,
+      "measured_cd": 0.167,
+      "transonic_v1": 0.199,
+      "of_which_base": 0.035,
+      "error_percent": 19.2
+    },
+    {
+      "afterbody_l_d": 1.78,
+      "base_ratio": 0.7,
+      "mach": 1.05,
+      "measured_cd": 0.26,
+      "transonic_v1": 0.295,
+      "of_which_base": 0.082,
+      "error_percent": 13.6
+    },
+    {
+      "afterbody_l_d": 1.78,
+      "base_ratio": 0.7,
+      "mach": 1.2,
+      "measured_cd": 0.255,
+      "transonic_v1": 0.277,
+      "of_which_base": 0.071,
+      "error_percent": 8.5
+    },
+    {
+      "afterbody_l_d": 1.78,
+      "base_ratio": 0.438,
+      "mach": 0.9,
+      "measured_cd": 0.137,
+      "transonic_v1": 0.183,
+      "of_which_base": 0.009,
+      "error_percent": 33.6
+    },
+    {
+      "afterbody_l_d": 1.78,
+      "base_ratio": 0.438,
+      "mach": 1.05,
+      "measured_cd": 0.281,
+      "transonic_v1": 0.315,
+      "of_which_base": 0.02,
+      "error_percent": 12.0
+    },
+    {
+      "afterbody_l_d": 1.78,
+      "base_ratio": 0.438,
+      "mach": 1.2,
+      "measured_cd": 0.279,
+      "transonic_v1": 0.304,
+      "of_which_base": 0.018,
+      "error_percent": 8.9
+    },
+    {
+      "afterbody_l_d": 5.0,
+      "base_ratio": 1.0,
+      "mach": 0.9,
+      "measured_cd": 0.277,
+      "transonic_v1": 0.277,
+      "of_which_base": 0.085,
+      "error_percent": -0.0
+    },
+    {
+      "afterbody_l_d": 5.0,
+      "base_ratio": 1.0,
+      "mach": 1.05,
+      "measured_cd": 0.38,
+      "transonic_v1": 0.442,
+      "of_which_base": 0.238,
+      "error_percent": 16.2
+    },
+    {
+      "afterbody_l_d": 5.0,
+      "base_ratio": 1.0,
+      "mach": 1.2,
+      "measured_cd": 0.361,
+      "transonic_v1": 0.402,
+      "of_which_base": 0.208,
+      "error_percent": 11.3
+    },
+    {
+      "afterbody_l_d": 5.0,
+      "base_ratio": 0.7,
+      "mach": 0.9,
+      "measured_cd": 0.205,
+      "transonic_v1": 0.216,
+      "of_which_base": 0.03,
+      "error_percent": 5.1
+    },
+    {
+      "afterbody_l_d": 5.0,
+      "base_ratio": 0.7,
+      "mach": 1.05,
+      "measured_cd": 0.271,
+      "transonic_v1": 0.292,
+      "of_which_base": 0.082,
+      "error_percent": 7.7
+    },
+    {
+      "afterbody_l_d": 5.0,
+      "base_ratio": 0.7,
+      "mach": 1.2,
+      "measured_cd": 0.268,
+      "transonic_v1": 0.272,
+      "of_which_base": 0.071,
+      "error_percent": 1.6
+    },
+    {
+      "afterbody_l_d": 5.0,
+      "base_ratio": 0.438,
+      "mach": 0.9,
+      "measured_cd": 0.155,
+      "transonic_v1": 0.19,
+      "of_which_base": 0.008,
+      "error_percent": 22.5
+    },
+    {
+      "afterbody_l_d": 5.0,
+      "base_ratio": 0.438,
+      "mach": 1.05,
+      "measured_cd": 0.227,
+      "transonic_v1": 0.253,
+      "of_which_base": 0.02,
+      "error_percent": 11.5
+    },
+    {
+      "afterbody_l_d": 5.0,
+      "base_ratio": 0.438,
+      "mach": 1.2,
+      "measured_cd": 0.225,
+      "transonic_v1": 0.241,
+      "of_which_base": 0.018,
+      "error_percent": 7.2
+    }
+  ],
   "compressible_v1_near_sonic": [
     {
       "afterbody_l_d": 1.78,

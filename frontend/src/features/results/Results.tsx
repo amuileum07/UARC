@@ -232,6 +232,10 @@ export function Results() {
           <strong>{summary.max_altitude_agl_m.toFixed(1)} m</strong>
         </span>
         <span>
+          {t("고도계 표시 최고 고도")}{" "}
+          <strong>{measure(summary.apogee_barometric_agl_m, "m")}</strong>
+        </span>
+        <span>
           {t("최대 속도")}{" "}
           <strong>{summary.max_speed_m_s.toFixed(1)} m/s</strong>
         </span>
@@ -256,6 +260,13 @@ export function Results() {
               "레일 이탈 속도는 위쪽 레일 버튼이 레일을 벗어날 때의 지면 기준 속도입니다. 최대 가속도는 기체가 실제로 움직이는 가속도여서 가속도계 값과 중력만큼 다르며, 낙하산이 펴질 때의 충격은 포함하지 않습니다.",
             )}
       </p>
+      {summary.apogee_barometric_agl_m != null && (
+        <p className="muted">
+          {t(
+            "고도계 표시 최고 고도는 발사대에서 0으로 맞춘 기압고도계가 읽을 값입니다. 기압고도계는 표준대기를 가정하므로 더운 날에는 실제보다 낮게, 추운 날에는 높게 읽습니다. 비행 기록과 비교할 때는 이 값을 쓰세요.",
+          )}
+        </p>
+      )}
       <AnalysisResults runId={w.result.runId} summary={summary} />
       <label className="field chart-select">
         {t("그래프 변수")}

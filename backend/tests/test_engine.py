@@ -34,6 +34,7 @@ from app.schemas import (
     SolidMotorConfig,
 )
 from app.simulation.engine import (
+    altimeter_height,
     build_environment,
     build_motor,
     build_rocket,
@@ -158,12 +159,27 @@ class GeneralEngineTests(unittest.TestCase):
         self.assertEqual(self.rocket.parachutes[0].clean_pressure_signal, [])
         json.dumps(summary, allow_nan=False)
 
+    def test_altimeter_reading_follows_the_standard_atmosphere(self):
+        # ICAO standard atmosphere pressures at 1000, 5000 and 15000 m.
+        for height, pressure in ((1000, 89874.6), (5000, 54019.9), (15000, 12044.6)):
+            with self.subTest(height=height):
+                self.assertAlmostEqual(
+                    altimeter_height(pressure, 101325), height, delta=3
+                )
+        # Hedy, EuRoC 2025: logged pad and lowest pressure; its altimeter said 5230 m.
+        self.assertAlmostEqual(altimeter_height(51343, 99604), 5230, delta=6)
+        summary = summarize_flight(self.run_flight())
+        self.assertAlmostEqual(
+            summary["apogee_barometric_agl_m"], summary["apogee_agl_m"], delta=60
+        )
+
     def test_time_limit_does_not_report_unreached_events(self):
         summary = summarize_flight(self.run_flight(max_time=0.1))
         self.assertEqual(summary["termination_reason"], "time_limit")
         self.assertFalse(summary["apogee_reached"])
         self.assertIsNone(summary["apogee_agl_m"])
         self.assertIsNone(summary["apogee_time_s"])
+        self.assertIsNone(summary["apogee_barometric_agl_m"])
         self.assertIsNone(summary["impact_speed_m_s"])
         self.assertIsNone(summary["rail_exit_speed_m_s"])
         self.assertAlmostEqual(summary["duration_s"], 0.1)

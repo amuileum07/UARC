@@ -54,7 +54,19 @@ Rail exit is `null` when the flight starts from a given state or ends on the
 rail. Runs saved before these fields existed show `—`; rerun them with the same
 input to fill the values. Monte Carlo trials do not record either value.
 
+## Altimeter apogee reading
+
+`apogee_barometric_agl_m` is the height a barometric altimeter zeroed on the pad would
+show at apogee. It assumes the standard atmosphere, so it is several percent below the
+true height on a hot day. Compare this value, not `apogee_agl_m`, with an altimeter log.
+Runs saved before the field existed show `—`.
+
 ## Monte Carlo trials
+
+The desktop app starts with the deviations used in the
+[comparison with 11 flights](VALIDATION.md#published-student-rocket-flights-2026-12-29).
+**권장 표준편차 적용** restores them. They suit geometry-based drag and a commercial
+motor; the parachute values are assumptions.
 
 Set `flight.monte_carlo` to the contents of
 [monte-carlo.json](../examples/monte-carlo.json). The following fields define

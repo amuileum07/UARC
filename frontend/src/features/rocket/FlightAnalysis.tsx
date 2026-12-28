@@ -6,17 +6,21 @@ import { useWorkspace } from "../../workspace";
 import { SensorSettings } from "./SensorSettings";
 import { MeasurementImport } from "./DesignTables";
 
-const EXAMPLE_MONTE_CARLO: MonteCarloConfig = {
-  samples: 20,
-  seed: 42,
-  wind_east_std_m_s: 0.5,
-  wind_north_std_m_s: 0.5,
-  mass_std_pct: 2,
-  drag_std_pct: 5,
-  thrust_std_pct: 3,
+// Same values as SPREAD in backend/scripts/validate_team_flights.py.
+const RECOMMENDED_SPREAD = {
+  wind_east_std_m_s: 2,
+  wind_north_std_m_s: 2,
+  mass_std_pct: 1,
+  drag_std_pct: 15,
+  thrust_std_pct: 5,
   rail_angle_std_deg: 1,
-  parachute_drag_std_pct: 10,
-  parachute_delay_std_s: 0.2,
+  parachute_drag_std_pct: 20,
+  parachute_delay_std_s: 0.5,
+};
+const DEFAULT_MONTE_CARLO: MonteCarloConfig = {
+  samples: 60,
+  seed: 42,
+  ...RECOMMENDED_SPREAD,
 };
 
 export function FlightAnalysis() {
@@ -33,7 +37,7 @@ export function FlightAnalysis() {
             onChange={(event) =>
               edit(
                 ["flight", "monte_carlo"],
-                event.target.checked ? { ...EXAMPLE_MONTE_CARLO } : null,
+                event.target.checked ? { ...DEFAULT_MONTE_CARLO } : null,
               )
             }
           />
@@ -43,7 +47,24 @@ export function FlightAnalysis() {
           <>
             <p className="muted">
               {t(
-                "처음 표시되는 표준편차는 예시입니다. 각 방향의 바람은 모든 고도에서 같은 양만큼 바뀝니다. 질량은 모터를 제외하며, 관성도 같은 비율로 변합니다.",
+                "권장 표준편차는 형상 기반 항력(Mach 0–1.2)과 상용 모터를 쓸 때의 값입니다. 공개된 학생 로켓 11대 중 10대의 실제 최고 고도가 이 값으로 계산한 5~95% 범위에 들었습니다. 직접 측정한 값이 있으면 바꾸세요. 낙하산 값은 비행 자료로 확인하지 못했습니다.",
+              )}
+            </p>
+            <button
+              type="button"
+              onClick={() =>
+                edit(["flight", "monte_carlo"], {
+                  ...settings,
+                  ...RECOMMENDED_SPREAD,
+                  measurements: null,
+                })
+              }
+            >
+              {t("권장 표준편차 적용")}
+            </button>
+            <p className="muted">
+              {t(
+                "각 방향의 바람은 모든 고도에서 같은 양만큼 바뀝니다. 질량은 모터를 제외하며, 관성도 같은 비율로 변합니다.",
               )}
             </p>
             <p className="muted">

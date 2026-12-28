@@ -22,7 +22,14 @@ from math import (
 )
 
 from app.incidence_drag import axial_drag_factor, incidence_note
-from app.schemas.aerodynamics import DragFin, DragGeometry, DragReport, DragSurface
+from app.schemas.aerodynamics import (
+    DETAILED_MODELS,
+    DragFin,
+    DragGeometry,
+    DragReport,
+    DragSurface,
+    TransonicGeometry,
+)
 from app.schemas.design import BodyTubeDesign, RocketDesign, SurfaceDesign
 from app.schemas.rocket import (
     EllipticalFinsConfig,
@@ -69,6 +76,7 @@ class DragValues:
     fin_pressure: float = 0.0
     interference: float = 0.0
     launch_guide: float = 0.0
+    boattail_pressure: float = 0.0
 
     @property
     def total_off(self):
@@ -87,7 +95,12 @@ class DragValues:
             + self.fin_pressure
             + self.interference
             + self.launch_guide
+            + self.boattail_pressure
         )
+
+
+def mach_limit(model: str) -> float:
+    return {"compressible_v1": 3.0, "transonic_v1": 1.2}.get(model, MAX_MACH)
 
 
 def drag_coefficients(
@@ -95,7 +108,8 @@ def drag_coefficients(
 ) -> DragValues:
     """Re is based on body DIAMETER, matching RocketPy's seven-input drag API."""
     high_speed = geometry.model == "compressible_v1"
-    limit = 3.0 if high_speed else MAX_MACH
+    transonic = geometry.model == "transonic_v1"
+    limit = mach_limit(geometry.model)
     if not isfinite(mach) or not 0 <= mach <= limit:
         raise ValueError(
             f"Automatic Cd0 ({geometry.model}) supports Mach 0–{limit}; received {mach:.4g}. "
@@ -115,7 +129,7 @@ def drag_coefficients(
             _compressible_friction(
                 local_re, surface.length_m, surface.roughness_m, mach
             )
-            if high_speed
+            if high_speed or transonic
             else skin_friction(local_re, surface.length_m, surface.roughness_m)
         )
         skin = cf * surface.wetted_area_m2 / reference_area
@@ -150,6 +164,23 @@ def drag_coefficients(
     # TR-11 Eq. 2, with Eq. 3's equivalent exposed base diameter during thrust.
     # A boattail scales the same relation by (base diameter / reference)³.
     base = 0.029 / sqrt(forebody)
+    if transonic:
+        from app.transonic_drag import pressure_terms
+
+        nose, wave, boattail, base_off = pressure_terms(
+            geometry, mach, base * base_ratio**1.5
+        )
+        return DragValues(
+            friction,
+            form + geometry.shoulder_cd,
+            base_off,
+            base_off * (exposed / base_ratio) ** 1.5,
+            nose,
+            edges + wave,
+            interference,
+            geometry.launch_guide_cd * stagnation,
+            boattail,
+        )
     return DragValues(
         friction,
         form + geometry.shoulder_cd,
@@ -188,7 +219,8 @@ class DragFunction:
 def compile_drag(design: RocketDesign, components: list[dict], radius: float):
     """Validate the supported outer mold line and derive immutable solver geometry."""
     high_speed = design.automatic_drag.model == "compressible_v1"
-    detailed = design.automatic_drag.model == "subsonic_v2"
+    transonic = design.automatic_drag.model == "transonic_v1"
+    detailed = design.automatic_drag.model in DETAILED_MODELS
     tubes = sorted(
         (c for c in design.components if isinstance(c, BodyTubeDesign)),
         key=lambda c: c.position,
@@ -286,6 +318,17 @@ def compile_drag(design: RocketDesign, components: list[dict], radius: float):
     if high_speed:
         body_factor = 1 + 1 / (2 * fineness)
     fin_geometry = []
+    fin_wave = 0.0
+    if transonic:
+        from app.transonic_drag import boattail_wave_cd, fin_wave_cd, nose_wave_cd
+
+        nose_wave = nose_wave_cd(
+            shape.kind,
+            reports[nose.id]["outline_z_radius_m"],
+            nose_length,
+            body_radius,
+            reference,
+        )
     patches, notes = [], []
 
     def add(component, kind, length, area, factor, **terms):
@@ -341,13 +384,7 @@ def compile_drag(design: RocketDesign, components: list[dict], radius: float):
                 raise ValueError(
                     "Mach 0–3 automatic Cd0 needs trapezoidal fins with positive tip chord."
                 )
-            sweep = surface.sweep_length
-            if sweep is None:
-                sweep = (
-                    surface.span * tan(radians(surface.sweep_angle))
-                    if surface.sweep_angle is not None
-                    else surface.root_chord - surface.tip_chord
-                )
+            sweep = _sweep_length(surface)
             fin_geometry.append(
                 DragFin(
                     count=surface.n,
@@ -411,6 +448,20 @@ def compile_drag(design: RocketDesign, components: list[dict], radius: float):
                     f"{fin.id}: mixed bevel edges use the rounded-edge estimate."
                 )
             frontal = surface.n * fin.thickness * surface.span
+            if transonic:
+                # An ellipse is treated as its equal-area, unswept rectangle.
+                tapered = isinstance(surface, TrapezoidalFinsConfig)
+                root = surface.root_chord if tapered else planform / surface.span
+                tip = surface.tip_chord if tapered else root
+                fin_wave += fin_wave_cd(
+                    surface.n,
+                    root,
+                    tip,
+                    surface.span,
+                    fin.thickness,
+                    _sweep_length(surface) if tapered else 0.0,
+                    reference,
+                )
             terms = {
                 "edge_cd": FIN_EDGE_CD.get(section, 0.0)
                 * frontal
@@ -456,6 +507,19 @@ def compile_drag(design: RocketDesign, components: list[dict], radius: float):
         from app.compressible_drag import prepare_compressible
 
         compressible = prepare_compressible(body_radius, nose_length, fin_geometry)
+    waves = None
+    if transonic:
+        waves = TransonicGeometry(
+            nose_wave_cd=nose_wave,
+            fin_wave_cd=fin_wave,
+            boattail_wave_cd=sum(
+                boattail_wave_cd(angle, high, low, reference)
+                for _, start, end, low, high in chain
+                if 0
+                < (angle := atan((high - low) / (end - start)))
+                <= ATTACHED_BOATTAIL_RAD
+            ),
+        )
     geometry = DragGeometry(
         model=design.automatic_drag.model,
         reference_radius_m=reference,
@@ -468,6 +532,7 @@ def compile_drag(design: RocketDesign, components: list[dict], radius: float):
         launch_guide_cd=guide_cd,
         surfaces=patches,
         compressible=compressible,
+        transonic=waves,
     )
     if tails:
         notes.append(
@@ -477,6 +542,14 @@ def compile_drag(design: RocketDesign, components: list[dict], radius: float):
         )
     notes.append(incidence_note(design.incidence_model))
     return geometry, drag_report(geometry, notes, design.component_drag)
+
+
+def _sweep_length(surface: TrapezoidalFinsConfig) -> float:
+    if surface.sweep_length is not None:
+        return surface.sweep_length
+    if surface.sweep_angle is not None:
+        return surface.span * tan(radians(surface.sweep_angle))
+    return surface.root_chord - surface.tip_chord
 
 
 def _diameter_changes(chain, reference):
@@ -507,12 +580,13 @@ def drag_report(
 
     off = IncrementModel(increments or [], geometry.reference_radius_m, False)
     on = IncrementModel(increments or [], geometry.reference_radius_m, True)
-    limit = 3.0 if high_speed else MAX_MACH
-    mach_points = (
-        (0.1, 0.3, 0.7, 0.9, 1.0, 1.1, 1.2, 1.5, 2.0, 2.5, 3.0)
-        if high_speed
-        else (0.1, 0.3, 0.5, 0.7)
-    )
+    transonic = geometry.model == "transonic_v1"
+    limit = mach_limit(geometry.model)
+    mach_points = (0.1, 0.3, 0.5, 0.7)
+    if high_speed:
+        mach_points = (0.1, 0.3, 0.7, 0.9, 1.0, 1.1, 1.2, 1.5, 2.0, 2.5, 3.0)
+    elif transonic:
+        mach_points = (0.1, 0.3, 0.5, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2)
     if increments:
         limit = min(limit, *(e.mach_delta_cd[-1][0] for e in increments))
         notes = [
@@ -545,6 +619,7 @@ def drag_report(
                 fin_pressure=values.fin_pressure,
                 interference=values.interference,
                 launch_guide=values.launch_guide,
+                boattail_pressure=values.boattail_pressure,
             )
         )
     return DragReport(
@@ -557,14 +632,19 @@ def drag_report(
         notes=[
             "Preliminary Cd0: Mach 0–3, conical nose and sharp symmetric double-wedge fins."
             if high_speed
+            else "Preliminary Cd0: Mach ≤ 1.2, slender sharp-nosed axisymmetric body."
+            if transonic
             else "Preliminary Cd0: Mach ≤ 0.7, slender sharp-nosed axisymmetric body.",
             "Fin edges, fin-body interference and entered launch guides are included. "
             "Fin fillets, other protuberances and separation are not modeled."
-            if geometry.model == "subsonic_v2"
+            if geometry.model in DETAILED_MODELS
             else "Finite-span/sweep pressure interactions, square edges, protuberances, "
             "and separation are not modeled.",
             "Transonic nose rise is calibrated to NACA RM L53K17 L_n/D=3 flight data; scaling to other fineness ratios is unvalidated."
             if high_speed
+            else "Wave drag uses slender-body theory; the transonic rise follows NACA RM L53K17. "
+            "Faster flight is rejected."
+            if transonic
             else "No compressibility/wave-drag correction; transonic/supersonic flight is rejected.",
             "Powered base drag uses nozzle-area exclusion only; plume pressure/interactions are not resolved.",
             *(

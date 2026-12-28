@@ -125,7 +125,7 @@ scoped to their products, not every member of a material family.
 
 **Current solver use:** density affects mass, CG and inertia. With
 `automatic_drag`, equivalent sand-grain roughness affects the preliminary Cd0
-model. `subsonic_v2` (Mach 0–0.7) includes fin edges, fin–body interference and
+model. `transonic_v1` (Mach 0–1.2) adds wave drag to `subsonic_v2`, which (Mach 0–0.7) includes fin edges, fin–body interference and
 launch guides; `subsonic_v1` retains the earlier calculation. `compressible_v1` adds
 Mach 0–3 for conical noses and thin sharp double-wedge trapezoidal fins within
 its documented limits. Positive Ra/legacy roughness, unsupported geometry, and

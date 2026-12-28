@@ -20,7 +20,7 @@ export type AssemblyCheck = {
 };
 
 export type AutomaticDrag = {
-  model?: "subsonic_v1" | "subsonic_v2" | "compressible_v1";
+  model?: "subsonic_v1" | "subsonic_v2" | "transonic_v1" | "compressible_v1";
   launch_guide?: LaunchGuide | null;
 };
 
@@ -167,7 +167,7 @@ export type DragFin = {
 };
 
 export type DragGeometry = {
-  model?: "subsonic_v1" | "subsonic_v2" | "compressible_v1";
+  model?: "subsonic_v1" | "subsonic_v2" | "transonic_v1" | "compressible_v1";
   reference_radius_m: number;
   body_length_m: number;
   nozzle_radius_m?: number;
@@ -176,12 +176,14 @@ export type DragGeometry = {
   launch_guide_cd?: number;
   surfaces: Array<DragSurface>;
   compressible?: CompressibleGeometry | null;
+  transonic?: TransonicGeometry | null;
 };
 
 export type DragReport = {
   model?:
     | "subsonic_v1"
     | "subsonic_v2"
+    | "transonic_v1"
     | "compressible_v1"
     | "su2_rans_sa_v1"
     | "su2_rans_body_v1";
@@ -200,6 +202,7 @@ export type DragSample = {
   reynolds_diameter: number;
   skin_friction?: number | null;
   form?: number | null;
+  boattail_pressure?: number;
   base_off?: number | null;
   base_on?: number | null;
   total_off: number;
@@ -318,6 +321,7 @@ export type FlightSummary = {
   duration_s: number;
   apogee_asl_m: number | null;
   apogee_agl_m: number | null;
+  apogee_barometric_agl_m?: number | null;
   apogee_time_s: number | null;
   max_altitude_asl_m: number;
   max_altitude_agl_m: number;
@@ -1060,6 +1064,12 @@ export type TerrainRequest = {
   provider?: "aws" | "local" | "opentopography" | "opentopodata";
   dataset?: "SRTMGL1" | "SRTMGL3" | "COP30";
   api_key?: string;
+};
+
+export type TransonicGeometry = {
+  nose_wave_cd: number;
+  fin_wave_cd: number;
+  boattail_wave_cd: number;
 };
 
 export type TrapezoidalFinsConfig = {

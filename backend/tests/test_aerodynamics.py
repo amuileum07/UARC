@@ -354,6 +354,83 @@ class AerodynamicsTests(unittest.TestCase):
                     abs(row["subsonic_v1_error_percent"]),
                 )
 
+    def test_transonic_wave_factor_matches_slender_body_theory(self):
+        from app.transonic_drag import wave_factor
+
+        def haack(c):
+            angles = [math.pi * i / 300 for i in range(301)]
+            return [
+                (
+                    (1 - math.cos(a)) / 2,
+                    math.sqrt(
+                        max(0, a - math.sin(2 * a) / 2 + c * math.sin(a) ** 3) / math.pi
+                    ),
+                )
+                for a in angles
+            ]
+
+        # Von Karman is the minimum-drag shape, Cd = (D/L)²; the first two Fourier
+        # terms of the Haack family give 1 + 9C²/8.
+        self.assertAlmostEqual(wave_factor(haack(0)), 1, delta=0.002)
+        self.assertAlmostEqual(wave_factor(haack(1 / 3)), 1.125, delta=0.002)
+        flipped = [(-x, r) for x, r in haack(0)]
+        self.assertAlmostEqual(wave_factor(flipped), 1, delta=0.002)
+
+    def test_transonic_model_extends_the_subsonic_terms(self):
+        payload = automatic_payload()
+        payload["components"][2]["fin_section"] = "airfoil"
+        payload["automatic_drag"] = {"model": "subsonic_v2"}
+        subsonic = compile_payload(payload)[0].rocket.automatic_drag
+        payload["automatic_drag"] = {"model": "transonic_v1"}
+        config, report = compile_payload(payload)
+        geometry = config.rocket.automatic_drag
+        encoded = config.model_dump_json()
+        self.assertEqual(
+            encoded, SimulationConfig.model_validate_json(encoded).model_dump_json()
+        )
+        self.assertEqual(report["aerodynamics"]["max_mach"], 1.2)
+        for mach in (0.05, 0.3, 0.6):
+            old = drag_coefficients(subsonic, mach, 1e6)
+            new = drag_coefficients(geometry, mach, 1e6)
+            with self.subTest(mach=mach):
+                self.assertEqual(new.nose_pressure, 0)
+                # Lower friction raises the Hoerner base term slightly.
+                self.assertAlmostEqual(new.base_off / old.base_off, 1, delta=0.04)
+                # Only friction differs: 1/(1 + 0.18 M²) on a rough surface.
+                self.assertLessEqual(new.total_off, old.total_off)
+                self.assertGreater(new.total_off, old.total_off / (1 + 0.18 * mach**2))
+        values = [
+            drag_coefficients(geometry, i / 100, 1e6).total_off for i in range(121)
+        ]
+        steps = [abs(b - a) for a, b in zip(values, values[1:], strict=False)]
+        self.assertLess(max(steps), 0.03)
+        self.assertGreater(values[105], 1.3 * values[80])
+        with self.assertRaisesRegex(ValueError, "Mach 0–1.2"):
+            drag_coefficients(geometry, 1.21, 1e6)
+        for key, value in (("transonic", None), ("model", "subsonic_v2")):
+            broken = json.loads(encoded)
+            broken["rocket"]["automatic_drag"][key] = value
+            with self.subTest(key=key), self.assertRaises(ValidationError):
+                SimulationConfig.model_validate_json(json.dumps(broken))
+        nose = payload["components"][1]["surface"]
+        nose.pop("haack_c", None)
+        nose["kind"] = "elliptical"
+        with self.assertRaisesRegex(ValueError, "Haack"):
+            compile_payload(payload)
+
+    def test_transonic_model_against_naca_free_flight(self):
+        """NACA RM L53I01, six bodies at three Mach numbers; nothing is fitted."""
+        from scripts.validate_subsonic_drag import transonic_bodies
+
+        rows = transonic_bodies()
+        self.assertEqual(len(rows), 18)
+        for row in rows:
+            with self.subTest(row=row):
+                difference = row["transonic_v1"] - row["measured_cd"]
+                self.assertGreater(difference, -0.01)
+                # Largest excess: square base at Mach 1.05, 0.442 against 0.380.
+                self.assertLess(difference, 0.065)
+
     def test_flare_adds_shoulder_drag_and_reference_uses_the_largest_radius(self):
         payload = self.tailed(0.03)
         payload["components"][-1]["surface"]["rocket_radius"] = 0.03

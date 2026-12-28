@@ -115,6 +115,7 @@
   "복합 베벨": "compound bevel",
   "핀 세트 {0}의 STEP 단면을 {1}({2}) 형상으로 인식했습니다. 질량은 측정한 단면 두께 분포로 계산합니다.": "Fin set {0}: recognized the STEP section as {1} ({2}). Mass uses the measured thickness distribution.",
   "핀 세트 {0}의 끝단 두께는 뿌리의 {1}입니다. 표시한 두께는 스팬 중앙값입니다.": "Fin set {0}: the tip thickness is {1} of the root. The thickness shown is at mid-span.",
+  "Mach 1.2까지의 항력 모델을 적용했습니다. {0}": "The Mach 0–1.2 drag model was applied. {0}",
   "아음속 항력 모델만 적용했습니다. Mach 0.7을 초과하면 중단됩니다. {0}": "Only the subsonic drag model was applied. It stops above Mach 0.7. {0}",
   "압축성 모델은 핀 단면을 대칭 이중 쐐기로 근사합니다. 적용 범위는 Mach 0~3입니다.": "The compressible model approximates the fin section as a symmetric double wedge. It covers Mach 0–3.",
   "0.01% 미만": "less than 0.01%",

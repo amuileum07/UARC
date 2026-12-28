@@ -176,7 +176,7 @@ class StepRocketTests(unittest.TestCase):
         self.assertEqual(d.components[-1].surface.n, 4)
         self.assertAlmostEqual(d.components[-1].surface.span, 0.065, places=5)
 
-    def test_elliptical_fins_and_solid_body_use_subsonic_without_an_invented_motor(
+    def test_elliptical_fins_and_solid_body_stop_at_mach_1_2_without_an_invented_motor(
         self,
     ):
         self.template.motor = None
@@ -185,15 +185,21 @@ class StepRocketTests(unittest.TestCase):
         self.assertEqual(
             result.design.components[-1].surface.surface_type, "elliptical_fins"
         )
-        self.assertEqual(result.mass_properties.aerodynamics.max_mach, 0.7)
+        self.assertEqual(result.mass_properties.aerodynamics.max_mach, 1.2)
         self.assertAlmostEqual(result.design.components[-2].thickness, 0.025)
+        self.assertTrue(any("1.2" in n for n in result.design.step_airframe.notes))
+
+    def test_nose_without_a_wave_drag_estimate_falls_back_to_subsonic(self):
+        with patch("app.transonic_drag.SMOOTH_NOSES", ()):
+            result = self.convert(ogive=True)
+        self.assertEqual(result.mass_properties.aerodynamics.model, "subsonic_v2")
         self.assertTrue(any("0.7" in n for n in result.design.step_airframe.notes))
 
     def test_dense_curved_nose_uses_bounded_remeshing(self):
         result = self.convert(ogive=True)
         self.assertEqual(result.design.components[-2].surface.kind, "ogive")
         self.assertLess(result.design.step_airframe.nose_error_fraction, 0.002)
-        self.assertEqual(result.mass_properties.aerodynamics.max_mach, 0.7)
+        self.assertEqual(result.mass_properties.aerodynamics.max_mach, 1.2)
 
     def test_beveled_and_wedge_fin_sections_are_recognized_from_step(self):
         square = self.convert(fin_section="square")
@@ -242,8 +248,8 @@ class StepRocketTests(unittest.TestCase):
         )
         self.assertAlmostEqual(parts["nose"].surface.base_radius, 0.032)
         self.assertAlmostEqual(parts["fins-1"].surface.rocket_radius, 0.025)
-        self.assertEqual(result.mass_properties.aerodynamics.model, "subsonic_v2")
-        self.assertTrue(any("0.7" in n for n in d.step_airframe.notes))
+        self.assertEqual(result.mass_properties.aerodynamics.model, "transonic_v1")
+        self.assertTrue(any("1.2" in n for n in d.step_airframe.notes))
         self.assertTrue(any("0.01% 미만" in n for n in d.step_airframe.notes))
         # The body tube was replaced, so only the independent joint survives.
         self.assertEqual(d.joints, [kept])
@@ -297,7 +303,7 @@ class StepRocketTests(unittest.TestCase):
                     np.interp(grid, x[:, 0], x[:, 1]), naca, atol=0.02
                 )
                 self.assertEqual(
-                    result.mass_properties.aerodynamics.model, "subsonic_v2"
+                    result.mass_properties.aerodynamics.model, "transonic_v1"
                 )
         with self.assertRaisesRegex(ValueError, "근사 단면"):
             exterior(result.design)

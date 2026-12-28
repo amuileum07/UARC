@@ -48,7 +48,7 @@ test("SU2 warns once above any table with subsonic samples, even before preview 
       assert.equal(html.split("NACA RM L53I01").length - 1, expected);
       assert.match(html, /받음각 0° 전체 항력/);
       if (expected) {
-        assert.match(html, /아음속.*32~59%.*subsonic_v2.*<table>/);
+        assert.match(html, /아음속.*32~59%.*transonic_v1.*<table>/);
       }
     }
   }

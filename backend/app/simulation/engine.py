@@ -523,6 +523,17 @@ def _ascent_acceleration(flight: Flight) -> dict[str, float]:
     }
 
 
+def altimeter_height(pressure: float, pad_pressure: float) -> float:
+    """Height shown by an altimeter that assumes ISA and is zeroed on the pad, m."""
+
+    def standard(value: float) -> float:
+        if value >= 22632.06:
+            return 44330.77 * (1 - (value / 101325) ** 0.190263)
+        return 11000 + 6341.62 * float(np.log(22632.06 / value))
+
+    return standard(pressure) - standard(pad_pressure)
+
+
 def summarize_flight(flight: Flight, *, loads: bool = True) -> dict[str, Any]:
     """Extract JSON-compatible metrics for the simulated interval only.
 
@@ -560,6 +571,14 @@ def summarize_flight(flight: Flight, *, loads: bool = True) -> dict[str, Any]:
         "duration_s": _result_number(flight.t_final - flight.t_initial),
         "apogee_asl_m": _result_number(flight.apogee) if apogee_reached else None,
         "apogee_agl_m": _result_number(flight.apogee - flight.env.elevation)
+        if apogee_reached
+        else None,
+        "apogee_barometric_agl_m": _result_number(
+            altimeter_height(
+                float(flight.env.pressure(flight.apogee)),
+                float(flight.env.pressure(flight.env.elevation)),
+            )
+        )
         if apogee_reached
         else None,
         "apogee_time_s": _result_number(flight.apogee_time) if apogee_reached else None,

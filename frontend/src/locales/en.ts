@@ -929,8 +929,7 @@ export const en: Record<string, string> = {
   "SU2 항력 해제": "Remove SU2 drag",
   "기체 항력": "Airframe drag",
   "항력 계산 방식": "Drag method",
-  "형상 기반 Cd₀ · Mach 0–0.7 (권장)":
-    "Geometry-based Cd₀ · Mach 0–0.7 (recommended)",
+  "형상 기반 Cd₀ · Mach 0–0.7": "Geometry-based Cd₀ · Mach 0–0.7",
   "발사 안내 부품": "Launch guide",
   "없음 또는 모름": "None or unknown",
   "발사 러그 (봉 안내관)": "Launch lug (rod tube)",
@@ -955,8 +954,8 @@ export const en: Record<string, string> = {
     "The legacy Mach 0–0.7 model. It assumes a pointed nose and uncanted fins with a streamlined section. Transonic and supersonic drag are not included.",
   "{0}핀 끝·부품 간섭, 돌출물과 박리 항력은 포함하지 않습니다. 지원 범위를 넘는 형상·속도는 오류로 중단됩니다.":
     "{0}Fin tips, part interference, protrusions and separation drag are not included. Shapes and speeds outside the supported range stop with an error.",
-  "초음속 원뿔 압력 계산은 NASA 기준표와 대조했습니다. 전체 항력을 NACA 비행시험과 비교하면 Mach 0.9에서 약 40%, Mach 1.2에서 약 10% 크게 나옵니다. Mach 0.7 이하 비행에는 권장 모델을 쓰세요. ":
-    "Supersonic cone pressure was checked against NASA reference tables. Compared with NACA flight tests, total drag comes out about 40% high at Mach 0.9 and about 10% high at Mach 1.2. For flights up to Mach 0.7, use the recommended model. ",
+  "초음속 원뿔 압력 계산은 NASA 기준표와 대조했습니다. 전체 항력을 NACA 비행시험과 비교하면 Mach 0.9에서 약 40%, Mach 1.2에서 약 10% 크게 나옵니다. Mach 1.2 이하 비행에는 권장 모델을 쓰세요. ":
+    "Supersonic cone pressure was checked against NASA reference tables. Compared with NACA flight tests, total drag comes out about 40% high at Mach 0.9 and about 10% high at Mach 1.2. For flights up to Mach 1.2, use the recommended model. ",
   "부품 표면의 등가 모래 거칠기 ks를 반영합니다. 미지정 표면은 매끈한 표면으로 가정하며 Ra는 자동 변환하지 않습니다. 실제 비행에서는 설정한 위치·기상의 레이놀즈수를 매 시간 적용합니다.":
     "Uses the equivalent sand roughness ks of each part's surface. Surfaces without a value are assumed smooth, and Ra is not converted. In flight, the Reynolds number follows the configured position and weather at every moment.",
   "받음각 0° · 기준 대기 {0} K · {1} Pa, A = {2} m²":
@@ -1016,8 +1015,19 @@ export const en: Record<string, string> = {
   // features/rocket/FlightAnalysis.tsx
   "몬테카를로 분석": "Monte Carlo analysis",
   "기준 비행 후 반복 계산": "Repeat after the nominal flight",
-  "처음 표시되는 표준편차는 예시입니다. 각 방향의 바람은 모든 고도에서 같은 양만큼 바뀝니다. 질량은 모터를 제외하며, 관성도 같은 비율로 변합니다.":
-    "The initial standard deviations are examples. Each wind component shifts by the same amount at every altitude. Mass excludes the motor, and inertia scales with it.",
+  "권장 표준편차는 형상 기반 항력(Mach 0–1.2)과 상용 모터를 쓸 때의 값입니다. 공개된 학생 로켓 11대 중 10대의 실제 최고 고도가 이 값으로 계산한 5~95% 범위에 들었습니다. 직접 측정한 값이 있으면 바꾸세요. 낙하산 값은 비행 자료로 확인하지 못했습니다.":
+    "The recommended standard deviations are for geometry-based drag (Mach 0–1.2) and a commercial motor. With them, the real apogee of 10 out of 11 published student rockets fell inside the 5–95% range. Replace them with your own measurements when you have them. The parachute values have not been checked against flight data.",
+  "권장 표준편차 적용": "Apply recommended deviations",
+  "고도계 표시 최고 고도": "Altimeter apogee reading",
+  "고도계 표시 최고 고도는 발사대에서 0으로 맞춘 기압고도계가 읽을 값입니다. 기압고도계는 표준대기를 가정하므로 더운 날에는 실제보다 낮게, 추운 날에는 높게 읽습니다. 비행 기록과 비교할 때는 이 값을 쓰세요.":
+    "The altimeter apogee reading is what a barometric altimeter zeroed on the pad would show. It assumes the standard atmosphere, so it reads low on a warm day and high on a cold day. Use this value when you compare with a flight record.",
+  "형상 기반 Cd₀ · Mach 0–1.2 (권장)":
+    "Geometry-based Cd₀ · Mach 0–1.2 (recommended)",
+  "보트테일 압력": "Boattail pressure",
+  "Mach 0–1.2의 영 받음각 축방향 항력 추정입니다. 아음속 항목(마찰, 기저, 핀 가장자리, 핀과 동체의 간섭, 발사 안내 부품)에 음속 근처의 노즈·핀·보트테일 파동 항력과 기저 항력 증가를 더합니다. 원뿔, 오자이브, 포물선, Haack 계열 노즈를 지원합니다. 공개된 학생 로켓 11대의 최고 고도와 비교한 오차는 평균 −5%, 범위 −19~+14%였습니다. 핀 단면에 따라 고도가 10% 이상 달라지므로 실제 단면을 꼭 고르세요.":
+    "Zero-incidence axial drag estimate for Mach 0–1.2. To the subsonic terms (friction, base, fin edges, fin–body interference, launch guides) it adds nose, fin and boattail wave drag and the base drag rise near Mach 1. Conical, ogive, parabolic and Haack noses are supported. Against the apogees of 11 published student rockets the error averaged −5%, ranging from −19 to +14%. The fin section changes the apogee by more than 10%, so choose the real one.",
+  "각 방향의 바람은 모든 고도에서 같은 양만큼 바뀝니다. 질량은 모터를 제외하며, 관성도 같은 비율로 변합니다.":
+    "Each wind component shifts by the same amount at every altitude. Mass excludes the motor, and inertia scales with it.",
   "최고점에서 계산을 종료하면 착륙 분포를 볼 수 없습니다.":
     "Stopping at apogee leaves no landing distribution.",
   "센서 기록 · 기준 비행": "Sensor recording · nominal flight",
@@ -1314,8 +1324,8 @@ export const en: Record<string, string> = {
   "해석 도중 설계가 변경되어 결과를 적용하지 않았습니다.":
     "The design changed during the analysis, so the result was not applied.",
   "SU2 · 전체 기체 CFD 해석": "SU2 · whole-airframe CFD",
-  "STEP에서 변환한 외형을 사용합니다. 등간격 핀 한 세트와 닫힌 후단을 가정합니다. 아음속에서는 보트테일이 없어도 전체 항력을 크게 예측할 수 있습니다. 최고 마하수가 0.7 이하라면 기존 아음속 모델을 먼저 검토하세요. 기존 3차원 해석은 보트테일의 항력 감소 효과를 특히 마하 1 부근과 초음속에서 크게 예측합니다. Gmsh가 필요합니다. SU2가 없으면 첫 해석 때 공식 SU2 8.6.0(약 30 MB)을 자동으로 내려받아 앱 데이터 폴더에 설치합니다.":
-    "Uses the outer shape converted from STEP. Assumes one set of evenly spaced fins and a closed aft end. In subsonic flow it can greatly overpredict total drag even without a boattail; if the highest Mach number is 0.7 or less, consider the legacy subsonic model first. The original 3D analysis overpredicts how much a boattail reduces drag, especially near Mach 1 and in supersonic flow. Gmsh is required. If SU2 is missing, the first analysis downloads the official SU2 8.6.0 (about 30 MB) into the app data folder.",
+  "STEP에서 변환한 외형을 사용합니다. 등간격 핀 한 세트와 닫힌 후단을 가정합니다. 아음속에서는 보트테일이 없어도 전체 항력을 크게 예측할 수 있습니다. 최고 마하수가 1.2 이하라면 형상 기반 모델을 먼저 검토하세요. 기존 3차원 해석은 보트테일의 항력 감소 효과를 특히 마하 1 부근과 초음속에서 크게 예측합니다. Gmsh가 필요합니다. SU2가 없으면 첫 해석 때 공식 SU2 8.6.0(약 30 MB)을 자동으로 내려받아 앱 데이터 폴더에 설치합니다.":
+    "Uses the outer shape converted from STEP. Assumes one set of evenly spaced fins and a closed aft end. In subsonic flow it can greatly overpredict total drag even without a boattail; if the highest Mach number is 1.2 or less, consider the geometry-based model first. The original 3D analysis overpredicts how much a boattail reduces drag, especially near Mach 1 and in supersonic flow. Gmsh is required. If SU2 is missing, the first analysis downloads the official SU2 8.6.0 (about 30 MB) into the app data folder.",
   "마하수 (쉼표로 구분)": "Mach numbers (comma-separated)",
   "핀 단면 형상": "Fin section shape",
   "근사 단면 선택": "Choose approximate section",
@@ -1343,8 +1353,8 @@ export const en: Record<string, string> = {
   "품질이 낮은 사면체가 있습니다. 다른 격자 밀도로 계산한 항력과 비교하세요.":
     "Some tetrahedra have low quality. Compare the drag with another mesh density.",
   "아음속 항력 과대평가 주의": "Subsonic drag may be overpredicted",
-  "보트테일이 없는 두 기체를 마하 0.9에서 비교했을 때 기존 SU2 3차원 세밀 격자로 계산한 전체 항력계수가 비행시험값(NACA RM L53I01)보다 32~59% 높았습니다. 최고 마하수가 0.7 이하이고 기체 형상이 맞으면 아음속 모델(subsonic_v2)을 권장합니다.":
-    "For two airframes without a boattail at Mach 0.9, total drag from the original fine 3D SU2 mesh was 32–59% above flight tests (NACA RM L53I01). If the highest Mach number is 0.7 or less and the shape fits, use the subsonic model (subsonic_v2).",
+  "보트테일이 없는 두 기체를 마하 0.9에서 비교했을 때 기존 SU2 3차원 세밀 격자로 계산한 전체 항력계수가 비행시험값(NACA RM L53I01)보다 32~59% 높았습니다. 최고 마하수가 1.2 이하이고 기체 형상이 맞으면 형상 기반 모델(transonic_v1)을 권장합니다.":
+    "For two airframes without a boattail at Mach 0.9, total drag from the original fine 3D SU2 mesh was 32–59% above flight tests (NACA RM L53I01). If the highest Mach number is 1.2 or less and the shape fits, use the geometry-based model (transonic_v1).",
   "받음각 0° 전체 항력 · 기준 면적 {0} m²":
     "Total drag at 0° angle of attack · reference area {0} m²",
   "압력 Cd": "Pressure Cd",

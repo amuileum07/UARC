@@ -185,8 +185,8 @@ physical envelopes. Full equations, comparison tables and raw audit data are in
   wave-drag hierarchy (`Von Kármán < LV-Haack < Ogive < Parabolic << Conical`
   at `Mach 1.05`), with `1.0–3.0%` `standard`-vs-`fine` mesh sensitivity in
   transonic/supersonic flow. Subsonic SU2 drag is **32–59% too high** at Mach 0.9
-  on the square-base bodies of NACA RM L53I01; prefer `subsonic_v2` below
-  Mach 0.7. Flight callbacks adjust compressible turbulent skin friction
+  on the square-base bodies of NACA RM L53I01; prefer `transonic_v1` up to
+  Mach 1.2. Flight callbacks adjust compressible turbulent skin friction
   dynamically for local altitude Reynolds number `Re_D(t)` and
   equivalent sand-grain roughness `ks`.
 - **Optional SU2 body wall layers (`su2_rans_body_v1`).** Select SA or SST
@@ -204,7 +204,14 @@ physical envelopes. Full equations, comparison tables and raw audit data are in
   wedges (`≤ 0.68%`) and Herrin & Dutton `Mach 2.46` cylindrical base drag
   (`−0.37%`); transonic joins and 2D strip fins remain preliminary estimates
   without 3D fin-body interference.
-- **Detailed subsonic model (`subsonic_v2`, Mach 0–0.7, recommended):** adds fin
+- **Transonic model (`transonic_v1`, Mach 0–1.2, recommended):** adds nose, fin
+  and boattail wave drag and the base drag rise to `subsonic_v2`. Flown through
+  UARC's engine, [11 published student rockets](./docs/VALIDATION.md#published-student-rocket-flights-2026-12-29)
+  up to Mach 1.0 give an apogee error of −4.5% on average (−19 to +14%). With the
+  recommended Monte Carlo inputs, 10 of the 11 real apogees fall inside the 5–95%
+  range. Landing points missed by 0.2–2.1 km on three flights, so they need a wide
+  safety margin.
+- **Detailed subsonic model (`subsonic_v2`, Mach 0–0.7):** adds fin
   edges, fin–body interference and launch guides. Four Estes flight-test
   variants are matched within −14 to +23% on Cd (`subsonic_v1`: −51 to −4%).
   Apogee error is −2 to +2% for one student rocket and +9 to +14% for another.
@@ -272,8 +279,9 @@ physical envelopes. Full equations, comparison tables and raw audit data are in
 - **Hardware verification.** Measure sensor and 200 Hz loop timing on the
   target boards, review the simultaneous sensor outage response and check
   isolation of test inputs from physical outputs in the original firmware.
-- **Flight data validation.** Compare Monte Carlo predictions with independent
-  flight records and quantify correlations between measured inputs.
+- **Flight data validation.** Compare a team's own altimeter log with a run and
+  correct the drag from it, validate parachute descent and landing on more
+  flights, and quantify correlations between measured inputs.
 - **CAD assembly.** Recognize curved transitions, diameter steps and cambered or
   one-sided fin sections in whole-rocket STEP files, and account for off-axis
   propellant while the motor burns.

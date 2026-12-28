@@ -5,7 +5,8 @@ Select the model in **로켓 전체 → 기체 항력 → 항력 계산 방식**
 | Model | Range | Geometry |
 | --- | --- | --- |
 | Manual (`automatic_drag: null`) | Defined by the input curve | Existing design capabilities |
-| `subsonic_v2` (recommended below Mach 0.7) | Mach 0–0.7 | `subsonic_v1` plus fin edges, fin–body interference and launch guides |
+| `transonic_v1` (recommended) | Mach 0–1.2 | `subsonic_v2` plus wave drag and the base drag rise; conical, ogive, parabolic or Haack nose |
+| `subsonic_v2` | Mach 0–0.7 | `subsonic_v1` plus fin edges, fin–body interference and launch guides |
 | `subsonic_v1` | Mach 0–0.7 | Existing pointed-nose / streamlined-fin estimate |
 | `compressible_v1` | Mach 0–3 | Conical nose; optional thin sharp double-wedge trapezoidal fins |
 | `su2_rans_sa_v1` (`su2_drag`) | Mach 0.05–3 (up to solved table `max_mach`) | Converted [whole-rocket STEP](./STEP_ROCKET_KO.md) exterior (all supported pointed nose shapes; 3–16 radial fins with `square`, `double_wedge`, or `hexagonal` section), closed base, zero incidence |
@@ -909,24 +910,49 @@ In short: expect roughly −15 to +25% on Cd. `subsonic_v2` is clearly better fo
 flat-plate fins and exposed launch guides, and slightly conservative for polished
 airframes. Import a measured curve when one is available.
 
-### Why Mach 0.7–1.05 is not extended yet
+## Transonic model (`transonic_v1`): equations and sources
 
-`compressible_v1` was compared with the two square-base NACA bodies, using a cone
-of equal fineness and unswept fins of equal area as stand-ins:
+`transonic_v1` keeps every `subsonic_v2` term and adds the changes near Mach 1. It
+runs from Mach 0 to 1.2 and stops above that. Code: `backend/app/transonic_drag.py`.
 
-| Afterbody `L/D` | Mach | Measured Cd | `compressible_v1` | Of which base | Difference |
-| ---: | ---: | ---: | ---: | ---: | ---: |
-| 1.78 | 0.90 | 0.250 | 0.359 | 0.225 | +43% |
-| 1.78 | 1.05 | 0.361 | 0.421 | 0.238 | +17% |
-| 1.78 | 1.20 | 0.339 | 0.370 | 0.208 | +9% |
-| 5.00 | 0.90 | 0.277 | 0.392 | 0.225 | +42% |
-| 5.00 | 1.05 | 0.380 | 0.453 | 0.238 | +19% |
-| 5.00 | 1.20 | 0.361 | 0.401 | 0.208 | +11% |
+| Term | Relation | Source |
+| --- | --- | --- |
+| Friction | `subsonic_v2` friction with the smooth and rough compressibility factors of `compressible_v1` | Barrowman (1967), Eqs. 4-12 and 4-13 |
+| Nose wave drag, smooth noses | `Cd = K (D/L)²`, `K = π²/16 Σ k b_k²`, where `dS/dx = Σ b_k sin kθ` | Von Kármán slender-body integral, evaluated on the design's own profile |
+| Nose wave drag, cone | `K = 1.47` | NACA RM L53K17, `L/D = 3` |
+| Rise with Mach number | Shape of the measured cone rise from Mach 0.7, 1 at Mach 1.05 | NACA RM L53K17 |
+| Fin wave drag | Sonic thickness relation × `cos²` of the midchord sweep, from Mach 0.85 to 1 | Barrowman (1967), Eq. 4-35 |
+| Boattail (≤ 10°) | Mean pressure coefficient `−θ` on the reduced area, from Mach 0.85 to 1.05 | UARC engineering estimate |
+| Base | `subsonic_v2` base drag up to Mach 0.9, then a smooth join to `0.25/M` at Mach 1.05 | Fleeman, as in `compressible_v1` |
 
-The base term causes most of the excess at Mach 0.9. These bodies are the only finned
-free-flight totals collected here. Refitting the base drag to them would leave
-nothing to check the result against, so the model is unchanged. A second set of
-transonic measurements with base pressure is needed first.
+The integral gives `K = 1.000` for the von Kármán nose, 1.125 for LV-Haack and 1.17
+for a tangent ogive or parabola. It has no finite value for elliptical and
+power-series noses, so these are rejected; use `subsonic_v2` for them.
+
+### Comparison with NACA RM L53I01
+
+The 18 values below have the same source as the SU2 comparison above. No constant
+was fitted to them. The boattail and base joins were chosen while looking at them,
+so they are a consistency check, not an independent test.
+
+| Afterbody `L/D` | `R_base/R_max` | Mach 0.90 | Mach 1.05 | Mach 1.20 |
+| ---: | ---: | ---: | ---: | ---: |
+| 1.78 | 1.000 | 0.250 / 0.260 (+4%) | 0.361 / 0.412 (+14%) | 0.339 / 0.374 (+10%) |
+| 1.78 | 0.700 | 0.167 / 0.199 (+19%) | 0.260 / 0.295 (+14%) | 0.255 / 0.277 (+8%) |
+| 1.78 | 0.438 | 0.137 / 0.183 (+34%) | 0.281 / 0.315 (+12%) | 0.279 / 0.304 (+9%) |
+| 5.00 | 1.000 | 0.277 / 0.277 (0%) | 0.380 / 0.442 (+16%) | 0.361 / 0.402 (+11%) |
+| 5.00 | 0.700 | 0.205 / 0.216 (+5%) | 0.271 / 0.292 (+8%) | 0.268 / 0.272 (+2%) |
+| 5.00 | 0.438 | 0.155 / 0.190 (+22%) | 0.227 / 0.253 (+12%) | 0.225 / 0.241 (+7%) |
+
+The model is high almost everywhere, by up to 0.062. These fins are thin and sharp,
+and the interference term is known to be too large for them.
+
+### Comparison with student rocket flights
+
+`backend/scripts/validate_team_flights.py` flies 11 published rockets through UARC's
+six-degree-of-freedom engine with the team's masses, motor and reanalysis weather.
+The flights played no part in building the model.
+See [the results](VALIDATION.md#published-student-rocket-flights-2026-12-29).
 
 ## Weather, preview and numerical domain
 
@@ -945,8 +971,8 @@ diagnostics. UARC's preview supplies its own explicit Re.
 
 The implemented envelope is deliberately restricted:
 
-- Mach 0–0.7. A faster flight **fails visibly**; coefficients are not silently
-  extrapolated across the transonic regime. Supersonic/manual curves remain usable.
+- Mach 0–0.7 (`transonic_v1`: 0–1.2). A faster flight **fails visibly**; coefficients are not silently
+  extrapolated beyond the limit. Supersonic/manual curves remain usable.
 - One sharp nose, nose length/diameter ≥ 2 and overall length/diameter ≥ 5.
 - Contiguous cylindrical tubes, joined where the radius changes by conical tails,
   with a flush nose. Gaps, overlaps and radius steps require manual curves.
