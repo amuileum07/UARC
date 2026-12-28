@@ -62,6 +62,7 @@ def _solve(directory: Path) -> None:
     import numpy as np
 
     from app.schemas import FlightSummary, SensorSummary, SimulationConfig
+    from app.simulation.calibration import fit_flight
     from app.simulation.engine import (
         build_simulation,
         run_simulation,
@@ -85,7 +86,11 @@ def _solve(directory: Path) -> None:
         (directory / "input.json").read_text(encoding="utf-8")
     )
     suite = config.flight.sensors
-    if config.flight.monte_carlo is not None or suite is not None:
+    if (
+        config.flight.monte_carlo is not None
+        or config.flight.record is not None
+        or suite is not None
+    ):
         # Keep nominal recovery noise independent of both analysis seeds.
         np.random.seed(0)
     rocket, environment = build_simulation(config)
@@ -106,6 +111,11 @@ def _solve(directory: Path) -> None:
         ]
     solution = flight.solution_array
     del flight, rocket, environment
+    if config.flight.record is not None:
+        summary.flight_fit = fit_flight(
+            config,
+            progress=lambda run: _write_stage(directory, f"Flight record {run}"),
+        )
     if config.flight.monte_carlo is not None:
 
         def progress(trial: int, total: int) -> None:

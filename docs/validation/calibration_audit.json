@@ -1,0 +1,238 @@
+{
+  "published_flights": [
+    {
+      "rocket": "Andromeda",
+      "drag_factor": 0.975,
+      "drag_std_percent": 4.9,
+      "thrust_factor": 0.914,
+      "thrust_std_percent": 2.6,
+      "recorded_apogee_m": 3439,
+      "error_before_percent": 6.1,
+      "error_after_percent": -0.2,
+      "rms_error_percent": 0.12,
+      "error_from_first_60_percent": -1.2,
+      "simulations": 11,
+      "notes": 0
+    },
+    {
+      "rocket": "Astra",
+      "drag_factor": 0.941,
+      "drag_std_percent": 6.0,
+      "thrust_factor": 1.046,
+      "thrust_std_percent": 2.1,
+      "recorded_apogee_m": 3249,
+      "error_before_percent": -7.2,
+      "error_after_percent": 0.4,
+      "rms_error_percent": 0.19,
+      "error_from_first_60_percent": 0.9,
+      "simulations": 9,
+      "notes": 0
+    },
+    {
+      "rocket": "Cavour",
+      "drag_factor": 0.915,
+      "drag_std_percent": 8.3,
+      "thrust_factor": 0.982,
+      "thrust_std_percent": 3.4,
+      "recorded_apogee_m": 2785,
+      "error_before_percent": -3.7,
+      "error_after_percent": -1.3,
+      "rms_error_percent": 0.94,
+      "error_from_first_60_percent": -5.1,
+      "simulations": 9,
+      "notes": 0
+    },
+    {
+      "rocket": "Erebus",
+      "drag_factor": 0.917,
+      "drag_std_percent": 4.7,
+      "thrust_factor": 1.094,
+      "thrust_std_percent": 2.0,
+      "recorded_apogee_m": 3000,
+      "error_before_percent": -12.5,
+      "error_after_percent": -0.1,
+      "rms_error_percent": 0.2,
+      "error_from_first_60_percent": 0.9,
+      "simulations": 11,
+      "notes": 0
+    },
+    {
+      "rocket": "Genesis",
+      "drag_factor": 1.032,
+      "drag_std_percent": 5.2,
+      "thrust_factor": 1.092,
+      "thrust_std_percent": 1.8,
+      "recorded_apogee_m": 2916,
+      "error_before_percent": -8.4,
+      "error_after_percent": 0.0,
+      "rms_error_percent": 0.23,
+      "error_from_first_60_percent": 0.5,
+      "simulations": 11,
+      "notes": 0
+    },
+    {
+      "rocket": "Halcyon",
+      "drag_factor": 0.841,
+      "drag_std_percent": 6.8,
+      "thrust_factor": 1.047,
+      "thrust_std_percent": 1.5,
+      "recorded_apogee_m": 3470,
+      "error_before_percent": -11.9,
+      "error_after_percent": 0.2,
+      "rms_error_percent": 0.21,
+      "error_from_first_60_percent": 0.2,
+      "simulations": 11,
+      "notes": 0
+    },
+    {
+      "rocket": "Lince",
+      "drag_factor": 1.101,
+      "drag_std_percent": 4.4,
+      "thrust_factor": 1.079,
+      "thrust_std_percent": 2.2,
+      "recorded_apogee_m": 3587,
+      "error_before_percent": -1.7,
+      "error_after_percent": 0.1,
+      "rms_error_percent": 0.38,
+      "error_from_first_60_percent": 1.7,
+      "simulations": 10,
+      "notes": 0
+    },
+    {
+      "rocket": "Juno III",
+      "drag_factor": 0.961,
+      "drag_std_percent": 12.9,
+      "thrust_factor": 1.112,
+      "thrust_std_percent": 2.0,
+      "recorded_apogee_m": 3190,
+      "error_before_percent": -17.9,
+      "error_after_percent": -0.3,
+      "rms_error_percent": 0.53,
+      "error_from_first_60_percent": 1.6,
+      "simulations": 11,
+      "notes": 2
+    },
+    {
+      "rocket": "Prometheus",
+      "drag_factor": 1.009,
+      "drag_std_percent": 6.6,
+      "thrust_factor": 1.071,
+      "thrust_std_percent": 2.0,
+      "recorded_apogee_m": 3893,
+      "error_before_percent": -6.6,
+      "error_after_percent": -0.0,
+      "rms_error_percent": 0.36,
+      "error_from_first_60_percent": 1.8,
+      "simulations": 11,
+      "notes": 0
+    },
+    {
+      "rocket": "NDRT 2020",
+      "drag_factor": 0.921,
+      "drag_std_percent": 8.1,
+      "thrust_factor": 0.913,
+      "thrust_std_percent": 1.2,
+      "recorded_apogee_m": 1320,
+      "error_before_percent": 14.0,
+      "error_after_percent": 0.1,
+      "rms_error_percent": 0.26,
+      "error_from_first_60_percent": -0.5,
+      "simulations": 11,
+      "notes": 0
+    },
+    {
+      "rocket": "Bella Lui",
+      "drag_factor": 0.937,
+      "drag_std_percent": 13.9,
+      "thrust_factor": 0.994,
+      "thrust_std_percent": 0.6,
+      "recorded_apogee_m": 459,
+      "error_before_percent": 0.5,
+      "error_after_percent": -0.2,
+      "rms_error_percent": 0.29,
+      "error_from_first_60_percent": -0.9,
+      "simulations": 9,
+      "notes": 1
+    }
+  ],
+  "summary": {
+    "drag_factor": {
+      "mean": 0.959,
+      "standard_deviation": 0.069,
+      "range": [
+        0.841,
+        1.101
+      ]
+    },
+    "thrust_factor": {
+      "mean": 1.031,
+      "standard_deviation": 0.071,
+      "range": [
+        0.913,
+        1.112
+      ]
+    },
+    "error_before_percent": {
+      "mean": -4.5,
+      "standard_deviation": 9.0,
+      "range": [
+        -17.9,
+        14.0
+      ]
+    },
+    "error_from_first_60_percent": {
+      "mean": -0.0,
+      "standard_deviation": 2.0,
+      "range": [
+        -5.1,
+        1.8
+      ]
+    }
+  },
+  "invented_second_flight": {
+    "cases": 60,
+    "lasting_error": {
+      "drag_percent": 15,
+      "thrust_percent": 4,
+      "mass_percent": 1
+    },
+    "error_per_flight": {
+      "thrust_percent": 3,
+      "wind_m_s": 2,
+      "rail_deg": 1
+    },
+    "drag_inside_two_deviations": 57,
+    "drag_miss_percent": {
+      "mean": 0.5,
+      "standard_deviation": 8.8,
+      "range": [
+        -29.1,
+        22.5
+      ]
+    },
+    "uncalibrated": {
+      "mean": 0.2,
+      "standard_deviation": 10.4,
+      "range": [
+        -20.1,
+        30.5
+      ]
+    },
+    "drag_only": {
+      "mean": -1.0,
+      "standard_deviation": 8.1,
+      "range": [
+        -19.1,
+        30.0
+      ]
+    },
+    "drag_and_thrust": {
+      "mean": -0.9,
+      "standard_deviation": 6.0,
+      "range": [
+        -14.9,
+        11.0
+      ]
+    }
+  }
+}

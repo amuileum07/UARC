@@ -4,6 +4,7 @@ import { NumberField } from "../../components/Fields";
 import type { LaunchGuide } from "../../lib/types";
 import { useWorkspace } from "../../workspace";
 import { ComponentDragEditor } from "./DesignTables";
+import { CalibrationStatus } from "./FlightRecord";
 import { Su2Results } from "./Su2Controls";
 
 function IncidenceDragEditor() {
@@ -128,6 +129,7 @@ export function DragEditor() {
     return (
       <fieldset>
         <legend>{t("기체 항력 · SU2")}</legend>
+        <CalibrationStatus />
         <IncidenceDragEditor />
         {w.previewState === "invalid" && w.problems.preview && (
           <p className="notice warning" role="alert">
@@ -148,6 +150,7 @@ export function DragEditor() {
   return (
     <fieldset>
       <legend>{t("기체 항력")}</legend>
+      <CalibrationStatus />
       <label className="field">
         {t("항력 계산 방식")}
         <select

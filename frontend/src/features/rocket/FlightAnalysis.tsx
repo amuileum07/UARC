@@ -5,6 +5,7 @@ import type { MonteCarloConfig } from "../../lib/types";
 import { useWorkspace } from "../../workspace";
 import { SensorSettings } from "./SensorSettings";
 import { MeasurementImport } from "./DesignTables";
+import { FlightRecordImport } from "./FlightRecord";
 
 // Same values as SPREAD in backend/scripts/validate_team_flights.py.
 const RECOMMENDED_SPREAD = {
@@ -28,6 +29,7 @@ export function FlightAnalysis() {
   const { sensors, monte_carlo: settings, terminate_on_apogee } = design.flight;
   return (
     <>
+      <FlightRecordImport />
       <fieldset>
         <legend>{t("몬테카를로 분석")}</legend>
         <label className="check">

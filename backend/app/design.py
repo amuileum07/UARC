@@ -417,6 +417,22 @@ def resolve_joints(design: RocketDesign) -> tuple[RocketDesign, list[ResolvedPos
     return resolved, poses
 
 
+def _calibration_notes(config: SimulationConfig) -> list[str]:
+    fitted = config.calibration
+    if fitted is None:
+        return []
+    drag, thrust = config.fitted_factors
+    notes = [
+        f"Flights multiply drag by {drag:.3f} and thrust by {thrust:.3f}, "
+        f"fitted to {fitted.filename}. The tables here are not multiplied."
+    ]
+    if fitted.drag_method != config.drag_method:
+        notes.append("The drag method changed after the fit: its factor is not used.")
+    if fitted.thrust_key != config.thrust_key:
+        notes.append("The motor thrust changed after the fit: its factor is not used.")
+    return notes
+
+
 def compile_design(design: RocketDesign) -> tuple[SimulationConfig, dict]:
     """Compute airframe properties; motor and propellant are added by RocketPy."""
     design, poses = resolve_joints(design)
@@ -489,6 +505,7 @@ def compile_design(design: RocketDesign) -> tuple[SimulationConfig, dict]:
                 flight=design.flight,
                 motor=design.motor,
                 tanks=design.tanks,
+                calibration=design.calibration,
                 surfaces=[
                     c.surface for c in design.components if isinstance(c, SurfaceDesign)
                 ],
@@ -558,6 +575,7 @@ def compile_design(design: RocketDesign) -> tuple[SimulationConfig, dict]:
         },
         "components": components,
         "joints": poses,
+        "fitted_factors": list(config.fitted_factors),
         "aerodynamics": drag_report,
         "notes": [
             *(
@@ -572,6 +590,7 @@ def compile_design(design: RocketDesign) -> tuple[SimulationConfig, dict]:
                 if design.component_drag
                 else []
             ),
+            *_calibration_notes(config),
             *(
                 [
                     "CAD solids contribute mass and inertia. Their enclosing profiles do not define aerodynamic surfaces or change the reference radius."

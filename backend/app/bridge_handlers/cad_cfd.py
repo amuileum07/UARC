@@ -92,6 +92,14 @@ class CadCfdBridgeMixin:
         return None
 
     @bridge_method
+    def import_flight_record(self) -> dict | None:
+        from app.importers.flight_record import read_flight_record
+
+        if path := self._choose_input("Flight record (*.csv)"):
+            return read_flight_record(path).model_dump(mode="json")
+        return None
+
+    @bridge_method
     def import_measurements(self) -> dict | None:
         from app.importers.measurements import read_measurements
 

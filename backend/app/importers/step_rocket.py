@@ -34,6 +34,7 @@ def _convert(
     kept = {c.id for c in design.components}
     design.joints = [j for j in design.joints if {j.component_id, j.target_id} <= kept]
     design.component_drag = []
+    design.calibration = None
     design.su2_drag = None
     design.overrides = MassOverrides()
     design.automatic_drag = AutomaticDrag()

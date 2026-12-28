@@ -296,5 +296,17 @@
   "지원하지 않는 Wyoming 관측 단위입니다.": "This Wyoming unit is not supported.",
   "관측 {0} · 발사 시각과 {1}시간 차이.": "Observed {0} · {1} hours from the launch time.",
   "관측소와 발사장 직선거리 약 {0} km. 관측 자료이며 해당 발사장의 예보가 아닙니다.": "The station is about {0} km in a straight line from the launch site. This is an observation, not a forecast for the site.",
-  "필수 값이 없거나 완전히 중복된 관측 {0}행을 제외했습니다.": "Excluded {0} observation rows with missing values or complete duplicates."
+  "필수 값이 없거나 완전히 중복된 관측 {0}행을 제외했습니다.": "Excluded {0} observation rows with missing values or complete duplicates.",
+  "CSV 첫 행에 time_s와 altitude_m(또는 altitude_ft) 열이 필요합니다.": "The first CSV row needs the columns time_s and altitude_m (or altitude_ft).",
+  "CSV {0}행의 시각이 앞 행보다 빠릅니다.": "The time in CSV row {0} is earlier than in the row before.",
+  "데이터가 여덟 행 이상 필요합니다.": "At least eight rows of data are required.",
+  "발사대에서 0으로 맞춘 고도가 필요합니다. 발사 전부터 최고점까지의 기록을 넣으세요.": "Altitudes must be zeroed on the pad. Include the record from before launch until apogee.",
+  "상승 구간의 기록이 여덟 행 이상 필요합니다.": "The climb needs at least eight recorded rows.",
+  "비행이 최고점에 도달하지 않아 기록과 비교할 수 없습니다.": "The flight does not reach apogee, so it cannot be compared with the record.",
+  "비행 기록과 비교하려면 모터가 필요합니다.": "A motor is required to compare with a flight record.",
+  "연소가 끝난 뒤의 상승 구간이 짧아 항력을 구할 수 없습니다.": "The climb after burnout is too short to fit the drag.",
+  "기록에 맞는 비행이 항력 모델의 속도 범위를 벗어납니다.": "A flight that matches the record leaves the speed range of the drag model.",
+  "보정한 뒤에도 기록과 차이가 큽니다. 기록의 시각과 고도 단위, 발사 조건을 확인하세요.": "A large difference from the record remains after the fit. Check the time and altitude units of the record and the launch conditions.",
+  "보정값이 보통의 오차보다 큽니다. 질량, 추력 곡선, 핀 단면, 날씨 입력을 먼저 확인하세요.": "The factors are larger than ordinary errors. Check the mass, thrust curve, fin section and weather inputs first.",
+  "비행이 짧거나 느려 항력을 거의 구하지 못했습니다. 항력 배율은 시작값 1에 가깝게 남습니다.": "The flight is too short or slow to show the drag. The drag factor stays close to its starting value of 1."
 }

@@ -729,6 +729,22 @@ export const en: Record<string, string> = {
     "Settings changed during processing. Create the preview again.",
   "파일 기상 미리보기 만들기": "Preview weather from file",
 
+  // features/results/FlightFit.tsx
+  "비행 기록": "Flight record",
+  "이번 설정": "This setup",
+  "보정 후": "After the fit",
+  "비행 기록과 보정 전후의 상승 고도":
+    "Climb in the flight record, before and after the fit",
+  "설계에 적용됨": "Applied to the design",
+  "이 배율을 설계에 적용": "Apply these factors to the design",
+  "고도계 최고 고도": "Altimeter apogee",
+  "기록과의 차이": "Difference from the record",
+  "상승 시간": "Climb time",
+  "항력 × {0} (±{1}%) · 추력 × {2} (±{3}%)":
+    "Drag × {0} (±{1}%) · Thrust × {2} (±{3}%)",
+  "두 배율은 보정 없는 계산에 곱하는 값입니다. 연소가 끝난 뒤의 상승 구간으로 구합니다. 추력 배율에는 질량과 발사각의 오차도 섞입니다. 상승 시간은 최고 고도의 1%를 지날 때부터 잽니다. 한 번의 비행으로는 모터마다 다른 추력을 알 수 없으므로 몬테카를로 표준편차는 줄이지 마세요.":
+    "Both factors multiply the unfitted calculation. They come from the climb after burnout. The thrust factor also absorbs mass and launch angle errors. Climb time starts when the rocket passes 1% of the apogee. One flight cannot show how thrust varies between motors, so do not reduce the Monte Carlo deviations.",
+
   // features/results/AnalysisResults.tsx
   "최고점 AGL": "Apogee AGL",
   "착륙 동쪽": "Landing east",
@@ -1011,6 +1027,27 @@ export const en: Record<string, string> = {
   "공력면 종류": "Surface type",
   "위치 기준: 동체 뒤끝 / 노즈 끝 / 트랜지션 앞끝 / 핀 루트 앞전 / 수납 부품 CG / CAD 부피 중심. 단위 m. 실측 관성은 부품 자체 CG 기준입니다.":
     "Position references: tube aft end / nose tip / transition fore end / fin root leading edge / packed part CG / CAD volume center. Unit: m. Measured inertia is about the part's own CG.",
+
+  // features/rocket/FlightRecord.tsx
+  "비행 기록 보정 · 항력 × {0} · 추력 × {1} · {2}":
+    "Flight record fit · Drag × {0} · Thrust × {1} · {2}",
+  "비행 계산에만 곱합니다. 항력표와 추력 곡선에는 원래 값이 표시됩니다. 질량, 핀, 표면을 고치면 배율을 다시 구하세요.":
+    "Applied to flights only. The drag tables and thrust curve show the original values. Fit the factors again after correcting the mass, fins or surfaces.",
+  "항력 계산 방식이 바뀌어 항력 배율은 적용하지 않습니다.":
+    "The drag method has changed, so the drag factor is not applied.",
+  "모터 추력이 바뀌어 추력 배율은 적용하지 않습니다.":
+    "The motor thrust has changed, so the thrust factor is not applied.",
+  "보정 해제": "Remove the fit",
+  "비행 기록과 비교": "Compare with a flight record",
+  "실제 비행의 고도계 기록을 넣고 실행하면 예측과 비교하고, 기록에 맞는 항력 배율과 추력 배율을 구합니다. 질량, 모터, 레일 방향, 날씨를 그 비행 때의 값으로 먼저 맞추세요.":
+    "Add the altimeter record of a real flight and run. UARC compares it with the prediction and fits a drag factor and a thrust factor to it. First set the mass, motor, rail direction and weather to those of that flight.",
+  "비행 기록 CSV 열 보기": "Show flight record CSV columns",
+  "time_s와 altitude_m 열이 필요합니다. 피트 기록은 altitude_ft를 쓰세요. 다른 열은 무시합니다. 고도는 발사대에서 0으로 맞춘 기압고도계 값이며, 발사 전부터 최고점을 지난 뒤까지 넣으세요.":
+    "The columns time_s and altitude_m are required; use altitude_ft for a record in feet. Other columns are ignored. Altitudes are readings of a barometric altimeter zeroed on the pad. Include the time from before launch until after apogee.",
+  "{0} · {1}개 관측 · 최고 고도 {2} m · 상승 {3} s":
+    "{0} · {1} observations · Apogee {2} m · Climb {3} s",
+  "비행 기록 CSV 가져오기": "Import flight record CSV",
+  "비행 기록 제거": "Remove flight record",
 
   // features/rocket/FlightAnalysis.tsx
   "몬테카를로 분석": "Monte Carlo analysis",

@@ -127,6 +127,7 @@ class FileWorkflowTests(unittest.TestCase):
                     "circuit",
                     "component_drag",
                     "measurement_estimate",
+                    "flight_record",
                     "sensor_preset",
                     "library_inventory",
                     "library_release",

@@ -441,7 +441,9 @@ def run_simulation(
     callbacks remain the caller's responsibility; do not mutate a shared
     environment during/after a run. max_time is simulated time, not a timeout.
     """
-    options = config.model_dump(exclude={"max_time_step", "sensors", "monte_carlo"})
+    options = config.model_dump(
+        exclude={"max_time_step", "sensors", "monte_carlo", "record"}
+    )
     ground = getattr(environment, "uarc_ground", None)
     flight_type = Flight
     extra = {}
@@ -681,8 +683,12 @@ def build_simulation(
         (build_surface(surface), surface.position) for surface in config.surfaces
     ]
     motor_config = config.motor
-    if draw is not None and motor_config is not None and draw.thrust_factor != 1:
-        motor_config = _scale_thrust(motor_config, draw.thrust_factor)
+    drag_factor, thrust_factor = config.fitted_factors
+    if draw is not None:
+        drag_factor *= draw.drag_factor
+        thrust_factor *= draw.thrust_factor
+    if motor_config is not None and thrust_factor != 1:
+        motor_config = _scale_thrust(motor_config, thrust_factor)
     motor = (
         build_motor(motor_config, tanks=build_tanks(config.tanks))
         if motor_config is not None
@@ -701,14 +707,11 @@ def build_simulation(
     if draw is not None:
         body = sample_parachutes(body, draw)
     rocket = build_rocket(motor, body, surfaces=surfaces)
+    if drag_factor != 1:
+        # Apply to the fully resolved functions, including CSV and automatic Cd.
+        rocket.power_off_drag_7d *= drag_factor
+        rocket.power_on_drag_7d *= drag_factor
     environment = build_environment(config.environment)
-    if draw is not None:
-        if draw.drag_factor != 1:
-            # Apply to the fully resolved functions, including CSV and automatic Cd.
-            rocket.power_off_drag_7d *= draw.drag_factor
-            rocket.power_on_drag_7d *= draw.drag_factor
-        if draw.wind_east_offset_m_s or draw.wind_north_offset_m_s:
-            environment.add_wind_gust(
-                draw.wind_east_offset_m_s, draw.wind_north_offset_m_s
-            )
+    if draw is not None and (draw.wind_east_offset_m_s or draw.wind_north_offset_m_s):
+        environment.add_wind_gust(draw.wind_east_offset_m_s, draw.wind_north_offset_m_s)
     return rocket, environment

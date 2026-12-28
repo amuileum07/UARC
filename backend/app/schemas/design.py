@@ -13,6 +13,7 @@ from .aerodynamics import (
     IncidenceModel,
     Su2Drag,
 )
+from .analysis import FlightCalibration
 from .circuit import Circuit
 from .common import (
     EngineConfig,
@@ -392,6 +393,9 @@ class RocketDesign(EngineConfig):
     component_drag: DragIncrements = Field(
         default_factory=list, exclude_if=lambda v: not v
     )
+    calibration: FlightCalibration | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
     rail_buttons: RailButtonsConfig | None = None
     overrides: MassOverrides = Field(default_factory=MassOverrides)
 
@@ -542,6 +546,10 @@ class DesignReport(EngineConfig):
     components: list[ComponentMassProperties]
     joints: list[ResolvedPose] = Field(default_factory=list, exclude_if=lambda v: not v)
     notes: list[str]
+    # Drag and thrust multipliers that flights of this design use.
+    fitted_factors: list[Positive] = Field(
+        default_factory=lambda: [1.0, 1.0], min_length=2, max_length=2
+    )
     aerodynamics: DragReport | None = None
 
 

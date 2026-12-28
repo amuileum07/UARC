@@ -61,6 +61,39 @@ show at apogee. It assumes the standard atmosphere, so it is several percent bel
 true height on a hot day. Compare this value, not `apogee_agl_m`, with an altimeter log.
 Runs saved before the field existed show `—`.
 
+## Comparing with a flight record
+
+After a real flight, UARC can compare the altimeter log with the prediction and correct
+the next one.
+
+1. Set the mass, motor, rail direction and weather to those of that flight.
+2. Under **Flight settings → Compare with a flight record**, import a CSV.
+3. Run the simulation. The results show the recorded climb, the climb of this setup and
+   the climb after the fit.
+4. Choose **Apply these factors to the design**. Later flights multiply drag and thrust.
+
+The CSV needs the columns `time_s` and `altitude_m`; use `altitude_ft` for feet. Other
+columns are ignored. Heights come from a barometric altimeter zeroed on the pad, from
+before launch until after apogee, at most 2 MiB. A running median over half a second
+removes single pressure spikes.
+
+The fit uses the climb after burnout. Thrust sets how fast the coast starts and drag sets
+how quickly the rocket slows down. Both begin at 1 with standard deviations of 15% drag
+and 5% thrust, so a coarse or short record moves them less. It adds about ten flights to
+the run. The thrust factor also absorbs mass and launch angle errors.
+
+- The drag factor stops applying when the drag method changes, and the thrust factor when
+  the thrust curve, burn time or motor type changes. Swapping one thrust file for another
+  with the same settings is not noticed: remove the fit yourself.
+- Fit again after correcting the mass, fins or surfaces.
+- Keep the Monte Carlo deviations. One flight does not show how motors vary.
+- A flight that is short or slow does not show the drag. UARC then warns and the drag
+  factor stays close to 1.
+- Large factors or a poor match raise a warning. Check the inputs before applying them.
+
+The [checks on published flights](VALIDATION.md#drag-and-thrust-fitted-to-a-flight-record-2026-12-29)
+describe the accuracy and what is still unverified.
+
 ## Monte Carlo trials
 
 The desktop app starts with the deviations used in the

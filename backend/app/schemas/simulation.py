@@ -1,11 +1,15 @@
 """Solver settings, assembled simulation inputs, execution records, and results."""
 
+from hashlib import sha256
 from math import isclose
 from typing import Annotated, Literal
 
 from pydantic import Field, field_validator, model_validator
 
 from .analysis import (
+    FlightCalibration,
+    FlightFit,
+    FlightRecord,
     MonteCarloConfig,
     MonteCarloReport,
     SensorSuite,
@@ -47,6 +51,7 @@ class FlightConfig(EngineConfig):
     monte_carlo: MonteCarloConfig | None = Field(
         default=None, exclude_if=lambda v: v is None
     )
+    record: FlightRecord | None = Field(default=None, exclude_if=lambda v: v is None)
 
     @model_validator(mode="after")
     def consistent_flight(self):
@@ -89,9 +94,61 @@ class SimulationConfig(EngineConfig):
     flight: FlightConfig
     surfaces: list[SurfaceConfig] = Field(default_factory=list)
     tanks: list[MassBasedTankConfig] = Field(default_factory=list)
+    calibration: FlightCalibration | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+
+    @property
+    def drag_method(self) -> str:
+        """The drag method a fitted drag multiplier belongs to."""
+        if self.rocket.su2_drag is not None:
+            return "su2"
+        if self.rocket.automatic_drag is not None:
+            return self.rocket.automatic_drag.model
+        return "curve"
+
+    @property
+    def thrust_key(self) -> str:
+        """Identify the thrust input a fitted thrust multiplier belongs to.
+
+        Runs rename their copy of a thrust file, so only its use is recorded.
+        """
+        if self.motor is None:
+            return sha256(b"").hexdigest()
+        source = self.motor.thrust_source
+        settings = self.motor.model_copy(
+            update={"thrust_source": "file" if isinstance(source, str) else source}
+        ).model_dump_json(
+            include={
+                "motor_type",
+                "thrust_source",
+                "burn_time",
+                "reshape_thrust_curve",
+            }
+        )
+        return sha256(settings.encode()).hexdigest()
+
+    @property
+    def fitted_factors(self) -> tuple[float, float]:
+        """Drag and thrust multipliers that still match the configured inputs."""
+        fitted = self.calibration
+        if fitted is None:
+            return 1.0, 1.0
+        return (
+            fitted.drag_factor if fitted.drag_method == self.drag_method else 1.0,
+            fitted.thrust_factor if fitted.thrust_key == self.thrust_key else 1.0,
+        )
 
     @model_validator(mode="after")
     def compatible_inputs(self):
+        if self.flight.record is not None and (
+            self.motor is None
+            or self.flight.initial_solution is not None
+            or self.environment.atmosphere_type in {"forecast", "ensemble"}
+        ):
+            raise ValueError(
+                "A flight record needs a motor, a rail launch and the weather of that day."
+            )
         if (
             self.flight.monte_carlo is not None
             and self.environment.atmosphere_type
@@ -225,6 +282,7 @@ class FlightSummary(EngineConfig):
     monte_carlo: MonteCarloReport | None = Field(
         default=None, exclude_if=lambda v: v is None
     )
+    flight_fit: FlightFit | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class TelemetryResult(EngineConfig):

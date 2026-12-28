@@ -138,6 +138,7 @@ export type DesignReport = {
   components: Array<ComponentMassProperties>;
   joints?: Array<ResolvedPose>;
   notes: Array<string>;
+  fitted_factors?: Array<number>;
   aerodynamics?: DragReport | null;
 };
 
@@ -286,6 +287,17 @@ export type FinProfile = {
   tip_ratio?: number;
 };
 
+export type FlightCalibration = {
+  drag_factor: number;
+  thrust_factor: number;
+  drag_std_pct: number;
+  thrust_std_pct: number;
+  drag_method: string;
+  thrust_key: string;
+  filename: string;
+  sha256: string;
+};
+
 export type FlightConfig = {
   rail_length: number;
   inclination: number;
@@ -305,6 +317,28 @@ export type FlightConfig = {
   simulation_mode?: "6 DOF" | "3 DOF";
   sensors?: SensorSuite | null;
   monte_carlo?: MonteCarloConfig | null;
+  record?: FlightRecord | null;
+};
+
+export type FlightFit = {
+  calibration: FlightCalibration;
+  measured_apogee_m: number;
+  before_apogee_m: number;
+  after_apogee_m: number;
+  measured_apogee_time_s: number;
+  before_apogee_time_s: number;
+  after_apogee_time_s: number;
+  rms_error_m: number;
+  climb: Array<Array<number>>;
+  notes: Array<string>;
+};
+
+export type FlightRecord = {
+  filename: string;
+  sha256: string;
+  observations: number;
+  climb: Array<[number, number]>;
+  interval_s: number;
 };
 
 export type FlightSummary = {
@@ -341,6 +375,7 @@ export type FlightSummary = {
   parachute_events: Array<ParachuteEvent>;
   sensor_samples?: Array<SensorSummary>;
   monte_carlo?: MonteCarloReport | null;
+  flight_fit?: FlightFit | null;
 };
 
 export type FluidConfig = {
@@ -796,6 +831,7 @@ export type RocketDesign = {
   su2_drag?: Su2Drag | null;
   angle_of_attack_drag?: "auto" | "off" | "niskanen_v1";
   component_drag?: Array<ComponentDrag>;
+  calibration?: FlightCalibration | null;
   rail_buttons?: RailButtonsConfig | null;
   overrides?: MassOverrides;
 };
@@ -875,6 +911,7 @@ export type SimulationConfig = {
     NoseConeConfig | TrapezoidalFinsConfig | EllipticalFinsConfig | TailConfig
   >;
   tanks?: Array<MassBasedTankConfig>;
+  calibration?: FlightCalibration | null;
 };
 
 export type SolidMotorConfig = {

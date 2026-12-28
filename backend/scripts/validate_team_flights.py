@@ -20,7 +20,9 @@ from pathlib import Path
 import numpy as np
 
 from app.aerodynamics import GUIDE_CD
+from app.importers.flight_record import climb_record
 from app.schemas import SimulationConfig
+from app.simulation.calibration import Climb
 from app.simulation.engine import (
     build_environment,
     build_simulation,
@@ -270,7 +272,7 @@ FLIGHTS = {
         )
         | {"reshape_thrust_curve": (5.8, 8800)},
         "drag": "juno3/drag_curve.csv",
-        "record": ("juno3/cots_altimeter.csv", 0, 1, 0.3048),
+        "record": ("juno3/cots_altimeter.csv", 0, 1, 1),
         "gnss": ("juno3/cots_GNSS.csv", 0, 4, 5, 1, 0.3048),
         "chutes": ((0.885, "apogee", 0.5),),
         "official": 3213,
@@ -592,19 +594,17 @@ def fly(name, data: Path, drag, descend=False):
     flight = run_simulation(rocket, environment, config.flight)
     summary = summarize_flight(flight, loads=False)
     mach = flight.mach_number
+    # Log clocks start at different moments: count from 1% of the apogee instead.
+    summary["apogee_time_s"] = Climb(flight).apogee_time
     summary["max_mach"] = float(np.max(np.asarray(mach.source)[:, 1]))
     return summary
 
 
-def recorded(name, data: Path):
-    """Altimeter apogee and time; None when the log is too disturbed to use."""
+def record(name, data: Path):
+    """The climb as UARC imports it, without pressure spikes."""
     path, time, height, scale = FLIGHTS[name]["record"]
     rows = table(data / "rockets" / path, (time, height), scale)
-    rows = rows[(rows[:, 0] > 10) if name != "Bella Lui" else (rows[:, 0] > 2)]
-    rows = rows[rows[:, 1] < 1.05 * FLIGHTS[name]["official"]]
-    index = int(np.argmax(rows[:, 1]))
-    top = rows[rows[:, 1] >= rows[index, 1] - 0.5]
-    return float(np.mean(top[:, 0]))
+    return climb_record(rows[:, 0], rows[:, 1], Path(path).name, "0" * 64)
 
 
 def landing(name, data: Path):
@@ -631,7 +631,7 @@ def audit(name, data: Path, trials: int):
     row = {
         "rocket": name,
         "measured_apogee_m": official,
-        "measured_apogee_time_s": round(recorded(name, data), 1),
+        "measured_apogee_time_s": round(record(name, data).apogee_time_s, 1),
     }
     cases = {key: ("transonic_v1", value) for key, value in ASSUMED.items()}
     if "drag" in flight:

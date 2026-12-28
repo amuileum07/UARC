@@ -26,6 +26,9 @@ PyPI; it updates after publication without editing this README.
 - Run seeded Monte Carlo trials and record simulated barometer, accelerometer
   and gyroscope measurements. See [flight analysis](./docs/FLIGHT_ANALYSIS.md)
   for desktop controls, CSV formats and a reproducible example.
+- [Compare a real flight's altimeter log](./docs/FLIGHT_ANALYSIS.md#comparing-with-a-flight-record)
+  with the prediction, fit a drag and a thrust factor to it and use them for the
+  next flight.
 - [Import a schematic or pin map](./docs/FLIGHT_SENSOR_INTEGRATION_KO.md)
   to select sensor presets and offline radio profiles for the current rocket.
   Try the [example pin map](./examples/avionics-pinmap.csv).

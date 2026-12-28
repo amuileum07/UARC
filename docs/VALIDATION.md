@@ -15,17 +15,17 @@ uv run python scripts/validate_team_flights.py --rocketpy ../../RocketPy --outpu
 
 | Rocket | Max Mach | Altimeter apogee, m | UARC reading, m | Error | Error with team drag | Apogee time, s | 90% range, m | Measured true height, m |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Andromeda | 1.01 | 3443 | 3648 | +6.0% | +0.4% | +0.1 | 3411–4266 | 3609 ✓ |
-| Astra | 0.90 | 3250 | 3017 | −7.2% | −10.8% | +0.4 | 2762–3614 | 3417 ✓ |
-| Cavour | 0.90 | 2789 | 2683 | −3.8% | −3.1% | −1.5 | 2439–3221 | 2911 ✓ |
-| Erebus | 0.86 | 3020 | 2624 | −13.1% | −12.0% | −1.0 | 2377–3134 | 3128 ✓ |
+| Andromeda | 1.01 | 3443 | 3648 | +6.0% | +0.4% | −0.4 | 3411–4266 | 3609 ✓ |
+| Astra | 0.90 | 3250 | 3017 | −7.2% | −10.8% | −0.5 | 2762–3614 | 3417 ✓ |
+| Cavour | 0.90 | 2789 | 2683 | −3.8% | −3.1% | −1.7 | 2439–3221 | 2911 ✓ |
+| Erebus | 0.86 | 3020 | 2624 | −13.1% | −12.0% | −1.4 | 2377–3134 | 3128 ✓ |
 | Genesis | 0.84 | 2916 | 2671 | −8.4% | −0.1% | −1.2 | 2430–3205 | 3056 ✓ |
-| Halcyon | 0.81 | 3450 | 3057 | −11.4% | −10.9% | −2.5 | 2747–3705 | 3612 ✓ |
-| Lince | 0.97 | 3587 | 3526 | −1.7% | −12.4% | −2.4 | 3248–4143 | 3759 ✓ |
-| Juno III | 0.72 | 3213 | 2617 | −18.5% | −13.7% | −4.8 | 2418–3248 | 3495 ✗ |
-| Prometheus | 0.95 | 3904 | 3637 | −6.8% | – | −1.9 | 3298–4359 | 4117 ✓ |
-| NDRT 2020 | 0.54 | 1317 | 1506 | +14.4% | +0.0% | +0.8 | 1265–1693 | 1294 ✓ |
-| Bella Lui | 0.25 | 459 | 461 | +0.5% | +0.2% | +0.0 | 385–530 | 460 ✓ |
+| Halcyon | 0.81 | 3450 | 3057 | −11.4% | −10.9% | −3.1 | 2747–3705 | 3612 ✓ |
+| Lince | 0.97 | 3587 | 3526 | −1.7% | −12.4% | +0.2 | 3248–4143 | 3759 ✓ |
+| Juno III | 0.72 | 3213 | 2617 | −18.5% | −13.7% | −1.4 | 2418–3248 | 3495 ✗ |
+| Prometheus | 0.95 | 3904 | 3637 | −6.8% | – | −1.1 | 3298–4359 | 4117 ✓ |
+| NDRT 2020 | 0.54 | 1317 | 1506 | +14.4% | +0.0% | +1.0 | 1265–1693 | 1294 ✓ |
+| Bella Lui | 0.25 | 459 | 461 | +0.5% | +0.2% | 0.0 | 385–530 | 460 ✓ |
 
 **Apogee.** The error averages −4.5% with a standard deviation of 9.2%. With the drag
 curves the teams supplied, it averages −6.2% with a standard deviation of 6.2%. Juno III
@@ -34,7 +34,7 @@ alone does not explain it. The notebook results of the seven EuRoC teams are rep
 
 **Altimeters.** Official heights are barometric. An altimeter assumes the standard
 atmosphere and reads low on a warm day: Prometheus logged 3904 m against 4133 m from
-satellite navigation, Juno III 3262 m against 3369 m. The comparison therefore uses the
+satellite navigation, Juno III 3190 m against 3369 m. The comparison therefore uses the
 height the altimeter would show (`apogee_barometric_agl_m`). The conversion gives
 5234 m for Hedy's logged pressures, and its altimeter showed 5230 m.
 
@@ -49,8 +49,11 @@ falls inside the 5–95% range for 10 of 11 rockets, where 9.9 are expected. The
 follow from earlier Cd comparisons and ordinary motor scatter, but they were chosen
 after the errors above were known, and 11 flights cannot confirm them precisely.
 
-**Apogee time.** UARC reaches apogee 4.8 s early to 0.8 s late, 1.3 s early on average.
-Do not use a predicted time as the only parachute trigger.
+**Apogee time.** Counted from the moment the rocket passes 1% of its apogee, UARC
+reaches apogee 3.1 s early to 1.0 s late, 0.9 s early on average. Do not use a predicted
+time as the only parachute trigger. An earlier version of this section gave 4.8 s early
+to 0.8 s late: it read the Juno III log in feet although it is in metres, and took one
+corrupt last row as the apogee. The apogee errors do not use that log and did not change.
 
 **Landing.** Only three flights have a usable satellite track and weather:
 
@@ -67,6 +70,60 @@ to set a safety zone by themselves. Parachute drag areas are the teams' estimate
 liquid engine without a thrust time base (Hedy) and rockets without a log (Valetudo,
 Defiance) were left out. Prometheus used the standard atmosphere scaled to its logged
 pressure and heights, without wind.
+
+## Drag and thrust fitted to a flight record (2026-12-29)
+
+A flight with a [record](FLIGHT_ANALYSIS.md#comparing-with-a-flight-record) yields one
+drag and one thrust multiplier. The [audit](validation/calibration_audit.json) uses the
+same eleven flights:
+
+```bash
+uv run python scripts/validate_calibration.py --rocketpy ../../RocketPy --output ../docs/validation/calibration_audit.json
+```
+
+| Rocket | Drag × | Thrust × | Apogee error before | After | After, from the first 60% |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Andromeda | 0.97 ± 0.05 | 0.91 ± 0.02 | +6.1% | −0.2% | −1.2% |
+| Astra | 0.94 ± 0.06 | 1.05 ± 0.02 | −7.2% | +0.4% | +0.9% |
+| Cavour | 0.92 ± 0.08 | 0.98 ± 0.03 | −3.7% | −1.3% | −5.1% |
+| Erebus | 0.92 ± 0.04 | 1.09 ± 0.02 | −12.5% | −0.1% | +0.9% |
+| Genesis | 1.03 ± 0.05 | 1.09 ± 0.02 | −8.4% | 0.0% | +0.5% |
+| Halcyon | 0.84 ± 0.06 | 1.05 ± 0.02 | −11.9% | +0.2% | +0.2% |
+| Lince | 1.10 ± 0.05 | 1.08 ± 0.02 | −1.7% | +0.1% | +1.7% |
+| Juno III | 0.96 ± 0.12 | 1.11 ± 0.02 | −17.9% | −0.3% | +1.6% |
+| Prometheus | 1.01 ± 0.07 | 1.07 ± 0.02 | −6.6% | 0.0% | +1.8% |
+| NDRT 2020 | 0.92 ± 0.07 | 0.91 ± 0.01 | +14.0% | +0.1% | −0.5% |
+| Bella Lui | 0.94 ± 0.13 | 0.99 ± 0.01 | +0.5% | −0.2% | −0.9% |
+
+**Why two multipliers.** In a trial that the audit does not include, a drag multiplier
+alone was set to match each apogee. For the ten flights except Juno III it ranged from
+0.67 to 1.55, because it also absorbed thrust and mass errors. With both, drag stays between 0.84 and 1.10 and thrust between 0.91
+and 1.11. The thrust multiplier is not a motor measurement: it includes mass and launch
+angle errors.
+
+**Prediction inside a flight.** "After" is a fit, not a prediction. The last column uses
+only the first 60% of the climb time and predicts the apogee. Its error has a mean of
+0.0% and a standard deviation of 2.0%, against −4.5% and 9.0% before. By then the rocket
+has already covered most of the height, so this checks the coast, not the next flight.
+
+**The next flight.** No published rocket here has two usable flights. Sixty invented
+pairs stand in: the rocket keeps its own errors (15% drag, 4% thrust, 1% mass), and
+each flight adds 3% thrust, 2 m/s wind and 1° rail angle. The first flight is fitted from
+a noisy altimeter log and the second is predicted:
+
+| Prediction of the second apogee | Mean error | Standard deviation |
+| --- | ---: | ---: |
+| No fit | +0.2% | 10.4% |
+| Drag multiplier only | −1.0% | 8.1% |
+| Both multipliers | −0.9% | 6.0% |
+
+The true drag was within two reported deviations in 57 of 60 cases. The result depends on
+these assumed errors, and both flights come from the same equations of motion as the fit.
+A real second flight remains the test that is missing.
+
+**Slow or short flights.** Bella Lui (459 m) and Juno III leave the drag multiplier 13–14%
+uncertain, close to the 15% it starts with. UARC then warns that the flight does not show
+the drag.
 
 ## SU2 wall layers and turbulence models (2026-12-28)
 

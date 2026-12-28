@@ -4,6 +4,7 @@ import { landingPlot, sensorOptions } from "../../lib/analysis";
 import { desktopApi } from "../../lib/bridge";
 import type { FlightSummary, MonteCarloReport } from "../../lib/types";
 import { useWorkspaceActions } from "../../workspace";
+import { FlightFitResults } from "./FlightFit";
 
 const metrics = [
   ["apogee_agl_m", "최고점 AGL"],
@@ -124,7 +125,11 @@ export const AnalysisResults = memo(function AnalysisResults({
 }) {
   useLanguage(); // memo() would otherwise keep the previous language.
   const { act } = useWorkspaceActions();
-  const { monte_carlo: report, sensor_samples: devices } = summary;
+  const {
+    monte_carlo: report,
+    sensor_samples: devices,
+    flight_fit: fit,
+  } = summary;
   function exportData(source: "monte_carlo" | "sensors") {
     void act(async () => {
       await (await desktopApi()).export_csv(runId, source);
@@ -132,6 +137,7 @@ export const AnalysisResults = memo(function AnalysisResults({
   }
   return (
     <>
+      {fit && <FlightFitResults fit={fit} />}
       {report && (
         <section>
           <div className="panel-toolbar">

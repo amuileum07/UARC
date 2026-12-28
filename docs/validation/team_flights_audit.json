@@ -35,9 +35,9 @@
       "standard_deviation_percent": 9.2,
       "largest_error_percent": -18.5,
       "apogee_time_error_s": [
-        -4.8,
-        -1.3,
-        0.8
+        -3.1,
+        -0.9,
+        1.0
       ]
     },
     "low": {
@@ -46,9 +46,9 @@
       "standard_deviation_percent": 9.4,
       "largest_error_percent": 21.7,
       "apogee_time_error_s": [
-        -3.8,
-        0.2,
-        2.5
+        -1.7,
+        0.6,
+        2.2
       ]
     },
     "high": {
@@ -57,9 +57,9 @@
       "standard_deviation_percent": 10.9,
       "largest_error_percent": -29.6,
       "apogee_time_error_s": [
-        -6.3,
-        -3.3,
-        -0.1
+        -5.1,
+        -2.8,
+        0.2
       ]
     },
     "team_drag": {
@@ -68,8 +68,8 @@
       "standard_deviation_percent": 6.2,
       "largest_error_percent": -13.7,
       "apogee_time_error_s": [
-        -4.1,
-        -1.4,
+        -3.0,
+        -1.0,
         0.0
       ]
     }
@@ -78,33 +78,33 @@
     {
       "rocket": "Andromeda",
       "measured_apogee_m": 3443,
-      "measured_apogee_time_s": 26.7,
+      "measured_apogee_time_s": 26.1,
       "nominal": {
         "apogee_m": 3823.9,
         "altimeter_reading_m": 3647.9,
         "error_percent": 6.0,
-        "apogee_time_s": 26.8,
+        "apogee_time_s": 25.7,
         "max_mach": 1.01
       },
       "low": {
         "apogee_m": 4187.8,
         "altimeter_reading_m": 3997.0,
         "error_percent": 16.1,
-        "apogee_time_s": 28.3,
+        "apogee_time_s": 27.2,
         "max_mach": 1.03
       },
       "high": {
         "apogee_m": 3342.5,
         "altimeter_reading_m": 3186.0,
         "error_percent": -7.5,
-        "apogee_time_s": 24.6,
+        "apogee_time_s": 23.5,
         "max_mach": 0.98
       },
       "team_drag": {
         "apogee_m": 3619.4,
         "altimeter_reading_m": 3455.6,
         "error_percent": 0.4,
-        "apogee_time_s": 25.9,
+        "apogee_time_s": 24.8,
         "max_mach": 1.01
       },
       "subsonic_v2": "stopped: outside the Mach range",
@@ -120,33 +120,33 @@
     {
       "rocket": "Astra",
       "measured_apogee_m": 3250,
-      "measured_apogee_time_s": 24.0,
+      "measured_apogee_time_s": 23.8,
       "nominal": {
         "apogee_m": 3172.3,
         "altimeter_reading_m": 3016.9,
         "error_percent": -7.2,
-        "apogee_time_s": 24.4,
+        "apogee_time_s": 23.3,
         "max_mach": 0.9
       },
       "low": {
         "apogee_m": 3639.3,
         "altimeter_reading_m": 3466.7,
         "error_percent": 6.7,
-        "apogee_time_s": 26.5,
+        "apogee_time_s": 25.4,
         "max_mach": 0.92
       },
       "high": {
         "apogee_m": 2636.1,
         "altimeter_reading_m": 2501.9,
         "error_percent": -23.0,
-        "apogee_time_s": 21.8,
+        "apogee_time_s": 20.7,
         "max_mach": 0.87
       },
       "team_drag": {
         "apogee_m": 3045.4,
         "altimeter_reading_m": 2898.1,
         "error_percent": -10.8,
-        "apogee_time_s": 24.0,
+        "apogee_time_s": 22.9,
         "max_mach": 0.89
       },
       "subsonic_v2": "stopped: outside the Mach range",
@@ -162,33 +162,33 @@
     {
       "rocket": "Cavour",
       "measured_apogee_m": 2789,
-      "measured_apogee_time_s": 23.8,
+      "measured_apogee_time_s": 23.0,
       "nominal": {
         "apogee_m": 2801.0,
         "altimeter_reading_m": 2683.2,
         "error_percent": -3.8,
-        "apogee_time_s": 22.3,
+        "apogee_time_s": 21.3,
         "max_mach": 0.9
       },
       "low": {
         "apogee_m": 3248.9,
         "altimeter_reading_m": 3118.2,
         "error_percent": 11.8,
-        "apogee_time_s": 24.3,
+        "apogee_time_s": 23.3,
         "max_mach": 0.94
       },
       "high": {
         "apogee_m": 2300.1,
         "altimeter_reading_m": 2199.6,
         "error_percent": -21.1,
-        "apogee_time_s": 19.8,
+        "apogee_time_s": 18.9,
         "max_mach": 0.85
       },
       "team_drag": {
         "apogee_m": 2819.5,
         "altimeter_reading_m": 2701.3,
         "error_percent": -3.1,
-        "apogee_time_s": 22.5,
+        "apogee_time_s": 21.6,
         "max_mach": 0.9
       },
       "subsonic_v2": "stopped: outside the Mach range",
@@ -204,33 +204,33 @@
     {
       "rocket": "Erebus",
       "measured_apogee_m": 3020,
-      "measured_apogee_time_s": 22.9,
+      "measured_apogee_time_s": 22.7,
       "nominal": {
         "apogee_m": 2717.4,
         "altimeter_reading_m": 2623.9,
         "error_percent": -13.1,
-        "apogee_time_s": 21.9,
+        "apogee_time_s": 21.3,
         "max_mach": 0.86
       },
       "low": {
         "apogee_m": 3201.6,
         "altimeter_reading_m": 3090.5,
         "error_percent": 2.3,
-        "apogee_time_s": 24.2,
+        "apogee_time_s": 23.5,
         "max_mach": 0.9
       },
       "high": {
         "apogee_m": 2197.9,
         "altimeter_reading_m": 2125.8,
         "error_percent": -29.6,
-        "apogee_time_s": 19.3,
+        "apogee_time_s": 18.7,
         "max_mach": 0.81
       },
       "team_drag": {
         "apogee_m": 2752.7,
         "altimeter_reading_m": 2658.2,
         "error_percent": -12.0,
-        "apogee_time_s": 22.2,
+        "apogee_time_s": 21.5,
         "max_mach": 0.86
       },
       "subsonic_v2": "stopped: outside the Mach range",
@@ -246,33 +246,33 @@
     {
       "rocket": "Genesis",
       "measured_apogee_m": 2916,
-      "measured_apogee_time_s": 24.2,
+      "measured_apogee_time_s": 23.3,
       "nominal": {
         "apogee_m": 2799.0,
         "altimeter_reading_m": 2670.7,
         "error_percent": -8.4,
-        "apogee_time_s": 23.0,
+        "apogee_time_s": 22.1,
         "max_mach": 0.84
       },
       "low": {
         "apogee_m": 3194.3,
         "altimeter_reading_m": 3050.2,
         "error_percent": 4.6,
-        "apogee_time_s": 24.8,
+        "apogee_time_s": 23.9,
         "max_mach": 0.86
       },
       "high": {
         "apogee_m": 2340.9,
         "altimeter_reading_m": 2234.0,
         "error_percent": -23.4,
-        "apogee_time_s": 20.6,
+        "apogee_time_s": 19.8,
         "max_mach": 0.8
       },
       "team_drag": {
         "apogee_m": 3046.6,
         "altimeter_reading_m": 2911.7,
         "error_percent": -0.1,
-        "apogee_time_s": 24.2,
+        "apogee_time_s": 23.3,
         "max_mach": 0.85
       },
       "subsonic_v2": "stopped: outside the Mach range",
@@ -301,33 +301,33 @@
     {
       "rocket": "Halcyon",
       "measured_apogee_m": 3450,
-      "measured_apogee_time_s": 28.8,
+      "measured_apogee_time_s": 27.8,
       "nominal": {
         "apogee_m": 3200.4,
         "altimeter_reading_m": 3056.8,
         "error_percent": -11.4,
-        "apogee_time_s": 26.3,
+        "apogee_time_s": 24.7,
         "max_mach": 0.81
       },
       "low": {
         "apogee_m": 3522.2,
         "altimeter_reading_m": 3370.2,
         "error_percent": -2.3,
-        "apogee_time_s": 27.8,
+        "apogee_time_s": 26.1,
         "max_mach": 0.83
       },
       "high": {
         "apogee_m": 2790.4,
         "altimeter_reading_m": 2658.1,
         "error_percent": -23.0,
-        "apogee_time_s": 24.2,
+        "apogee_time_s": 22.7,
         "max_mach": 0.79
       },
       "team_drag": {
         "apogee_m": 3217.4,
         "altimeter_reading_m": 3073.2,
         "error_percent": -10.9,
-        "apogee_time_s": 26.4,
+        "apogee_time_s": 24.8,
         "max_mach": 0.81
       },
       "subsonic_v2": "stopped: outside the Mach range",
@@ -356,33 +356,33 @@
     {
       "rocket": "Lince",
       "measured_apogee_m": 3587,
-      "measured_apogee_time_s": 28.9,
+      "measured_apogee_time_s": 25.2,
       "nominal": {
         "apogee_m": 3695.9,
         "altimeter_reading_m": 3526.5,
         "error_percent": -1.7,
-        "apogee_time_s": 26.5,
+        "apogee_time_s": 25.4,
         "max_mach": 0.97
       },
       "low": {
         "apogee_m": 4187.4,
         "altimeter_reading_m": 3995.4,
         "error_percent": 11.4,
-        "apogee_time_s": 28.6,
+        "apogee_time_s": 27.4,
         "max_mach": 1.0
       },
       "high": {
         "apogee_m": 3099.3,
         "altimeter_reading_m": 2955.0,
         "error_percent": -17.6,
-        "apogee_time_s": 23.8,
+        "apogee_time_s": 22.8,
         "max_mach": 0.92
       },
       "team_drag": {
         "apogee_m": 3295.8,
         "altimeter_reading_m": 3140.5,
         "error_percent": -12.4,
-        "apogee_time_s": 24.8,
+        "apogee_time_s": 23.7,
         "max_mach": 0.94
       },
       "subsonic_v2": "stopped: outside the Mach range",
@@ -398,33 +398,33 @@
     {
       "rocket": "Juno III",
       "measured_apogee_m": 3213,
-      "measured_apogee_time_s": 30.4,
+      "measured_apogee_time_s": 25.4,
       "nominal": {
         "apogee_m": 2847.2,
         "altimeter_reading_m": 2617.3,
         "error_percent": -18.5,
-        "apogee_time_s": 25.6,
+        "apogee_time_s": 24.0,
         "max_mach": 0.72
       },
       "low": {
         "apogee_m": 3039.0,
         "altimeter_reading_m": 2798.3,
         "error_percent": -12.9,
-        "apogee_time_s": 26.6,
+        "apogee_time_s": 24.9,
         "max_mach": 0.73
       },
       "high": {
         "apogee_m": 2564.8,
         "altimeter_reading_m": 2352.5,
         "error_percent": -26.8,
-        "apogee_time_s": 24.1,
+        "apogee_time_s": 22.5,
         "max_mach": 0.71
       },
       "team_drag": {
         "apogee_m": 3009.4,
         "altimeter_reading_m": 2771.4,
         "error_percent": -13.7,
-        "apogee_time_s": 26.5,
+        "apogee_time_s": 24.8,
         "max_mach": 0.73
       },
       "subsonic_v2": "stopped: outside the Mach range",
@@ -453,26 +453,26 @@
     {
       "rocket": "Prometheus",
       "measured_apogee_m": 3904,
-      "measured_apogee_time_s": 29.6,
+      "measured_apogee_time_s": 27.7,
       "nominal": {
         "apogee_m": 3835.0,
         "altimeter_reading_m": 3636.9,
         "error_percent": -6.8,
-        "apogee_time_s": 27.7,
+        "apogee_time_s": 26.6,
         "max_mach": 0.95
       },
       "low": {
         "apogee_m": 4175.2,
         "altimeter_reading_m": 3960.5,
         "error_percent": 1.4,
-        "apogee_time_s": 29.2,
+        "apogee_time_s": 28.0,
         "max_mach": 0.97
       },
       "high": {
         "apogee_m": 3363.4,
         "altimeter_reading_m": 3188.4,
         "error_percent": -18.3,
-        "apogee_time_s": 25.6,
+        "apogee_time_s": 24.6,
         "max_mach": 0.92
       },
       "subsonic_v2": "stopped: outside the Mach range",
@@ -488,40 +488,40 @@
     {
       "rocket": "NDRT 2020",
       "measured_apogee_m": 1316.7,
-      "measured_apogee_time_s": 17.3,
+      "measured_apogee_time_s": 16.3,
       "nominal": {
         "apogee_m": 1479.5,
         "altimeter_reading_m": 1505.7,
         "error_percent": 14.4,
-        "apogee_time_s": 18.1,
+        "apogee_time_s": 17.3,
         "max_mach": 0.54
       },
       "low": {
         "apogee_m": 1576.4,
         "altimeter_reading_m": 1602.7,
         "error_percent": 21.7,
-        "apogee_time_s": 18.8,
+        "apogee_time_s": 18.0,
         "max_mach": 0.55
       },
       "high": {
         "apogee_m": 1368.7,
         "altimeter_reading_m": 1393.2,
         "error_percent": 5.8,
-        "apogee_time_s": 17.2,
+        "apogee_time_s": 16.5,
         "max_mach": 0.53
       },
       "team_drag": {
         "apogee_m": 1292.8,
         "altimeter_reading_m": 1316.8,
         "error_percent": 0.0,
-        "apogee_time_s": 16.6,
+        "apogee_time_s": 16.0,
         "max_mach": 0.52
       },
       "subsonic_v2": {
         "apogee_m": 1471.1,
         "altimeter_reading_m": 1497.1,
         "error_percent": 13.7,
-        "apogee_time_s": 18.0,
+        "apogee_time_s": 17.3,
         "max_mach": 0.54
       },
       "monte_carlo": {
@@ -536,40 +536,40 @@
     {
       "rocket": "Bella Lui",
       "measured_apogee_m": 458.97,
-      "measured_apogee_time_s": 10.6,
+      "measured_apogee_time_s": 10.2,
       "nominal": {
         "apogee_m": 461.7,
         "altimeter_reading_m": 461.0,
         "error_percent": 0.5,
-        "apogee_time_s": 10.6,
+        "apogee_time_s": 10.2,
         "max_mach": 0.25
       },
       "low": {
         "apogee_m": 468.7,
         "altimeter_reading_m": 468.1,
         "error_percent": 2.0,
-        "apogee_time_s": 10.7,
+        "apogee_time_s": 10.3,
         "max_mach": 0.26
       },
       "high": {
         "apogee_m": 445.4,
         "altimeter_reading_m": 444.7,
         "error_percent": -3.1,
-        "apogee_time_s": 10.4,
+        "apogee_time_s": 10.0,
         "max_mach": 0.25
       },
       "team_drag": {
         "apogee_m": 460.7,
         "altimeter_reading_m": 460.1,
         "error_percent": 0.2,
-        "apogee_time_s": 10.6,
+        "apogee_time_s": 10.2,
         "max_mach": 0.25
       },
       "subsonic_v2": {
         "apogee_m": 461.5,
         "altimeter_reading_m": 460.9,
         "error_percent": 0.4,
-        "apogee_time_s": 10.6,
+        "apogee_time_s": 10.2,
         "max_mach": 0.25
       },
       "monte_carlo": {

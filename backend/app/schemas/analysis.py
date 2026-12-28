@@ -110,6 +110,71 @@ class MeasurementEstimate(EngineConfig):
     dispersion: Dispersion
 
 
+Factor = Annotated[Positive, Field(ge=0.1, le=10)]
+
+
+class FlightRecord(EngineConfig):
+    """The climb of one flight, as read by a barometric altimeter zeroed on the pad."""
+
+    filename: Annotated[str, Field(min_length=1, max_length=255)]
+    sha256: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+    observations: Annotated[int, Field(ge=8)]
+    # Seconds from the first metres of climb, then metres; the last row is the apogee.
+    climb: Annotated[list[tuple[NonNegative, Number]], Field(min_length=8)] = Field(
+        max_length=400
+    )
+    interval_s: Positive
+
+    @model_validator(mode="after")
+    def rising_time(self):
+        times = [t for t, _ in self.climb]
+        if any(b <= a for a, b in zip(times, times[1:], strict=False)):
+            raise ValueError("Flight record times must increase.")
+        if self.climb[-1][1] < 20 or self.climb[-1][1] < max(h for _, h in self.climb):
+            raise ValueError("A flight record must end at its apogee, above 20 m.")
+        return self
+
+    @property
+    def apogee_m(self) -> float:
+        return self.climb[-1][1]
+
+    @property
+    def apogee_time_s(self) -> float:
+        return self.climb[-1][0]
+
+
+class FlightCalibration(EngineConfig):
+    """Multipliers fitted to one record, tied to the inputs they were fitted with."""
+
+    drag_factor: Factor
+    thrust_factor: Factor
+    drag_std_pct: NonNegative
+    thrust_std_pct: NonNegative
+    drag_method: Annotated[str, Field(max_length=64)]
+    thrust_key: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+    filename: Annotated[str, Field(min_length=1, max_length=255)]
+    sha256: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+
+
+class FlightFit(EngineConfig):
+    """A recorded climb against the flight before and after the fitted multipliers."""
+
+    calibration: FlightCalibration
+    measured_apogee_m: Positive
+    before_apogee_m: Positive
+    after_apogee_m: Positive
+    measured_apogee_time_s: Positive
+    before_apogee_time_s: Positive
+    after_apogee_time_s: Positive
+    rms_error_m: NonNegative
+    # Time, then altimeter height: recorded, before and after.
+    climb: Annotated[
+        list[Annotated[list[Number], Field(min_length=4, max_length=4)]],
+        Field(max_length=100),
+    ]
+    notes: list[str]
+
+
 class MonteCarloConfig(Dispersion):
     """Independent wind offsets and relative standard deviations in percent."""
 
