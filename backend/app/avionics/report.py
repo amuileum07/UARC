@@ -169,3 +169,62 @@ svg{{width:100%}}a{{color:#126e80}}code{{overflow-wrap:anywhere}}</style>
 실물 센서와 서보, 실제 탑재용 운영체제의 동작은 이 결과로 확인할 수 없습니다.</p>
 <p><a href="control.csv">주기별 CSV</a> · <a href="report.json">검증 결과 JSON</a> · <a href="design.uarc">설계 파일</a></p>
 <small>펌웨어 소스 <code>{escape(result["source_id"])}</code></small></section></html>"""
+
+
+def render_sketch_report(mcu, records, source_id, sensors) -> str:
+    """One page for all cases of a sketch, with links to every sample."""
+    board = {
+        "teensy41": "Teensy 4.1",
+        "teensy40": "Teensy 4.0",
+        "esp32s3": "ESP32-S3",
+        "esp32": "ESP32",
+        "pico": "RP2040",
+    }[mcu.board]
+    passed = all(case.passed for case, _, _ in records)
+    verdict, color = ("통과", "#126e80") if passed else ("미통과", "#b5382c")
+    sections = ""
+    for case, result, rows in records:
+        fired = result["command_time_s"]
+        facts = [f"사출 신호 {'없음' if fired is None else f'{fired:.3f} s'}"]
+        if case.offset_s is not None:
+            facts.append(f"최고점 대비 {case.offset_s:+.2f} s")
+        if rows[-1]["fired_pins"]:
+            pins = [
+                str(pin)
+                for index, pin in enumerate(mcu.deploy_pins)
+                if rows[-1]["fired_pins"] >> index & 1
+            ]
+            facts.append(f"작동한 핀 {', '.join(pins)}")
+        facts.append(f"I²C 통신 {rows[-1]['bus_reads']:,}회")
+        if rows[-1]["bus_nacks"]:
+            facts.append(
+                f"응답 없는 I²C 주소 0x{rows[-1]['nack_address']:02X} 등 {rows[-1]['bus_nacks']:,}회"
+            )
+        facts.append(f"loop() {rows[-1]['loops']:,}회")
+        chart = "" if case.name == "pad" else _chart(rows, ["height_agl_m"], "m")
+        state = "통과" if case.passed else "미통과"
+        sections += f"""<section><h2>{escape(case.label)} <b class="{"ok" if case.passed else "bad"}">{state}</b></h2>
+<p>{escape(" · ".join(case.issues))}</p><p>{escape(" · ".join(facts))}</p>{chart}
+<p><a href="{case.name}.csv">주기별 CSV</a> · <a href="{case.name}.serial.txt">Serial 출력</a></p></section>"""
+    pair = " · ".join(
+        item.preset_id or "사용자 설정"
+        for item in (sensors.accelerometer, sensors.barometer)
+    )
+    return f"""<!doctype html><html lang="ko"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>UARC · {escape(mcu.name)}</title>
+<style>
+*{{box-sizing:border-box}}body{{margin:0 auto;padding:32px 18px;max-width:1040px;
+font:15px/1.65 system-ui,sans-serif;color:#18313c;background:#f1f5f6}}
+h1,h2,p{{margin:0 0 10px}}h2{{font-size:18px}}h1 b{{color:{color}}}
+section{{margin:18px 0;padding:22px;background:white;border:1px solid #dce5e8;border-radius:12px}}
+small,p,text{{color:#49616e;fill:#49616e}}text{{font-size:13px}}.ok{{color:#126e80}}.bad{{color:#b5382c}}
+svg{{width:100%}}a{{color:#126e80}}code{{overflow-wrap:anywhere}}</style>
+<header><small>UARC / AVIONICS · PC 가상 {board} · 가상 센서 {escape(pair)}</small>
+<h1>{escape(mcu.name)} <b>{verdict}</b></h1>
+<p>사출 핀 {", ".join(map(str, mcu.deploy_pins))} · 허용 시각 최고점 대비 {mcu.earliest_s:+.1f} ~ {mcu.latest_s:+.1f} s</p></header>
+{sections}
+<section><h2>실행 범위</h2>
+<p>0 s가 발사 시점이고 그 전 10초는 발사대 대기입니다. 스케치를 PC용으로 컴파일해 가상 핀과 I²C 센서에 연결했습니다. 첫 사출 신호에서 낙하산을 펼쳤습니다.
+최고점 전에 신호가 나오면 그때 속도로 남은 상승 시간을 계산해 비교합니다.</p>
+<p>보드의 처리 속도, SPI·UART 센서, 무선 통신, 전원과 실제 사출 장치는 시험하지 않았습니다. 아날로그 입력은 항상 중간값입니다.</p>
+<small>소스 <code>{escape(source_id)}</code></small></section></html>"""

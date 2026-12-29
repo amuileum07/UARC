@@ -113,10 +113,10 @@ def paced_host(enabled: bool):
             kernel.SetThreadPriority(handle, previous)
 
 
-def ground_samples(suite, environment):
+def ground_samples(suite, environment, ticks=GROUND_TICKS):
     """Stationary post-impact fixture at the launch elevation, body Z up."""
     rng = np.random.default_rng([suite.seed, 0x4C414E44])
-    data = np.zeros((GROUND_TICKS, 7))
+    data = np.zeros((ticks, 7))
     data[:, 0] = environment.pressure(environment.elevation)
     data[:, 3] = environment.gravity(environment.elevation) / 9.80665
     for settings, columns, factor in (
@@ -125,7 +125,7 @@ def ground_samples(suite, environment):
         (suite.gyroscope, slice(4, 7), degrees(1)),
     ):
         hz = settings.sampling_rate_hz
-        indices = (np.arange(GROUND_TICKS) * hz / RATE).astype(int)
+        indices = (np.arange(ticks) * hz / RATE).astype(int)
         _, draws = np.unique(indices, return_inverse=True)
         sigma = np.asarray(_rocketpy_noise(settings)) * np.sqrt(hz)
         noise = rng.standard_normal((int(draws[-1]) + 1, columns.stop - columns.start))
@@ -136,6 +136,7 @@ def ground_samples(suite, environment):
 class ControlLoop:
     sampling_rate = RATE
     is_continuous = False
+    warmup = WARMUP
 
     def __init__(self, bench: Bench, realtime: bool, armed: bool):
         self.bench = bench
@@ -153,14 +154,15 @@ class ControlLoop:
         self.downlink: Callable[[dict], None] | None = None
         self.transform: Callable | None = None
 
-    def _exchange(self, sample, height, velocity):
+    def _input(self, sample):
+        """Pins and clamped sensor values for the next tick, with any fault."""
         seq = len(self.rows)
-        t = (seq - WARMUP) / RATE
-        flags = int(self.armed) | (2 if seq >= WARMUP else 0)
+        flags = int(self.armed) | (2 if seq >= self.warmup else 0)
         if self.transform is not None:
             if not self.bench.offline:
                 raise ValueError("Fault injection requires an offline build.")
-            flags, sample = self.transform(seq, flags, sample)
+            # Faults count their time from the launch, whatever the warm-up.
+            flags, sample = self.transform(seq - self.warmup + WARMUP, flags, sample)
         if not all(map(isfinite, sample)):
             raise ValueError("Non-finite virtual sensor input.")
         accel_peak = float(max(map(abs, sample[1:4])))
@@ -171,6 +173,12 @@ class ControlLoop:
                 *(min(ACCEL_LIMIT_G, max(-ACCEL_LIMIT_G, x)) for x in sample[1:4]),
                 *(min(GYRO_LIMIT_DPS, max(-GYRO_LIMIT_DPS, x)) for x in sample[4:7]),
             )
+        return flags, sample, accel_peak, gyro_peak
+
+    def _exchange(self, sample, height, velocity):
+        seq = len(self.rows)
+        t = (seq - self.warmup) / RATE
+        flags, sample, accel_peak, gyro_peak = self._input(sample)
         packet = request(seq, flags, sample)
         if self.epoch is None:
             self.epoch = time.perf_counter_ns()
@@ -216,7 +224,7 @@ class ControlLoop:
             }
         )
 
-        if self.downlink is not None and seq >= WARMUP:
+        if self.downlink is not None and seq >= self.warmup:
             self.downlink(self.rows[-1])
 
     def on_acceleration(self, measurement, state, env):
@@ -247,7 +255,7 @@ class ControlLoop:
             # Two seconds of stationary input allow the firmware's own ground
             # reference and prearm checks to settle before virtual wire release.
             rest = specific_force((0, 0, 0), state[6:10], env.gravity(state[2]))
-            for _ in range(WARMUP):
+            for _ in range(self.warmup):
                 self._exchange(
                     (env.pressure(state[2]) + baro.constant_bias, *rest, 0, 0, 0), 0, 0
                 )

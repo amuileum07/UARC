@@ -32,6 +32,7 @@ from .analysis import (
     SensorSummary,
 )
 from .circuit import (
+    BoardPin,
     Circuit,
     CircuitPart,
 )
@@ -142,6 +143,7 @@ __all__ = [
     "BurnTime",
     "CadPartDesign",
     "CadSolid",
+    "BoardPin",
     "Circuit",
     "CircuitPart",
     "ComponentDesign",

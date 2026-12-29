@@ -29,6 +29,7 @@ from app.schemas.aerodynamics import Su2Options
 from app.schemas.analysis import SensorPreset
 from app.schemas.design import StepRocketImport
 from app.schemas.diagnostics import FrontendError
+from app.schemas.firmware import FirmwareInventory
 from app.schemas.libraries import (
     ArduinoInstall,
     DriverInstall,
@@ -102,6 +103,7 @@ def main():
         SavedDesignRecord,
         FlightSummary,
         SensorPreset,
+        FirmwareInventory,
         LibraryInventory,
         ArduinoInstall,
         DriverInstall,

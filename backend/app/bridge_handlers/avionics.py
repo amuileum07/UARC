@@ -6,6 +6,7 @@ from pydantic import TypeAdapter
 
 from app.bridge_handlers._common import bridge_method
 from app.schemas import RocketDesign
+from app.schemas.firmware import McuSettings
 from app.schemas.libraries import InstallRequest
 
 
@@ -22,6 +23,57 @@ class AvionicsBridgeMixin:
         updated = apply_circuit(design, read_circuit(path))
         self._check_payload(updated.model_dump_json())
         return updated.model_dump(mode="json")
+
+    @bridge_method
+    def firmware_inventory(self) -> dict:
+        return self._firmware().inventory().model_dump(mode="json")
+
+    @bridge_method
+    def save_mcu(self, payload_json: str) -> dict:
+        self._check_payload(payload_json)
+        self._firmware().save(McuSettings.model_validate_json(payload_json))
+        return self.firmware_inventory()
+
+    @bridge_method
+    def remove_mcu(self, identifier: str) -> dict:
+        self._firmware().remove(identifier)
+        return self.firmware_inventory()
+
+    @bridge_method
+    def select_firmware_folder(self, identifier: str) -> dict | None:
+        """Only this native dialog can choose code that UARC will compile."""
+        import webview
+
+        selected = webview.windows[0].create_file_dialog(webview.FileDialog.FOLDER)
+        if not selected:
+            return None
+        self._firmware().choose(identifier, Path(selected[0]))
+        return self.firmware_inventory()
+
+    @bridge_method
+    def test_firmware(self, identifier: str, payload_json: str) -> dict:
+        """Runs in this worker thread until the separate test process ends."""
+        self._check_payload(payload_json)
+        design = RocketDesign.model_validate_json(payload_json)
+        self._firmware().run(identifier, design)
+        return self.firmware_inventory()
+
+    def firmware_status(self) -> str:
+        return self._firmware_tests.status if self._firmware_tests else ""
+
+    def cancel_firmware(self) -> None:
+        if self._firmware_tests:
+            self._firmware_tests.cancel()
+
+    @bridge_method
+    def open_firmware_report(self, identifier: str) -> bool:
+        path = self._firmware().report_file(identifier)
+        return self._open_external_url(path.as_uri())
+
+    def _firmware(self):
+        if self._firmware_tests is None:
+            raise RuntimeError("Firmware tests are not configured.")
+        return self._firmware_tests
 
     @bridge_method
     def library_inventory(self) -> dict:

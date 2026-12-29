@@ -1,5 +1,8 @@
 # Avionics bench
 
+The app can run the PC-only checks and plain Arduino sketches without these
+commands; see [MCU firmware tests in Korean](MCU_FIRMWARE_KO.md).
+
 This source workflow runs the control loop from a local
 `ESP32S3_FLIGHT_SINGLE` checkout in a single RocketPy flight. UARC supplies
 simulated sensor samples and logs each reply. The first accepted recovery
@@ -39,7 +42,7 @@ uv run --locked uarc --verify-avionics ../examples/design.json --sensors ../exam
 uv run --locked uarc --verify-avionics ../examples/design.json --sensors ../examples/avionics-sensors.json --bench-dir $bench --realtime --unarmed --output build/bench-inhibit
 ```
 
-The [builder](../backend/scripts/build_avionics_bench.py) copies selected
+The [builder](../backend/app/avionics/bench_build.py) copies selected
 headers and source files byte for byte into a dedicated build folder. It
 records a SHA-256 digest over sorted relative paths and contents in
 `bench.json`. Rebuild after changes to the firmware or adapter. Use a

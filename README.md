@@ -59,6 +59,10 @@ PyPI; it updates after publication without editing this README.
 
 - Select from [ten sensor presets](./docs/FLIGHT_ANALYSIS.md#manufacturer-presets)
   with manufacturer references or enter custom noise settings.
+- [Test the code of each flight computer](./docs/MCU_FIRMWARE_KO.md) in the app
+  (guide in Korean). List the rocket's Teensy, ESP32 and RP2040 boards, choose an
+  Arduino or PlatformIO folder for each, and see when that code releases the
+  parachute in the current rocket's flight. This needs a C++ compiler on the PC.
 - Run the club's [ESP32S3 flight code](./docs/AVIONICS_BENCH.md) at 200 Hz
   in a simulated flight. The [PC comparison](./docs/AVIONICS_OFFLINE_KO.md)
   covers faults, reboots and seeded flights with recovery feedback.

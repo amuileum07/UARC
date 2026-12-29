@@ -15,7 +15,7 @@ from app.cli import read_payload
 from app.design import compile_design
 from app.design_files import validate_design_file
 from app.radio.session import samples, simulate
-from app.schemas import MonteCarloConfig, SensorSuite
+from app.schemas import MonteCarloConfig, RocketDesign, SensorSuite
 from app.schemas.radio import RADIO_SETTINGS
 from app.simulation.monte_carlo import sample_inputs
 
@@ -41,8 +41,12 @@ def write_rows(path, rows):
         writer.writerows(rows)
 
 
-def load_design(path, sensors):
-    design = validate_design_file(read_payload(path))
+def load_design(source, sensors):
+    design = (
+        source
+        if isinstance(source, RocketDesign)
+        else validate_design_file(read_payload(source))
+    )
     if sensors:
         design.flight.sensors = SensorSuite.model_validate_json(read_payload(sensors))
         design = validate_design_file(design.model_dump_json())
@@ -181,7 +185,7 @@ def run_flight(
     return record, rows
 
 
-def run_suite(args):
+def run_suite(args, progress=lambda name: None):
     criteria = Criteria.model_validate_json(args.criteria.read_bytes())
     inputs = load_design(args.design, args.sensors)
     short = load_design(args.short_design, args.sensors) if args.short_design else None
@@ -235,6 +239,7 @@ def run_suite(args):
         )
 
     def save(variant, record, rows, dest):
+        progress(record["name"])
         record.update(variant=variant, passed=all(record["checks"].values()))
         write_rows(dest / "control.csv", rows)
         write_json(dest / "assessment.json", record)

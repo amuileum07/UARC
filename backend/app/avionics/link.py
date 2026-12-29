@@ -2,7 +2,6 @@
 
 import hashlib
 import json
-import os
 import re
 import struct
 import subprocess
@@ -19,6 +18,7 @@ from threading import Thread
 
 from .boards import BOARDS, DEFAULT_BOARD, PERIOD_US, USB_PROTOCOL
 from .firmware_sensors import SensorPair
+from .toolchain import external_programs, tool_environment
 
 RATE = 1_000_000 // PERIOD_US
 REQUEST = struct.Struct("<3I7f")
@@ -122,9 +122,13 @@ def _native(
     checkpoint: Path | None = None,
     paced: bool = False,
     pair: SensorPair | None = None,
+    size: int | None = None,
+    settings: dict[str, str] | None = None,
 ) -> Iterator[Callable[[bytes], bytes]]:
-    size = OFFLINE_REPLY.size + CRC.size if checkpoint is not None else REPLY_SIZE
-    env = os.environ.copy()
+    size = size or (
+        OFFLINE_REPLY.size + CRC.size if checkpoint is not None else REPLY_SIZE
+    )
+    env = tool_environment()
     env.pop("UARC_TEMP_NVS", None)
     env.pop("UARC_IMU", None)
     env.pop("UARC_BARO", None)
@@ -132,17 +136,19 @@ def _native(
         env.update(UARC_IMU=pair.motion, UARC_BARO=pair.pressure)
     if checkpoint is not None:
         env["UARC_TEMP_NVS"] = str(checkpoint.resolve())
+    env.update(settings or {})
     direct = paced and sys.platform == "win32"
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     if direct:
         flags |= subprocess.ABOVE_NORMAL_PRIORITY_CLASS
-    process = subprocess.Popen(
-        [str(executable)],
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        env=env,
-        creationflags=flags,
-    )
+    with external_programs():
+        process = subprocess.Popen(
+            [str(executable)],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            env=env,
+            creationflags=flags,
+        )
     reader, writer = process.stdout, process.stdin
     assert reader is not None and writer is not None
     messages: SimpleQueue[bytes] = SimpleQueue()

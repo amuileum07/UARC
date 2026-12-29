@@ -70,6 +70,9 @@ class SPIClass {
     }
   }
   byte transfer(byte value) {
+#ifdef UARC_SKETCH
+    uarc::spend(1);
+#endif
     if (selected >= 0 && slots[selected].peripheral)
       return slots[selected].peripheral->exchange(value);
     auto d = selected < 0 ? nullptr : slots[selected].device;

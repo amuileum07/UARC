@@ -9,6 +9,7 @@ import type {
   MeasurementEstimate,
   DriverInstall,
   GithubInstall,
+  FirmwareInventory,
   LibraryInventory,
   LibraryRelease,
   DesignPreview,
@@ -79,6 +80,14 @@ interface DesktopApi {
   import_component_drag(): Promise<ComponentDrag | null>;
   import_measurements(): Promise<MeasurementEstimate | null>;
   import_flight_record(): Promise<FlightRecord | null>;
+  firmware_inventory(): Promise<FirmwareInventory>;
+  save_mcu(input: string): Promise<FirmwareInventory>;
+  remove_mcu(id: string): Promise<FirmwareInventory>;
+  select_firmware_folder(id: string): Promise<FirmwareInventory | null>;
+  test_firmware(id: string, input: string): Promise<FirmwareInventory>;
+  firmware_status(): Promise<string>;
+  cancel_firmware(): Promise<void>;
+  open_firmware_report(id: string): Promise<boolean>;
   library_inventory(): Promise<LibraryInventory>;
   search_libraries(query: string): Promise<LibraryRelease[]>;
   install_library(payload: string): Promise<LibraryRelease[]>;

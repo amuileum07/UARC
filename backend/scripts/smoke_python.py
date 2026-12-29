@@ -36,6 +36,8 @@ assert frontend.is_relative_to(target) and frontend.is_file(), (frontend, target
 # Windows TEMP can use an 8.3 alias (RUNNER~1); compare canonical paths on both sides.
 design = bundled_file('examples/design.json').resolve(strict=True)
 assert design.is_relative_to(target) and design.is_file(), (design, target)
+bench = bundled_file('backend/bench/sketch/host.cpp').resolve(strict=True)
+assert bench.is_relative_to(target) and bench.is_file(), (bench, target)
 assert DesktopBridge().get_example_design()['components']
 assert DesktopBridge().get_material_catalog()['materials']
 if sys.platform == 'darwin':

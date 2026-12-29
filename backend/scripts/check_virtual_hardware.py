@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from build_avionics_bench import virtual_driver_build
+from app.avionics.bench_build import virtual_driver_build
 
 
 def check(directory: Path | None, cxx: str = "g++") -> dict:

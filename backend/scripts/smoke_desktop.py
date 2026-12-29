@@ -53,6 +53,8 @@ def extract_archive(archive: Path, destination: Path) -> Path:
 def local_design(bundle: Path) -> dict:
     """Use the shipped example with a small local grid, without online services."""
     design = json.loads((bundle / "_internal/examples/design.json").read_bytes())
+    if not (bundle / "_internal/backend/bench/sketch/host.cpp").is_file():
+        raise RuntimeError("The bundle has no C++ sources for firmware tests.")
     design["environment"].update(
         latitude=0,
         longitude=0,

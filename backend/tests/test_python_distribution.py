@@ -57,7 +57,13 @@ class PythonDistributionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             (root / "backend/app").mkdir(parents=True)
-            for relative in ("frontend/dist", "examples", "Licenses", "docs"):
+            for relative in (
+                "frontend/dist",
+                "examples",
+                "Licenses",
+                "docs",
+                "backend/bench",
+            ):
                 (root / relative).mkdir(parents=True, exist_ok=True)
                 (root / relative / "fixture.txt").write_text(relative, encoding="utf-8")
             (root / "frontend/dist/index.html").write_text("UI", encoding="utf-8")
@@ -69,6 +75,7 @@ class PythonDistributionTests(unittest.TestCase):
                 self.assertTrue((assets / "frontend/dist/index.html").is_file())
                 self.assertTrue((assets / "examples/fixture.txt").is_file())
                 self.assertTrue((assets / "Licenses/fixture.txt").is_file())
+                self.assertTrue((assets / "backend/bench/fixture.txt").is_file())
 
             with patch("subprocess.run", side_effect=build):
                 BUILD(root, root / "output")

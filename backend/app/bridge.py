@@ -12,6 +12,7 @@ from uuid import uuid4
 
 from pydantic import TypeAdapter
 
+from app.avionics.firmware import FirmwareTests
 from app.avionics.libraries import LibraryStore
 from app.bridge_handlers import (
     AvionicsBridgeMixin,
@@ -50,6 +51,7 @@ from app.schemas import (
 from app.schemas.analysis import SensorPreset
 from app.schemas.design import StepRocketImport
 from app.schemas.diagnostics import FrontendError
+from app.schemas.firmware import FirmwareInventory
 from app.schemas.libraries import LibraryInventory, LibraryRelease
 from app.simulation.jobs import JobManager
 from app.storage import MAX_PAYLOAD_BYTES
@@ -92,6 +94,7 @@ _RESULT_MODELS = {
     "measurement_estimate": MeasurementEstimate,
     "flight_record": FlightRecord,
     "sensor_preset": SensorPreset,
+    "firmware_inventory": FirmwareInventory,
     "library_inventory": LibraryInventory,
     "library_release": LibraryRelease,
 }
@@ -185,6 +188,15 @@ class DesktopBridge(
         if library_dir is None and jobs is not None:
             library_dir = jobs.data_directory / "libraries"
         self._libraries = LibraryStore(library_dir)
+        self._firmware_tests = (
+            FirmwareTests(
+                self._libraries.root.parent / "firmware",
+                self._libraries.root,
+                jobs.input_path if jobs else None,
+            )
+            if library_dir is not None
+            else None
+        )
         self._su2_root = (
             jobs.data_directory / "su2"
             if jobs

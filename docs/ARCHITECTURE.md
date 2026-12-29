@@ -142,7 +142,7 @@ sequenceDiagram
 | **Simulation Engine & Jobs** (`app/simulation/`) | `engine.py`, `terrain_flight.py`, `monte_carlo.py`, `calibration.py`, `worker.py`, `jobs.py`, `__main__.py` | RocketPy assembly, terrain-contact adapter, sequential Monte Carlo & sensor simulation, `spawn` worker entry point, bounded host queue |
 | **Environment (Terrain & Weather)** | `terrain.py`, `terrain_sources.py`, `weather.py`, `http.py` | AWS Terrarium / OpenTopography / local GeoTIFF DEM grids, Open-Meteo / Wyoming soundings, fixed-endpoint TLS HTTP client |
 | **Desktop Host, CLI & Storage** | `__main__.py`, `main.py`, `bridge.py`, `bridge_handlers/{cad_cfd,avionics,environment,simulations}.py`, `cli.py`, `storage.py`, `storage_snapshots.py`, `storage_telemetry.py`, `config.py`, `desktop_runtime.py`, `windows_runtime.py`, `logging.py`, `native_output.py` | CLI dispatch (`uarc`, `uarc-data`), pywebview window lifecycle, JSON IPC facade & domain mixins, SQLite metadata store, bounded asset snapshots, telemetry decimation/CSV export, Windows prerequisite wizard, JSONL & fd-level diagnostics |
-| **Avionics & Radio Benches** (`app/avionics/`, `app/radio/`, `backend/bench/`) | `avionics/*.py` (18 modules), `radio/*.py` (6 modules), `bench/{drivers,esp32s3,lora_bridge,offline,virtual}/` | Closed-loop flight-controller verification, KiCad/pin-map schematic import, Arduino/GitHub/ZIP library store, LoRa/XBee codec & replay, isolated C++ shims |
+| **Avionics & Radio Benches** (`app/avionics/`, `app/radio/`, `backend/bench/`) | `avionics/*.py` (23 modules), `radio/*.py` (6 modules), `bench/{drivers,esp32s3,lora_bridge,offline,sketch,virtual}/` | Closed-loop flight-controller verification, KiCad/pin-map schematic import, Arduino/GitHub/ZIP library store, LoRa/XBee codec & replay, isolated C++ shims |
 
 ### Frontend (`frontend/src/`)
 
@@ -227,6 +227,7 @@ Remaining optional structural work for future contributors:
 
 ### Avionics, Virtual Hardware & Telemetry
 - [docs/AVIONICS_BENCH.md](AVIONICS_BENCH.md) `[EN]` — Closed-loop flight controller bench and isolated USB board builds.
+- [docs/MCU_FIRMWARE_KO.md](MCU_FIRMWARE_KO.md) `[KO]` — In-app firmware tests for each microcontroller.
 - [docs/AVIONICS_OFFLINE_KO.md](AVIONICS_OFFLINE_KO.md) `[KO]` — PC-only avionics verification suite and fault injection.
 - [docs/AVIONICS_P0_KO.md](AVIONICS_P0_KO.md) `[KO]` — P0 follow-up verification on the PC candidate controller.
 - [docs/AVIONICS_VERIFICATION_GAPS_KO.md](AVIONICS_VERIFICATION_GAPS_KO.md) `[KO]` — Open hardware/firmware verification gaps.

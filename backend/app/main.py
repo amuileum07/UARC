@@ -143,6 +143,7 @@ def main() -> None:
             finally:
                 if bridge is not None:
                     bridge.cancel_su2()
+                    bridge.cancel_firmware()
                 if stop_history_events is not None:
                     stop_history_events()
                 jobs.close()

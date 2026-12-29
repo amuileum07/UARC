@@ -24,6 +24,12 @@ export type AutomaticDrag = {
   launch_guide?: LaunchGuide | null;
 };
 
+export type BoardPin = {
+  signal: string;
+  pin: number;
+  role: "deploy" | "arm" | "launch";
+};
+
 export type BodySolution = {
   iterations: number;
   log_rms_density: number;
@@ -81,6 +87,7 @@ export type Circuit = {
   format: "tel" | "kicad_sch" | "net" | "xml" | "csv";
   net_count: number;
   parts: Array<CircuitPart>;
+  board_pins?: Array<BoardPin>;
   radios: Array<LoRaSPI | LoRaUART | XBee>;
   notes: Array<string>;
 };
@@ -285,6 +292,31 @@ export type EnvironmentConfig = {
 export type FinProfile = {
   stations: Array<[number, number]>;
   tip_ratio?: number;
+};
+
+export type FirmwareCase = {
+  name: string;
+  label: string;
+  passed: boolean;
+  issues: Array<string>;
+  offset_s?: number | null;
+};
+
+export type FirmwareInventory = {
+  compiler: string | null;
+  platform: "windows" | "macos" | "linux";
+  testing?: string | null;
+  mcus: Array<Mcu>;
+};
+
+export type FirmwareResult = {
+  state: "passed" | "failed" | "error";
+  finished_at: string;
+  code?: "flight" | "sketch" | null;
+  source_id?: string | null;
+  message?: string;
+  cases?: Array<FirmwareCase>;
+  serial_text?: string;
 };
 
 export type FlightCalibration = {
@@ -622,6 +654,29 @@ export type MaterialConfig = {
   density: number;
   density_type?: "bulk" | "surface" | "line";
   catalog_id?: string | null;
+};
+
+export type Mcu = {
+  settings: McuSettings;
+  folder?: string | null;
+  code?: "flight" | "sketch" | null;
+  result?: FirmwareResult | null;
+};
+
+export type McuSettings = {
+  id: string;
+  name: string;
+  board: "teensy41" | "teensy40" | "esp32s3" | "esp32" | "pico";
+  reference?: string | null;
+  deploy_pins?: Array<number>;
+  deploy_level?: "high" | "low";
+  arm_pin?: number | null;
+  arm_level?: "high" | "low";
+  launch_pin?: number | null;
+  launch_level?: "high" | "low";
+  nose_axis?: "+x" | "-x" | "+y" | "-y" | "+z" | "-z";
+  earliest_s?: number;
+  latest_s?: number;
 };
 
 export type MeasurementEstimate = {

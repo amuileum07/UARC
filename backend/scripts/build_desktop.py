@@ -119,6 +119,9 @@ def build_arguments(root: Path, frontend: Path | None, output: Path) -> list[str
         f"{root.parent / 'examples'}:examples",
         "--add-data",
         f"{root.parent / 'docs'}:docs",
+        # C++ sources that firmware tests compile with the user's own compiler.
+        "--add-data",
+        f"{root / 'bench'}:backend/bench",
     ]
     if frontend is None or sys.platform != "win32":
         arguments.extend(["--exclude-module", "tkinter"])

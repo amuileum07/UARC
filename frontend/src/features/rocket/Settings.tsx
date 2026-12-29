@@ -10,6 +10,7 @@ import { InterferenceCheck } from "./Joints";
 import { DragEditor } from "./DragEditor";
 import { FlightAnalysis } from "./FlightAnalysis";
 import { LibraryManager } from "./LibraryManager";
+import { McuFirmware } from "./McuFirmware";
 
 export function MotorEditor() {
   const w = useWorkspace();
@@ -207,6 +208,7 @@ export function FlightEditor() {
         only={basic}
       />
       <CircuitImport />
+      <McuFirmware />
       <FlightAnalysis />
       <LibraryManager />
       <details>

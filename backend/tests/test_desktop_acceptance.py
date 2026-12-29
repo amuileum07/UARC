@@ -94,6 +94,9 @@ class DesktopAcceptanceTests(unittest.TestCase):
             path = bundle / "_internal/examples/design.json"
             path.parent.mkdir(parents=True)
             path.write_bytes((ROOT / "examples/design.json").read_bytes())
+            bench = bundle / "_internal/backend/bench/sketch/host.cpp"
+            bench.parent.mkdir(parents=True)
+            bench.touch()
             design = RocketDesign.model_validate_json(
                 json.dumps(SMOKE["local_design"](bundle))
             )

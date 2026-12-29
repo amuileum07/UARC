@@ -1418,6 +1418,52 @@ export const en: Record<string, string> = {
   "표의 기준 대기는 288.15 K, 101325 Pa · 받음각 0°입니다. 배기 제트와 자연 층류-난류 천이는 포함하지 않으므로 격자 밀도를 바꾸어 민감도를 확인하세요.":
     "The table's reference atmosphere is 288.15 K, 101325 Pa · angle of attack 0°. The exhaust jet and natural transition are not included, so check sensitivity with another mesh density.",
 
+  // features/rocket/McuFirmware.tsx
+  "MCU 펌웨어 시험": "MCU firmware test",
+  "모두 시험": "Test all",
+  "MCU마다 코드 폴더를 지정하면, 그 코드를 이 PC에서 실행해 현재 로켓의 비행에서 언제 낙하산을 펴는지 확인합니다. 코드는 PC 밖으로 보내지 않으며 보드에 업로드하지 않습니다.":
+    "Choose a code folder for each MCU. UARC runs that code on this PC and shows when it opens the parachute in the current rocket's flight. The code never leaves this PC and is not uploaded to a board.",
+  "코드를 실행하려면 C++ 컴파일러가 필요합니다. 터미널에서 아래 명령으로 설치하세요.":
+    "Running the code needs a C++ compiler. Install one with this command in a terminal.",
+  "다시 확인": "Check again",
+  보드: "Board",
+  "코드 폴더 없음": "No code folder",
+  "클럽 비행 코드": "Club flight code",
+  "Arduino 스케치": "Arduino sketch",
+  "폴더 변경": "Change folder",
+  "코드 폴더 선택": "Choose code folder",
+  "핀 연결": "Pins",
+  "핀 번호를 숫자로 입력하세요. 예: 40, 39":
+    "Enter pin numbers, for example 40, 39.",
+  "사출 핀": "Deploy pins",
+  "사출할 때 전압": "Level when deploying",
+  "무장 스위치 핀": "Arming switch pin",
+  "무장했을 때 전압": "Level when armed",
+  "발사 감지선 핀": "Launch wire pin",
+  "발사 후 전압": "Level after launch",
+  "센서 방향 · 합격 기준": "Sensor direction · pass limits",
+  "로켓 앞쪽을 향한 IMU 축": "IMU axis toward the nose",
+  "최고점 기준 가장 이른 사출 (s)": "Earliest deploy from the peak (s)",
+  "최고점 기준 가장 늦은 사출 (s)": "Latest deploy from the peak (s)",
+  "시험하지 못함": "Could not test",
+  "{0} · {1}/{2}건 통과": "{0} · {1}/{2} passed",
+  통과: "Passed",
+  미통과: "Failed",
+  " · 기본 비행 사출 최고점 {0} s": " · nominal deploy {0} s from the peak",
+  "기본 비행의 Serial 출력": "Serial output of the nominal flight",
+  "보고서 열기": "Open report",
+  "{0}에 시험한 결과입니다. 로켓이나 코드를 바꾸면 다시 시험하세요.":
+    "Tested at {0}. Test again after changing the rocket or the code.",
+  "시험 중 · {0}번째 {1}": "Testing · {0}. {1}",
+  "PC용으로 컴파일하는 중…": "Compiling for the PC…",
+  "시험 취소": "Cancel test",
+  "시험 실행": "Run test",
+  "목록에서 삭제": "Remove from list",
+  회로도: "schematic",
+  "회로도 {0}": "schematic {0}",
+  "추가할 보드": "Board to add",
+  "MCU 추가": "Add MCU",
+
   // features/rocket/useDesignImport.ts
   "파일을 읽는 동안 설계가 바뀌었습니다. 다시 선택하세요.":
     "The design changed while the file was being read. Choose it again.",

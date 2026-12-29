@@ -1,0 +1,144 @@
+#pragma once
+// Arduino, Teensy and ESP32 names that need no hardware of their own.
+inline HardwareSerial Serial3, Serial4, Serial5, Serial6, Serial7, Serial8;
+using usb_serial_class = HardwareSerial;
+using __FlashStringHelper = char;
+using word = uint16_t;
+
+#define PROGMEM
+#define FASTRUN
+#define FLASHMEM
+#define DMAMEM
+#define EXTMEM
+#define IRAM_ATTR
+#define ICACHE_RAM_ATTR
+#define DRAM_ATTR
+#define RTC_DATA_ATTR
+#define PSTR(s) (s)
+#define pgm_read_byte(p) (*reinterpret_cast<const uint8_t *>(p))
+#define pgm_read_word(p) (*reinterpret_cast<const uint16_t *>(p))
+#define pgm_read_dword(p) (*reinterpret_cast<const uint32_t *>(p))
+#define pgm_read_float(p) (*reinterpret_cast<const float *>(p))
+#define bitRead(v, b) (((v) >> (b)) & 1)
+#define bitSet(v, b) ((v) |= (1UL << (b)))
+#define bitClear(v, b) ((v) &= ~(1UL << (b)))
+#define bitWrite(v, b, x) ((x) ? bitSet(v, b) : bitClear(v, b))
+#define bit(b) (1UL << (b))
+#define lowByte(w) ((uint8_t)((w) & 0xff))
+#define highByte(w) ((uint8_t)((w) >> 8))
+constexpr int SERIAL_8N1 = 0, SERIAL_8E1 = 1, SERIAL_8O1 = 2, OCT = 8;
+constexpr double HALF_PI = PI / 2, TWO_PI = PI * 2;
+
+using std::abs;
+using std::isfinite;
+using std::isinf;
+using std::isnan;
+template <class A, class B> auto min(A a, B b) { return a < b ? a : b; }
+template <class A, class B> auto max(A a, B b) { return a > b ? a : b; }
+template <class T, class L, class H> auto constrain(T v, L low, H high) {
+  return v < low ? std::common_type_t<T, L, H>(low)
+                 : v > high ? std::common_type_t<T, L, H>(high) : std::common_type_t<T, L, H>(v);
+}
+template <class T> auto sq(T v) { return v * v; }
+inline double radians(double v) { return v * DEG_TO_RAD; }
+inline double degrees(double v) { return v * RAD_TO_DEG; }
+inline long map(long v, long a, long b, long c, long d) {
+  return a == b ? c : (v - a) * (d - c) / (b - a) + c;
+}
+namespace uarc {
+inline uint32_t randomState = 1;
+}
+inline void randomSeed(uint32_t seed) { uarc::randomState = seed ? seed : 1; }
+inline long random(long low, long high) {
+  uarc::randomState = uarc::randomState * 1664525u + 1013904223u;
+  return high > low ? low + long((uarc::randomState >> 8) % uint32_t(high - low)) : low;
+}
+inline long random(long high) { return random(0, high); }
+inline char *dtostrf(double v, int width, unsigned digits, char *out) {
+  std::sprintf(out, "%*.*f", width, int(digits), v);
+  return out;
+}
+
+constexpr uint8_t A0 = 14, A1 = 15, A2 = 16, A3 = 17, A4 = 18, A5 = 19, A6 = 20, A7 = 21,
+                  A8 = 22, A9 = 23, A10 = 24, A11 = 25, A12 = 26, A13 = 27, A14 = 38,
+                  A15 = 39, A16 = 40, A17 = 41;
+constexpr uint8_t LED_BUILTIN = 13, SS = 10, MOSI = 11, MISO = 12, SCK = 13;
+namespace uarc {
+inline int analogBits = 10;
+}
+// Every analog input reads half scale. Battery and current limits are not modelled.
+inline int analogRead(uint8_t) {
+  uarc::spend(10);
+  return 1 << (uarc::analogBits - 1);
+}
+inline uint32_t analogReadMilliVolts(uint8_t) { return 1650; }
+inline void analogReadResolution(int bits) { uarc::analogBits = min(max(bits, 1), 16); }
+inline void analogReadAveraging(int) {}
+inline void analogWriteResolution(int) {}
+inline void analogWriteFrequency(int, float) {}
+inline void analogWrite(uint8_t pin, int duty) {
+  uarc::modes[pin] = OUTPUT;
+  digitalWrite(pin, duty > 0);
+}
+inline void digitalWriteFast(uint8_t pin, int level) { digitalWrite(pin, level); }
+inline int digitalReadFast(uint8_t pin) { return digitalRead(pin); }
+inline void digitalToggle(uint8_t pin) { digitalWrite(pin, !uarc::levels[pin]); }
+inline void tone(uint8_t, unsigned, uint32_t = 0) {}
+inline void noTone(uint8_t) {}
+inline uint32_t pulseIn(uint8_t, int, uint32_t timeout = 1000000) {
+  delayMicroseconds(timeout);
+  return 0;
+}
+
+template <uint32_t (*Clock)()> class ElapsedClock {
+  uint32_t start;
+
+ public:
+  ElapsedClock(uint32_t v = 0) : start(Clock() - v) {}
+  operator uint32_t() const { return Clock() - start; }
+  ElapsedClock &operator=(uint32_t v) {
+    start = Clock() - v;
+    return *this;
+  }
+  ElapsedClock &operator-=(uint32_t v) {
+    start += v;
+    return *this;
+  }
+  ElapsedClock &operator+=(uint32_t v) {
+    start -= v;
+    return *this;
+  }
+};
+using elapsedMillis = ElapsedClock<millis>;
+using elapsedMicros = ElapsedClock<micros>;
+
+class IntervalTimer {
+  uarc::Timer timer;
+
+ public:
+  ~IntervalTimer() { end(); }
+  bool begin(std::function<void()> call, double period) {
+    end();
+    if (period < 1) return false;
+    timer = {call, uint32_t(period), uarc::nowUs + uint32_t(period)};
+    uarc::timers.push_back(&timer);
+    return true;
+  }
+  void update(double period) { timer.period = max(uint32_t(period), 1u); }
+  void priority(int) {}
+  void end() {
+    auto &list = uarc::timers;
+    list.erase(std::remove(list.begin(), list.end(), &timer), list.end());
+  }
+};
+
+// One Arduino task only. Sketches that create further FreeRTOS tasks do not build.
+using TickType_t = uint32_t;
+constexpr TickType_t portTICK_PERIOD_MS = 1;
+#define pdMS_TO_TICKS(ms) (ms)
+inline void vTaskDelay(TickType_t n) { delay(n); }
+struct EspClass {
+  void restart() { throw std::runtime_error("ESP.restart()"); }
+  uint32_t getFreeHeap() { return 200000; }
+};
+inline EspClass ESP;

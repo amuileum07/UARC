@@ -1,34 +1,42 @@
 Portable desktop builds for Windows x64, Linux x64 and macOS Apple Silicon.
 
-## Fixed since `v0.7.0`
+## New since `v0.7.1`
 
-- **Landings below the pad with applied weather.** Online weather starts at the pad's
-  ground, so a run failed when the rocket landed on terrain even a few centimetres
-  lower. Runs that use terrain now continue the weather up to 100 m below its lowest
-  level: pressure rises with depth, while temperature and wind keep the lowest level's
-  values. The result shows the depth when it is 1 m or more.
-- **Monte Carlo.** One such landing no longer stops the whole analysis. The depth is
-  saved for each trial.
+- **Test each flight computer's code.** Flight settings now has an MCU firmware test
+  under the schematic import. Add the rocket's Teensy 4.1, Teensy 4.0, ESP32-S3, ESP32
+  and RP2040 boards, choose a code folder for each, and UARC runs that code on your PC
+  in the current rocket's flight. It shows when the parachute is released relative to
+  the peak, which checks failed, the Serial output and a report.
+- **Boards from the schematic.** An imported schematic or pin map offers its boards in
+  the list. A pin map also fills in the deploy, arming and launch wire pins.
+- **Two kinds of code.** Arduino and PlatformIO sketches run through a nominal flight,
+  60 s on the pad, an unarmed flight and IMU and barometer dropouts. The club's
+  flight code runs its complete PC suite.
 
-A flight more than 100 m below the weather data, or above its top, still fails. Use a
-weather file that starts lower in that case. See the
-[check and its limits](https://github.com/amuileum07/UARC/blob/v0.7.1/docs/VALIDATION.md#landing-below-the-weather-data-2026-12-29).
+The test needs a C++17 compiler; the app shows the install command when none is found.
+The code stays on your PC and is never uploaded to a board. Design files do not
+contain code or folder paths. Only choose code you trust, because it runs with your
+user permissions. Board speed, memory, wiring, power, GPS, radios and links between
+boards are not tested, so a pass does not replace a ground test with the real board.
+See the [guide in Korean](https://github.com/amuileum07/UARC/blob/v0.8.0/docs/MCU_FIRMWARE_KO.md).
 
-Saved designs and the drag, fitting and stability features are unchanged; see the
-[v0.7.0 release](https://github.com/amuileum07/UARC/releases/tag/v0.7.0) for those.
+Saved designs and flight calculations are unchanged; see the
+[v0.7.1](https://github.com/amuileum07/UARC/releases/tag/v0.7.1) and
+[v0.7.0](https://github.com/amuileum07/UARC/releases/tag/v0.7.0) releases for the
+previous changes.
 
 Whole-rocket STEP conversion needs Open CASCADE and new SU2 solves need Gmsh
 in the Python environment. The portable apps can open and replay previously
 solved `.uarc` files without these tools. See the
-[STEP and SU2 guide](https://github.com/amuileum07/UARC/blob/v0.7.1/docs/STEP_ROCKET_KO.md).
+[STEP and SU2 guide](https://github.com/amuileum07/UARC/blob/v0.8.0/docs/STEP_ROCKET_KO.md).
 
 ## Downloads
 
 | Download | Architecture | Launch after extracting the entire archive |
 | --- | --- | --- |
-| `UARC-v0.7.1-windows-x86_64.zip` | Windows x64 | `UARC/UARC.exe` |
-| `UARC-v0.7.1-linux-x86_64.tar.gz` | Linux x64 | `./UARC/UARC` |
-| `UARC-v0.7.1-macos-arm64.tar.gz` | Mac Apple Silicon | `./UARC/UARC` |
+| `UARC-v0.8.0-windows-x86_64.zip` | Windows x64 | `UARC/UARC.exe` |
+| `UARC-v0.8.0-linux-x86_64.tar.gz` | Linux x64 | `./UARC/UARC` |
+| `UARC-v0.8.0-macos-arm64.tar.gz` | Mac Apple Silicon | `./UARC/UARC` |
 
 Keep the complete `UARC/` folder together, including `_internal/`. Python, uv,
 pnpm and Node.js are not needed on the recipient's computer. Windows first-run
@@ -56,7 +64,7 @@ and starting designs. They need Python 3.13.x and the platform webview dependenc
 The Python package requires macOS 14+ on Apple Silicon for its
 native rasterio wheel. Release checks also install the wheel in a fresh virtual
 environment on all three targets and exercise GDAL and compressed NetCDF4 I/O.
-Install the wheel from this GitHub pre-release with pip to get v0.7.1.
+Install the wheel from this GitHub pre-release with pip to get v0.8.0.
 
 ## Model limits
 
@@ -70,5 +78,5 @@ Predicted landing points missed by 0.2–2.1 km on three real flights. Do not se
 safety zone from them alone, or use a predicted apogee time as the only parachute
 trigger. The stability margin has no flight measurement behind it.
 The maximum supported Mach number is the last solved point, up to Mach 3.
-See the [aerodynamic comparisons and limits](https://github.com/amuileum07/UARC/blob/v0.7.1/docs/AERODYNAMICS.md)
+See the [aerodynamic comparisons and limits](https://github.com/amuileum07/UARC/blob/v0.8.0/docs/AERODYNAMICS.md)
 before using the estimates.

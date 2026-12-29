@@ -89,7 +89,11 @@ inline int16_t counts(float value, float scale) {
 } // namespace uarc
 
 class TwoWire : public Stream {
+#ifdef UARC_SKETCH
+  static inline std::array<uarc::Registers *, 128> devices{};
+#else
   std::array<uarc::Registers *, 128> devices{};
+#endif
   std::array<byte, 128> tx{}, rx{};
   size_t pending = 0, next = 0, count = 0;
   int address = -1;
@@ -103,6 +107,12 @@ class TwoWire : public Stream {
   using Print::write;
   uint32_t clockHz = 100000;
   size_t nacks = 0;
+#ifdef UARC_SKETCH
+  TwoWire(int = 0) {}
+  void setSDA(int) {}
+  void setSCL(int) {}
+  void setPins(int, int) {}
+#endif
   void attach(byte addr, uarc::Registers &d) {
     auto &slot = devices.at(addr);
     if (slot && slot != &d) throw std::invalid_argument("Duplicate I2C device address");
@@ -132,6 +142,9 @@ class TwoWire : public Stream {
     return 1;
   }
   byte endTransmission(bool stop = true) {
+#ifdef UARC_SKETCH
+    uarc::busTime(address, pending, clockHz, device(address) != nullptr);
+#endif
     auto d = device(address);
     address = -1;
     if (overflow) return 1;
@@ -147,6 +160,9 @@ class TwoWire : public Stream {
   }
   size_t requestFrom(int addr, size_t n, bool stop = true) {
     count = next = 0;
+#ifdef UARC_SKETCH
+    uarc::busTime(addr, n, clockHz, device(addr) != nullptr);
+#endif
     auto d = device(addr);
     if (!d) {
       ++nacks;
@@ -161,3 +177,6 @@ class TwoWire : public Stream {
   int peek() override { return next < count ? rx[next] : -1; }
 };
 inline TwoWire Wire, Wire1;
+#ifdef UARC_SKETCH
+inline TwoWire Wire2;
+#endif

@@ -12,7 +12,7 @@ from pathlib import Path
 
 from app.design_files import validate_design_file, write_design_file
 from app.schemas import RocketDesign, SensorSuite
-from app.schemas.circuit import Circuit, CircuitPart
+from app.schemas.circuit import BoardPin, Circuit, CircuitPart
 from app.schemas.radio import RADIO_SETTINGS
 from app.sensor_presets import PRESETS, sensor_preset
 
@@ -24,6 +24,15 @@ BOARDS = {
     "TEENSY40": "Teensy 4.0",
     "ESP32S3": "ESP32-S3",
     "RP2040": "RP2040",
+    "ESP32WROOM": "ESP32",
+    "ESP32WROVER": "ESP32",
+    "ESP32DEV": "ESP32",
+}
+# Pin map signals that a flight computer reads or drives for recovery.
+PIN_ROLES = {
+    "deploy": re.compile(r"FIRE|PYRO|DEPLOY|EJECT|CHUTE", re.I),
+    "arm": re.compile(r"ARM", re.I),
+    "launch": re.compile(r"LAUNCH|LIFT_?OFF", re.I),
 }
 RADIOS = {"SX1262": "lora-sx1262", "SX1276": "lora-sx1276", "RYLR998": "lora-rylr998"}
 SIGNAL = re.compile(r"(?:SDA|SCL|SCK|MISO|MOSI|NSS|CS|RX|TX|UART|DIO|BUSY|INT)\d*$")
@@ -35,6 +44,7 @@ class Netlist:
     nets: dict[str, set[str]] = field(default_factory=lambda: defaultdict(set))
     names: set[str] = field(default_factory=set)
     notes: list[str] = field(default_factory=list)
+    pins: list[BoardPin] = field(default_factory=list)
 
     def add(self, ref: str, value: str):
         ref = ref.strip()
@@ -201,6 +211,11 @@ def _pins(text: str) -> Netlist:
     parsed = Netlist()
     parsed.add("Board", header[0])
     for row in rows:
+        number = re.match(r"\s*(?:D|GPIO|GP|IO)(\d{1,2})\b", row[0] if row else "")
+        signal = row[1].strip() if len(row) > 1 else ""
+        role = next((k for k, name in PIN_ROLES.items() if name.search(signal)), None)
+        if number and role and len(signal) <= 128 and len(parsed.pins) < 32:
+            parsed.pins.append(BoardPin(signal=signal, pin=int(number[1]), role=role))
         if len(row) >= 3 and row[1].strip() and row[2].strip() not in ("", "-"):
             label = row[2].strip()
             parsed.add(label, label)
@@ -322,6 +337,7 @@ def read_circuit(path: Path) -> Circuit:
         format=fmt,
         parts=parts,
         net_count=len(netlist.names),
+        board_pins=netlist.pins,
         radios=list(radios.values()),
         notes=list(dict.fromkeys(notes)),
     )

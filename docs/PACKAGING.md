@@ -46,7 +46,7 @@ uv run python scripts/smoke_python.py ../dist/python --fresh
 uv run python scripts/smoke_python.py ../dist/python --fresh --gui
 ```
 
-The builder temporarily stages the frontend, examples, documentation and notices
+The builder temporarily stages the frontend, examples, documentation, C++ bench sources and notices
 under `app/_assets`, then builds a universal wheel and a source distribution.
 It refuses to replace an existing staging directory or distribution, and removes
 only its own staged files on success/failure. Choose `--output` for a fresh output

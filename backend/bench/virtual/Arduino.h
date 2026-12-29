@@ -1,5 +1,6 @@
 #pragma once
-#if defined(ARDUINO) || !defined(UARC_OFFLINE) || FLIGHT_PHYSICAL_DEPLOY_OUTPUT
+#if !defined(UARC_OFFLINE) || \
+    (!defined(UARC_SKETCH) && (defined(ARDUINO) || FLIGHT_PHYSICAL_DEPLOY_OUTPUT))
 #error "Use this virtual Arduino API in the PC-only bench."
 #endif
 #include <algorithm>
@@ -32,6 +33,10 @@ using PinListener = void (*)(uint8_t, bool);
 inline PinListener onPin = nullptr;
 } // namespace uarc
 
+#ifdef UARC_SKETCH
+// A whole sketch shares the clock with the simulated flight. See bench/sketch.
+#include "SketchCore.h"
+#else
 inline uint32_t micros() { return uarc::nowUs; }
 inline uint32_t millis() { return micros() / 1000; }
 // Only the driver clock advances here. Each new sample resynchronizes it.
@@ -43,6 +48,7 @@ inline void digitalWrite(uint8_t pin, int level) {
   if (uarc::onPin) uarc::onPin(pin, level != 0);
 }
 inline int digitalRead(uint8_t pin) { return uarc::levels[pin]; }
+#endif
 
 class Print {
  public:
@@ -96,6 +102,9 @@ class Stream : public Print {
     while (i < count && available()) dest[i++] = read();
     return i;
   }
+#ifdef UARC_SKETCH
+#include "SketchStream.inc"
+#endif
 };
 
 // Two independent bounded byte FIFOs. No console or operating-system ports.
@@ -105,6 +114,9 @@ class HardwareSerial : public Stream {
 
  public:
   uint32_t baud = 0;
+#ifdef UARC_SKETCH
+  HardwareSerial(int = 0) {}
+#endif
   using Print::write;
   void begin(uint32_t rate, int = 0, int = -1, int = -1) { baud = rate; }
   void end() {
@@ -113,7 +125,12 @@ class HardwareSerial : public Stream {
     tx.clear();
   }
   explicit operator bool() const { return baud != 0; }
-  int available() override { return static_cast<int>(rx.size()); }
+  int available() override {
+#ifdef UARC_SKETCH
+    if (rx.empty()) uarc::spend(1);
+#endif
+    return static_cast<int>(rx.size());
+  }
   int availableForWrite() const { return static_cast<int>(capacity - tx.size()); }
   bool pendingWrite() const { return !tx.empty(); }
   int peek() override { return rx.empty() ? -1 : rx.front(); }
@@ -147,3 +164,6 @@ class HardwareSerial : public Stream {
   }
 };
 inline HardwareSerial Serial, Serial1, Serial2;
+#ifdef UARC_SKETCH
+#include "SketchApi.h"
+#endif
