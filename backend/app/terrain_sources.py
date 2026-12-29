@@ -163,6 +163,19 @@ def _grid(request, values, *, reference, source, resolution):
     )
 
 
+def _sea_surface(values):
+    """Replace the sea floor with the water a rocket would land on.
+
+    The tiles mix land with ocean depths and carry no water mask. A launch point
+    between 0 and -450 m can only be dry land below sea level or reclaimed land,
+    so those areas keep their heights.
+    """
+    pad = values[values.shape[0] // 2, values.shape[1] // 2]
+    if -450 <= pad < 0 or not np.any(values < 0):
+        return values, ""
+    return np.maximum(values, 0), "; sea floor raised to 0 m"
+
+
 def _tile(latitude, longitude, zoom):
     n = 2**zoom
     return floor((longitude + 180) / 360 * n), floor(
@@ -235,11 +248,12 @@ def _aws(request):
             writer.write(mosaic)
         dataset = stack.enter_context(memory.open())
         values, resolution = _resample(dataset, request)
+    values, note = _sea_surface(values)
     return _grid(
         request,
         values,
         reference="EGM96",
-        source="AWS Open Data / Terrain Tiles (USGS and contributors)",
+        source="AWS Open Data / Terrain Tiles (USGS and contributors)" + note,
         resolution=resolution,
     )
 

@@ -16,7 +16,13 @@ from rasterio.warp import transform_bounds
 
 from app.schemas import EnvironmentConfig, TerrainImportOptions, TerrainRequest
 from app.terrain import GroundSurface, fetch_terrain, sample_grid
-from app.terrain_sources import _cached_aws, _download, grid_layout, import_dem
+from app.terrain_sources import (
+    _cached_aws,
+    _download,
+    _sea_surface,
+    grid_layout,
+    import_dem,
+)
 
 
 def raster_bytes(
@@ -196,6 +202,21 @@ class DemSourceTests(unittest.TestCase):
         self.assertAlmostEqual(sample_grid(grid, 0, 0), 100, places=4)
         self.assertGreater(grid.heights[-1][10], grid.heights[0][10])
         self.assertAlmostEqual(grid.heights[-1][9], grid.heights[-1][11], places=5)
+
+    def test_sea_floor_becomes_the_surface_but_dry_basins_stay(self):
+        coast = np.array([[40.0, 5.0, -3.0], [30.0, 12.0, -25.0], [9.0, -1.0, -40.0]])
+        values, note = _sea_surface(coast)
+        np.testing.assert_array_equal(values, np.maximum(coast, 0))
+        self.assertIn("0 m", note)
+        # Launch points in Death Valley and on reclaimed land at -7 m.
+        for pad in (-83.0, -7.0):
+            basin = np.where(coast == 12.0, pad, coast)
+            values, note = _sea_surface(basin)
+            np.testing.assert_array_equal(values, basin)
+            self.assertEqual(note, "")
+        # Open ocean: no land is 4,900 m below sea level.
+        self.assertEqual(_sea_surface(np.full((3, 3), -4900.0))[0].max(), 0)
+        self.assertEqual(_sea_surface(np.full((3, 3), 120.0))[1], "")
 
     def test_failed_aws_requests_are_retried_without_caching_partial_results(self):
         with patch(

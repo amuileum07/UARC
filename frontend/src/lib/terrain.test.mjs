@@ -450,6 +450,9 @@ test("streamed terrain preserves saved calculation heights and samples parent ti
   );
   for (let y = 0; y < 256; y++)
     for (let x = 0; x < 256; x++) pixels[y * 256 + x] = y * 10 + x;
+  const sea = new Float32Array(256 * 256).fill(-30);
+  assert.equal(awsHeightmap(1, 1, 2, sea, null, 5)[0], -25);
+  assert.equal(awsHeightmap(1, 1, 2, sea, null, 5, 2, 0)[0], 5);
   const child = awsHeightmap(1, 1, 15, pixels, null, 0);
   assert.equal(child[0], 127.5 * 11);
   assert.equal(child.at(-1), 255 * 11);

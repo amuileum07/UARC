@@ -92,6 +92,7 @@ export function awsHeightmap(
   grid: TerrainGrid | null | undefined,
   offset: number,
   sourceLevel = Math.min(level, 14),
+  floor = -Infinity,
 ): Float32Array {
   const heights = new Float32Array(65 * 65);
   const scale = 2 ** Math.max(0, level - sourceLevel);
@@ -132,11 +133,13 @@ export function awsHeightmap(
         // Flight contact always uses the frozen GeoTIFF grid, never these display tiles.
         const left = lefts[column],
           dx = weights[column];
-        height =
+        height = Math.max(
+          floor,
           pixels[top * 256 + left] * (1 - dx) * (1 - dy) +
-          pixels[top * 256 + left + 1] * dx * (1 - dy) +
-          pixels[(top + 1) * 256 + left] * (1 - dx) * dy +
-          pixels[(top + 1) * 256 + left + 1] * dx * dy;
+            pixels[top * 256 + left + 1] * dx * (1 - dy) +
+            pixels[(top + 1) * 256 + left] * (1 - dx) * dy +
+            pixels[(top + 1) * 256 + left + 1] * dx * dy,
+        );
       }
       heights[row * 65 + column] =
         height + (saved === null && !pixels ? 0 : offset);
@@ -155,6 +158,12 @@ export function awsTerrainProvider(
     throw new Error(
       t("결측 고도가 있어 저장된 3D 계산 지형을 표시할 수 없습니다."),
     );
+  // Match a calculation grid whose sea floor was raised to the water surface.
+  const floor =
+    grid?.provider === "aws" &&
+    grid.heights.every((row) => row.every((height) => (height ?? 0) >= 0))
+      ? 0
+      : -Infinity;
   const tilingScheme = new Cesium.WebMercatorTilingScheme();
   return heightmapProvider({
     tilingScheme,
@@ -196,6 +205,7 @@ export function awsTerrainProvider(
         grid,
         offset,
         tile?.level,
+        floor,
       );
     },
   });
