@@ -72,13 +72,14 @@ class Uart {
   }
 };
 
-// u-blox M10 receiver of the Holybro M10 GPS with its shipped NMEA output.
+// u-blox receivers with the NMEA output they ship with.
 class GpsModule : public Uart {
   uint64_t next = 0;
   std::string line;
   byte previous = 0;
 
-  void sentence(const std::string &body) {
+  void sentence(const std::string &fields) {
+    const std::string body = talker + fields;
     unsigned sum = 0;
     for (char c : body) sum ^= byte(c);
     char tail[8];
@@ -107,12 +108,14 @@ class GpsModule : public Uart {
     std::strftime(date, sizeof(date), "%d%m%y", utc);
     std::strftime(clock, sizeof(clock), "%H%M%S", utc);
     const std::string time = clock + text(".%02.0f", double(nowUs / 10000 % 100));
+    // NMEA 4.1 added the navigation status and the system of the satellites.
+    const std::string status = modern ? ",V" : "", system = modern ? ",1" : "";
     if (!fixed) {
-      sentence("GNRMC," + time + ",V,,,,,,," + date + ",,,N,V");
-      sentence("GNVTG,,,,,,,,,N");
-      sentence("GNGGA," + time + ",,,,,0,00,99.99,,,,,,");
-      sentence("GNGSA,A,1,,,,,,,,,,,,,99.99,99.99,99.99,1");
-      sentence("GNGLL,,,,," + time + ",V,N");
+      sentence("RMC," + time + ",V,,,,,,," + date + ",,,N" + status);
+      sentence("VTG,,,,,,,,,N");
+      sentence("GGA," + time + ",,,,,0,00,99.99,,,,,,");
+      sentence("GSA,A,1,,,,,,,,,,,,,99.99,99.99,99.99" + system);
+      sentence("GLL,,,,," + time + ",V,N");
       return;
     }
     const std::string place = angle(latitude, 2, "NS") + "," + angle(longitude, 3, "EW");
@@ -120,22 +123,32 @@ class GpsModule : public Uart {
     const std::string course =
         speed < 0.5 ? "" : text("%.2f", std::fmod(std::atan2(east, north) * 57.29577951308232 + 360, 360));
     const std::string knots = text("%.3f", speed * 1.9438444924406);
-    sentence("GNRMC," + time + ",A," + place + "," + knots + "," + course + "," + date + ",,,A,V");
-    sentence("GNVTG," + course + ",T,,M," + knots + ",N," + text("%.3f", speed * 3.6) + ",K,A");
-    sentence("GNGGA," + time + "," + place + ",1,12,0.80," + text("%.1f", altitude) + ",M,0.0,M,,");
-    sentence("GNGSA,A,3,01,02,03,04,05,06,07,08,09,10,11,12,1.20,0.80,0.90,1");
-    sentence("GNGLL," + place + "," + time + ",A,A");
+    sentence("RMC," + time + ",A," + place + "," + knots + "," + course + "," + date + ",,,A" +
+             status);
+    sentence("VTG," + course + ",T,,M," + knots + ",N," + text("%.3f", speed * 3.6) + ",K,A");
+    sentence("GGA," + time + "," + place + ",1,12,0.80," + text("%.1f", altitude) + ",M,0.0,M,,");
+    sentence("GSA,A,3,01,02,03,04,05,06,07,08,09,10,11,12,1.20,0.80,0.90" + system);
+    sentence("GLL," + place + "," + time + ",A,A");
   }
 
  public:
+  std::string talker = "GN";
+  bool modern = true;
+  uint64_t period = 200000000; // 5 Hz
   uint32_t baud = 115200, sent = 0, read = 0, ubx = 0;
   int64_t start = 0;
   double latitude = 0, longitude = 0, altitude = 0, east = 0, north = 0;
   bool fixed = true;
 
+  void setModel(const std::string &name) {
+    if (name == "m10") return;
+    period = 1000000000;
+    modern = name == "m9n";
+    if (name == "neo6m") talker = "GP";
+  }
   void tick() {
     if (nowNs() >= next) {
-      next += 200000000; // 5 Hz
+      next += period;
       report();
     }
     update();
@@ -166,12 +179,14 @@ class GpsModule : public Uart {
   }
 };
 
-// EBYTE E220: a transparent modem whose radio is far slower than its serial port.
-class E220Module : public Uart {
-  static constexpr size_t BUFFER = 400; // Assumed. The product page gives no size.
+// Transparent modems whose radio is far slower than their serial port. The EBYTE
+// parts differ in their registers and in the mode that opens them.
+class RadioModule : public Uart {
+  enum class Model { E220, E22, E32, Hc12, Sik } model = Model::E220;
   static constexpr uint32_t UART_RATES[] = {1200,  2400,  4800,  9600,
                                             19200, 38400, 57600, 115200};
-  std::array<byte, 8> registers{0, 0, 0x62, 0, 0x17, 0, 0, 0};
+  std::vector<byte> registers{0, 0, 0x62, 0, 0x17, 0, 0, 0};
+  uint32_t fixedBaud = 57600; // The HC-12 and SiK radios have no mode pins.
   std::vector<byte> command;
   size_t held = 0;
   uint64_t airUntil = 0, lastByte = 0;
@@ -182,15 +197,61 @@ class E220Module : public Uart {
     const bool output = modes[pin] == OUTPUT || modes[pin] == 5;
     return output ? levels[pin] : 1; // Both pins have a weak pull-up in the module.
   }
+  bool ebyte() const { return model != Model::Hc12 && model != Model::Sik; }
+  int setupMode() const { return model == Model::E22 ? 2 : 3; }
+  bool deaf() const { return mode == (model == Model::E22 ? 3 : 2); }
   uint32_t rate() const {
-    return mode == 3 ? 9600 : UART_RATES[registers[2] >> 5];
+    if (!ebyte()) return fixedBaud;
+    if (mode == setupMode()) return 9600;
+    return UART_RATES[model == Model::E22   ? registers[3] >> 5
+                      : model == Model::E32 ? registers[2] >> 3 & 7
+                                            : registers[2] >> 5];
+  }
+  uint32_t airRate() const {
+    constexpr uint32_t e220[] = {2400, 2400, 2400, 4800, 9600, 19200, 38400, 62500};
+    constexpr uint32_t e22[] = {300, 1200, 2400, 4800, 9600, 19200, 38400, 62500};
+    if (model == Model::Sik) return 64000;
+    if (model == Model::Hc12) // FU3 mode, set by the serial speed.
+      return fixedBaud <= 2400 ? 5000 : fixedBaud <= 9600 ? 15000 : fixedBaud <= 38400 ? 58000 : 236000;
+    if (model == Model::E22) return e22[registers[3] & 7];
+    if (model == Model::E32) return e22[min(registers[2] & 7, 5)];
+    return e220[registers[2] & 7];
+  }
+  size_t packetSize() const {
+    constexpr size_t sizes[] = {200, 128, 64, 32};
+    if (!ebyte()) return 64; // Assumed.
+    if (model == Model::E32) return 58;
+    const byte code = registers[model == Model::E22 ? 4 : 3] >> 6;
+    return model == Model::E22 && !code ? 240 : sizes[code];
+  }
+  // E220, HC-12 and SiK sizes are assumed.
+  size_t capacity() const {
+    return model == Model::E220 ? 400 : model == Model::E22 ? 1000 : model == Model::Sik ? 1024 : 512;
   }
   // Common libraries clear the port for 20 ms after a register write, so the
   // module must answer later than that. The exact delay is an assumption.
   void reply(const std::vector<byte> &data, bool stored = false) {
     for (byte b : data) answer(b, 9600, stored ? 50000000 : 0);
   }
+  // The E32 repeats a read command three times and always writes every register.
+  void configureE32(byte value) {
+    command.push_back(value);
+    const byte head = command[0];
+    const bool write = head == 0xc0 || head == 0xc2, read = head == 0xc1;
+    if (!write && !read) {
+      command.clear();
+      if (launched) ++asleep;
+      return;
+    }
+    if (command.size() < (write ? 6 : 3)) return;
+    if (write) std::copy(command.begin() + 1, command.end(), registers.begin());
+    command.clear();
+    std::vector<byte> out{byte(write ? head : 0xc0)};
+    out.insert(out.end(), registers.begin(), registers.end());
+    reply(out, write);
+  }
   void configure(byte value) {
+    if (model == Model::E32) return configureE32(value);
     command.push_back(value);
     const byte head = command[0];
     if (head < 0xc0 || head > 0xc2) {
@@ -211,19 +272,20 @@ class E220Module : public Uart {
       std::copy(command.begin() + 3, command.end(), registers.begin() + at);
     }
     std::vector<byte> out{0xc1, byte(at), byte(count)};
-    // The key registers at 6 and 7 are write only.
-    for (size_t i = at; i < at + count; ++i) out.push_back(i < 6 ? registers[i] : 0);
+    // The last two registers hold the key and are write only.
+    for (size_t i = at; i < at + count; ++i)
+      out.push_back(i + 2 < registers.size() ? registers[i] : 0);
     command.clear();
     reply(out, head != 0xc1);
   }
   void accept(byte value, uint32_t baud) {
     if (baud != rate()) {
       if (launched) ++garbled;
-    } else if (mode == 3) {
+    } else if (ebyte() && mode == setupMode()) {
       configure(value);
-    } else if (mode == 2) {
+    } else if (ebyte() && deaf()) {
       if (launched) ++asleep;
-    } else if (held >= BUFFER) {
+    } else if (held >= capacity()) {
       if (launched) ++lost;
     } else {
       ++held;
@@ -234,14 +296,28 @@ class E220Module : public Uart {
   int m0 = -1, m1 = -1, aux = -1;
   uint32_t bytes = 0, packets = 0, garbled = 0, asleep = 0;
 
+  void setModel(const std::string &name) {
+    if (name == "e22") {
+      model = Model::E22;
+      registers = {0, 0, 0, 0x62, 0, 18, 3, 0, 0}; // Channel 18 is 868.125 MHz.
+    } else if (name == "e32") {
+      model = Model::E32;
+      registers = {0, 0, 0x1a, 0x17, 0x44};
+    } else if (name == "hc12") {
+      model = Model::Hc12;
+    } else if (name == "sik") {
+      model = Model::Sik;
+    }
+  }
   void setBaud(uint32_t baud) {
+    fixedBaud = baud;
+    byte &speed = registers[model == Model::E22 ? 3 : 2];
     for (byte code = 0; code < 8; ++code)
-      if (UART_RATES[code] == baud) registers[2] = byte(code << 5 | (registers[2] & 31));
+      if (UART_RATES[code] == baud)
+        speed = model == Model::E32 ? byte(code << 3 | (speed & 0xc7)) : byte(code << 5 | (speed & 31));
   }
   void update() override {
-    constexpr uint32_t airRates[] = {2400, 2400, 2400, 4800, 9600, 19200, 38400, 62500};
-    constexpr size_t sizes[] = {200, 128, 64, 32};
-    const size_t packet = sizes[registers[3] >> 6];
+    const size_t packet = packetSize();
     for (;;) {
       const uint64_t none = ~uint64_t(0);
       const uint64_t byteAt = arriving.empty() ? none : arriving.front().time;
@@ -257,14 +333,14 @@ class E220Module : public Uart {
       } else {
         const size_t count = min(held, packet);
         held -= count;
-        airUntil = airAt + count * 8000000000ull / airRates[registers[2] & 7];
+        airUntil = airAt + count * 8000000000ull / airRate();
         if (launched) {
           ++packets;
           bytes += uint32_t(count);
         }
       }
     }
-    const int next = level(m0, 0) | level(m1, 0) << 1;
+    const int next = !ebyte() ? 0 : level(m0, 0) | level(m1, 0) << 1;
     if (next != mode) command.clear();
     mode = next;
   }
@@ -275,6 +351,6 @@ class E220Module : public Uart {
 };
 
 inline GpsModule gps;
-inline E220Module lora;
+inline RadioModule lora;
 inline std::array<Uart *, 9> wired{};
 } // namespace uarc

@@ -3,8 +3,9 @@ import test from "node:test";
 import {
   addModule,
   chooseRadio,
-  MODULE_RATINGS,
+  MODULE_GROUPS,
   MODULES,
+  ratingOf,
   removeModule,
 } from "./modules.ts";
 
@@ -45,6 +46,16 @@ test("choosing one radio family keeps the other", () => {
   );
 });
 
-test("every rating belongs to a module of the list", () => {
-  for (const model of Object.keys(MODULE_RATINGS)) assert.ok(pick(model));
+test("every module has a unique name and a listed group", () => {
+  assert.equal(new Set(MODULES.map((m) => m.model)).size, MODULES.length);
+  for (const { group } of MODULES) assert.ok(MODULE_GROUPS.includes(group));
+});
+
+test("a plain LoRa part shows the ratings of its chosen radio", () => {
+  const part = { model: "LoRa" };
+  const rating = (kind) => ratingOf({ radios: [{ kind }] }, part);
+  assert.match(rating("lora-e22"), /868\.125/);
+  assert.equal(rating("lora-uart"), "");
+  assert.equal(rating("lora-sx1276"), "");
+  assert.equal(rating("sik"), "");
 });

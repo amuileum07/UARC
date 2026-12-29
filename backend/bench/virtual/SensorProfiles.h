@@ -63,6 +63,114 @@ struct Bmp3 : RegisterBank {
   }
 };
 
+// BMP280 and BME280. The calibration words are those of the BMP280 data sheet's
+// worked example, so a driver has to apply the whole compensation polynomial.
+struct Bmp2 : RegisterBank {
+  static constexpr uint16_t T1 = 27504, P1 = 36477;
+  static constexpr int16_t T[] = {26435, -1000};
+  static constexpr int16_t P[] = {-10685, 3024, 2855, 140, -7, 15500, -14600, 6000};
+  const bool humid;
+  ConversionClock clock;
+  double filteredP = 0, filteredT = 0;
+  bool primed = false;
+
+  explicit Bmp2(bool bme280 = false) : humid(bme280) {
+    define(0xd0, humid ? 0x60 : 0x58);
+    readOnly(0x88, 0xa1);
+    set16le(0x88, T1);
+    for (int i = 0; i < 2; ++i) set16le(byte(0x8a + 2 * i), T[i]);
+    set16le(0x8e, P1);
+    for (int i = 0; i < 8; ++i) set16le(byte(0x90 + 2 * i), P[i]);
+    define(0xf3, 0);
+    define(0xf4, 0, 0xff);
+    define(0xf5, 0, 0xfd);
+    readOnly(0xf7, 0xfe);
+    reg[0xf7] = reg[0xfa] = 0x80; // Values before the first measurement.
+    if (humid) {
+      // Assumed humidity words. A constant count decodes to about 41 %RH.
+      readOnly(0xe1, 0xe7);
+      reg[0xa1] = 75;
+      set16le(0xe1, 370);
+      reg[0xe4] = 313 >> 4;
+      reg[0xe5] = (313 & 15) | (50 & 15) << 4;
+      reg[0xe6] = 50 >> 4;
+      reg[0xe7] = 30;
+      define(0xf2, 0, 7);
+      reg[0xfd] = 0x80;
+    }
+    initial = reg;
+  }
+  void reset() override {
+    RegisterBank::reset();
+    clock = {};
+    primed = false;
+  }
+  void writeReg(byte a, byte v) override {
+    if (a == 0xe0) {
+      if (v == 0xb6) reset();
+      return;
+    }
+    if (a == 0xf4 || a == 0xf5) clock.valid = false;
+    RegisterBank::writeReg(a, v);
+  }
+  static double fine(double adc) {
+    const double x = adc / 16384. - T1 / 1024.;
+    return x * T[0] + x * x / 64. * T[1];
+  }
+  static double pressure(double adc, double fine) {
+    double a = fine / 2. - 64000.;
+    double b = a * a * P[4] / 32768. + a * P[3] * 2.;
+    b = b / 4. + P[2] * 65536.;
+    a = (P[1] * a * a / 524288. + P[0] * a) / 524288.;
+    a = (1. + a / 32768.) * P1;
+    const double p = (1048576. - adc - b / 4096.) * 6250. / a;
+    return p + (P[7] * p * p / 2147483648. + p * P[6] / 32768. + P[5]) / 16.;
+  }
+  // Smallest 20-bit count whose value passes the target.
+  template <class Rises> static uint32_t solve(Rises passed) {
+    uint32_t low = 0, high = 0xfffff;
+    while (low < high) {
+      const uint32_t middle = (low + high) / 2;
+      if (passed(middle)) high = middle;
+      else low = middle + 1;
+    }
+    return low;
+  }
+  static int samples(int code) { return code ? 1 << (min(code, 5) - 1) : 0; }
+  uint32_t period() const {
+    const int t = samples(reg[0xf4] >> 5), p = samples((reg[0xf4] >> 2) & 7);
+    const int h = humid ? samples(reg[0xf2] & 7) : 0;
+    const uint32_t busy = 1000 + 2000 * t + (p ? 2000 * p + 500 : 0) + (h ? 2000 * h + 500 : 0);
+    const uint32_t idle[] = {500,    62500,   125000,  250000,
+                             500000, 1000000, 2000000, 4000000};
+    const byte code = reg[0xf5] >> 5;
+    return busy + (humid && code > 5 ? (code == 6 ? 10000 : 20000) : idle[code]);
+  }
+  void store(byte at, double count) {
+    const uint32_t raw = uint32_t(std::lround(count)) << 4;
+    reg[at] = byte(raw >> 16);
+    reg[at + 1] = byte(raw >> 8);
+    reg[at + 2] = byte(raw);
+  }
+  void update(const Sample &s) {
+    const byte mode = reg[0xf4] & 3;
+    if (!online || !mode || !clock.due(period())) return;
+    if (mode != 3) reg[0xf4] &= 0xfc; // A forced measurement returns to sleep.
+    if (!(reg[0xf4] >> 5)) return;    // Pressure needs the temperature.
+    const uint32_t t = solve([&](uint32_t adc) { return fine(adc) >= s.temp * 5120.; });
+    const double heat = fine(t);
+    const uint32_t p = solve([&](uint32_t adc) { return pressure(adc, heat) <= s.pa; });
+    const int code = (reg[0xf5] >> 2) & 7;
+    const double weight = code ? 1 << min(code, 4) : 1;
+    filteredT = primed ? (filteredT * (weight - 1) + t) / weight : t;
+    filteredP = primed ? (filteredP * (weight - 1) + p) / weight : p;
+    primed = true;
+    store(0xfa, filteredT);
+    if ((reg[0xf4] >> 2) & 7) store(0xf7, filteredP);
+    if (humid && (reg[0xf2] & 7)) reg[0xfd] = 0x6b;
+  }
+};
+
 struct Lps22hh : RegisterBank {
   ConversionClock clock;
   Lps22hh() {
@@ -99,8 +207,9 @@ struct Lps22hh : RegisterBank {
 };
 
 struct Lsm6dsox : RegisterBank {
+  const bool wide; // The LSM6DSO32 has the same registers and twice the range.
   ConversionClock acc, gyro;
-  Lsm6dsox() {
+  explicit Lsm6dsox(bool dso32 = false) : wide(dso32) {
     define(0x0f, 0x6c);
     define(0x12, 0x04, 0xfe);
     define(0x1e, 0);
@@ -132,7 +241,7 @@ struct Lsm6dsox : RegisterBank {
     const byte a = reg[0x10] >> 4, g = reg[0x11] >> 4;
     if (!online) return;
     if (a && a <= 10 && acc.due(period[a])) {
-      vectorLE(*this, 0x28, s.ax, s.ay, s.az, 1000 / accel[(reg[0x10] >> 2) & 3]);
+      vectorLE(*this, 0x28, s.ax, s.ay, s.az, 1000 / (accel[(reg[0x10] >> 2) & 3] * (wide ? 2 : 1)));
       reg[0x1e] |= 5;
     }
     if (g && g <= 10 && gyro.due(period[g])) {

@@ -133,11 +133,13 @@ int main() {
   const bool gpsWired = number("UARC_GPS", 0);
   if (const int port = number("UARC_GPS", 0)) {
     uarc::wired.at(port) = &uarc::gps;
+    if (const char *model = std::getenv("UARC_GPS_MODEL")) uarc::gps.setModel(model);
     uarc::gps.baud = number("UARC_GPS_BAUD", 115200);
     uarc::gps.start = number("UARC_GPS_TIME", 0);
   }
   if (const int port = number("UARC_LORA", 0)) {
     uarc::wired.at(port) = &uarc::lora;
+    if (const char *model = std::getenv("UARC_LORA_MODEL")) uarc::lora.setModel(model);
     uarc::lora.setBaud(number("UARC_LORA_BAUD", 9600));
     uarc::lora.m0 = number("UARC_LORA_M0", -1);
     uarc::lora.m1 = number("UARC_LORA_M1", -1);

@@ -1,0 +1,7 @@
+{
+  "kind": "hc12",
+  "period_ms": 500,
+  "baud": 9600,
+  "air_rate_bps": 15000,
+  "link_ms": 50
+}

@@ -1,0 +1,7 @@
+{
+  "kind": "sik",
+  "period_ms": 100,
+  "baud": 57600,
+  "air_rate_bps": 64000,
+  "link_ms": 50
+}

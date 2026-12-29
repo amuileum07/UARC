@@ -88,7 +88,9 @@ export type Circuit = {
   net_count: number;
   parts: Array<CircuitPart>;
   board_pins?: Array<BoardPin>;
-  radios: Array<LoRaSPI | LoRaUART | LoRaE220 | XBee>;
+  radios: Array<
+    LoRaSPI | LoRaUART | LoRaE220 | LoRaE22 | LoRaE32 | HC12 | SiK | XBee
+  >;
   notes: Array<string>;
 };
 
@@ -456,6 +458,16 @@ export type GithubInstall = {
   sha256?: string | null;
 };
 
+export type HC12 = {
+  period_ms?: number;
+  baud?: 1200 | 2400 | 4800 | 9600 | 19200 | 38400 | 57600 | 115200;
+  loss_probability?: number;
+  seed?: number;
+  link_ms?: number;
+  air_rate_bps?: 5000 | 15000 | 58000 | 236000;
+  kind: "hc12";
+};
+
 export type HybridMotorConfig = {
   thrust_source: number | string | Array<[number, number]>;
   nozzle_radius: number;
@@ -566,14 +578,34 @@ export type LiquidMotorConfig = {
   center_of_dry_mass_position: number;
 };
 
+export type LoRaE22 = {
+  period_ms?: number;
+  baud?: 1200 | 2400 | 4800 | 9600 | 19200 | 38400 | 57600 | 115200;
+  loss_probability?: number;
+  seed?: number;
+  link_ms?: number;
+  air_rate_bps?: 300 | 1200 | 2400 | 4800 | 9600 | 19200 | 38400 | 62500;
+  kind: "lora-e22";
+};
+
 export type LoRaE220 = {
   period_ms?: number;
   baud?: 1200 | 2400 | 4800 | 9600 | 19200 | 38400 | 57600 | 115200;
   loss_probability?: number;
   seed?: number;
   link_ms?: number;
-  kind: "lora-e220";
   air_rate_bps?: 2400 | 4800 | 9600 | 19200 | 38400 | 62500;
+  kind: "lora-e220";
+};
+
+export type LoRaE32 = {
+  period_ms?: number;
+  baud?: 1200 | 2400 | 4800 | 9600 | 19200 | 38400 | 57600 | 115200;
+  loss_probability?: number;
+  seed?: number;
+  link_ms?: number;
+  air_rate_bps?: 300 | 1200 | 2400 | 4800 | 9600 | 19200;
+  kind: "lora-e32";
 };
 
 export type LoRaSPI = {
@@ -687,8 +719,10 @@ export type McuSettings = {
   launch_pin?: number | null;
   launch_level?: "high" | "low";
   gps_serial?: number | null;
+  gps_model?: "m10" | "m9n" | "m8n" | "neo6m";
   gps_baud?: number;
   lora_serial?: number | null;
+  lora_model?: "e220" | "e22" | "e32" | "hc12" | "sik";
   lora_baud?: 1200 | 2400 | 4800 | 9600 | 19200 | 38400 | 57600 | 115200;
   lora_m0_pin?: number | null;
   lora_m1_pin?: number | null;
@@ -969,6 +1003,28 @@ export type SensorSummary = {
   kind: "barometer" | "accelerometer" | "gyroscope";
   sampling_rate_hz: number;
   rows: number;
+};
+
+export type SiK = {
+  period_ms?: number;
+  baud?: 1200 | 2400 | 4800 | 9600 | 19200 | 38400 | 57600 | 115200;
+  loss_probability?: number;
+  seed?: number;
+  link_ms?: number;
+  air_rate_bps?:
+    | 4000
+    | 8000
+    | 16000
+    | 19000
+    | 24000
+    | 32000
+    | 48000
+    | 64000
+    | 96000
+    | 128000
+    | 192000
+    | 250000;
+  kind: "sik";
 };
 
 export type SimulationConfig = {

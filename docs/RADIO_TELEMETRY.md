@@ -19,6 +19,10 @@ without compiling a driver.
 | [lora-sx1276](../examples/radio/lora-sx1276.json) | ESP32-S3 USB bridge with SX1276 over SPI | Point-to-point LoRa |
 | [lora-uart](../examples/radio/lora-uart.json) | Transparent UART radio pair passing CR/LF and ASCII unmodified | Set on modem |
 | [lora-e220](../examples/radio/lora-e220.json) | EBYTE E220-900T22S in transparent mode | Set on modem |
+| [lora-e22](../examples/radio/lora-e22.json) | EBYTE E22-900T22S in transparent mode | Set on modem |
+| [lora-e32](../examples/radio/lora-e32.json) | EBYTE E32-433T20D in transparent mode | Set on modem |
+| [hc12](../examples/radio/hc12.json) | HC-12 in its default FU3 mode | Set on modem |
+| [sik](../examples/radio/sik.json) | SiK telemetry radio such as the Holybro V3 | Set on modem |
 | [lora-rylr998](../examples/radio/lora-rylr998.json) | REYAX RYLR998 in AT command mode | Decimal 1–65535 |
 | [xbee3-802154](../examples/radio/xbee3-802154.json) | Digi XBee 3 PRO with IEEE 802.15.4 firmware | 16 hex digits or a 4-digit short address |
 | [xbee3-zigbee](../examples/radio/xbee3-zigbee.json) | Digi XBee 3 PRO with Zigbee firmware | 16 hex digits |
@@ -54,8 +58,9 @@ separate. A failed flight check can still produce a complete radio trace.
   a time with no overlap. Serial time assumes ten bits per byte at `baud`
   at each end. Native USB timing may differ. `link_ms` adds an assumed
   delay. The UART and XBee examples use illustrative delays of 150 and 10 ms.
-- The E220 profile adds the payload's time at `air_rate_bps`. The rated speed
-  leaves out the preamble and header, so the real packet takes longer.
+- The EBYTE, HC-12 and SiK profiles add the payload's time at `air_rate_bps`.
+  The rated speed leaves out the preamble and header, so the real packet takes
+  longer. A SiK pair also shares its air time between both directions.
 - The two SPI profiles also estimate on-air time for a 32-byte LoRa packet,
   an explicit header, CRC and an eight-symbol preamble. The calculation
   follows [Semtech's SX1276 reference](https://github.com/Lora-net/LoRaMac-node/blob/master/src/radio/sx1276/sx1276.c#L1435-L1516).

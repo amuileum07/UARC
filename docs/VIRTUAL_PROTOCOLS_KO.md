@@ -36,16 +36,17 @@ uv run --locked python scripts/check_virtual_protocols.py --radiolib --control $
 
 | 센서 | 구현 및 시험 범위 |
 | --- | --- |
-| [MPU-6050](https://invensense.tdk.com/wp-content/uploads/2015/02/MPU-6000-Register-Map.pdf) · [MPU-9250](https://invensense.tdk.com/wp-content/uploads/2015/02/MPU-9250-Register-Map.pdf) | 장치 ID, 절전 및 리셋, 분주기와 범위, 빅엔디언 가속도·온도·각속도, 데이터 준비 해제. AK8963은 측정 모드와 ST1·ST2, 오버플로를 처리한다. |
+| [MPU-6050](https://invensense.tdk.com/wp-content/uploads/2015/02/MPU-6000-Register-Map.pdf) · [MPU-9250](https://invensense.tdk.com/wp-content/uploads/2015/02/MPU-9250-Register-Map.pdf) · MPU-6500 | 장치 ID, 절전 및 리셋, 분주기와 범위, 빅엔디언 가속도·온도·각속도, 데이터 준비 해제. MPU-6500은 MPU-9250과 레지스터가 같고 ID가 `0x70`이다. AK8963은 측정 모드와 ST1·ST2, 오버플로를 처리한다. |
 | [ICM-42688-P](https://invensense.tdk.com/wp-content/uploads/2020/04/ds-000347_icm-42688-p-datasheet.pdf) | 뱅크 전환과 분리 저장, 뱅크 0의 전원과 측정 설정, 데이터와 인터럽트 상태 |
-| [LSM6DSOX](https://www.st.com/resource/en/datasheet/lsm6dsox.pdf) | 가속도와 각속도의 독립적인 출력 주기와 감도, 리틀엔디언 데이터, 상태 플래그 |
+| [LSM6DSOX](https://www.st.com/resource/en/datasheet/lsm6dsox.pdf) · [LSM6DSO32](https://www.st.com/resource/en/datasheet/lsm6dso32.pdf) | 가속도와 각속도의 독립적인 출력 주기와 감도, 리틀엔디언 데이터, 상태 플래그 |
 | [BMI088](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bmi088-ds001.pdf) | 서로 다른 가속도계·자이로 주소, 전원·범위·주기, 가속도계 SPI 더미 바이트 |
 | [BMP581](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bmp581-ds004.pdf) | 압력 활성화, 대기·강제·주기 측정, 데이터 준비, 24비트 기압·온도 |
+| [BMP280](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bmp280-ds001.pdf) · [BME280](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bme280-ds002.pdf) | 장치 ID, 강제·주기 측정, 오버샘플링에 따른 측정 시간, IIR 필터, 리셋. 제조사 보정식 전체와 예시 계수를 쓴다. 기압은 20비트라 복원 오차가 0.2 Pa 이내다. BME280의 습도는 약 41%로 고정한다. |
 | [BMP388](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bmp388-ds001.pdf) · [BMP390](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bmp390-ds002.pdf) | 각 모델의 ID, 활성화·측정 주기, 데이터 준비, 소프트 리셋. [Bosch 보정식](https://github.com/boschsensortec/BMP3_SensorAPI/blob/master/bmp3.c)에 맞춰 선형으로 환산되는 가상 보정 계수를 사용한다. |
 | [LPS22HH](https://www.st.com/resource/en/datasheet/lps22hh.pdf) | 출력 주기, 단일 측정, 24비트 기압과 16비트 온도, 준비·덮어쓰기 상태 |
 | [MS5611-01BA03](https://www.te.com/en/product-MS561101BA03-50.html) | I²C와 SPI 명령, PROM 및 CRC4, 기압 D1·온도 D2 변환, 오버샘플링별 대기, ADC 읽기와 리셋. 예시 보정 계수와 1차 보정식을 쓴다. |
 
-비행 펌웨어의 `--offline --virtual-drivers` 빌드는 설계의 센서 프리셋에서 IMU 1개와 기압계 1개를 골라 [가상 I²C](../backend/bench/virtual/FlightRig.h)에 연결한다. [센서 25개 조합과 회로도 적용](FLIGHT_SENSOR_INTEGRATION_KO.md)에서 실행 방법을 확인할 수 있다. [독립 C++ 검사](../backend/bench/virtual/profile_check.cpp)는 같은 기록을 각 장치에 따로 입력해 레지스터 변환을 검사한다.
+비행 펌웨어의 `--offline --virtual-drivers` 빌드는 설계의 센서 프리셋에서 IMU 1개와 기압계 1개를 골라 [가상 I²C](../backend/bench/virtual/FlightRig.h)에 연결한다. [센서 49개 조합과 회로도 적용](FLIGHT_SENSOR_INTEGRATION_KO.md)에서 실행 방법을 확인할 수 있다. [독립 C++ 검사](../backend/bench/virtual/profile_check.cpp)는 같은 기록을 각 장치에 따로 입력해 레지스터 변환을 검사한다.
 
 다음 예는 독립 C++ 코드에서 ICM-42688-P를 연결하고 측정 준비 상태를 읽는 과정이다. PC 전용 빌드에서 `-DUARC_OFFLINE=1`과 `-Ibench/virtual`을 지정한다.
 
@@ -77,7 +78,7 @@ int main() {
 | --- | --- |
 | [SX1262](https://github.com/Lora-net/sx126x_driver/blob/master/src/sx126x.c) | SPI 명령, 16비트 레지스터 주소, 버퍼 오프셋, 송수신 상태, IRQ 마스크·해제, DIO1 |
 | [SX1276](https://github.com/Lora-net/LoRaMac-node/blob/master/src/radio/sx1276/sx1276Regs-LoRa.h) | 읽기·쓰기 방향, FIFO 포인터와 길이, 송수신 모드, IRQ 플래그·마스크, DIO0 |
-| 투명 UART, E220-900T22S | 8N1 송신 입력 속도, 분할 수신, 0x00과 줄바꿈을 포함한 바이트 전달. E220의 모드 핀과 설정 명령은 [스케치 시험](MCU_FIRMWARE_KO.md#gps와-lora-연결)에서만 다룬다. |
+| 투명 UART, EBYTE E220·E22·E32, HC-12, SiK | 8N1 송신 입력 속도, 분할 수신, 0x00과 줄바꿈을 포함한 바이트 전달. EBYTE의 모드 핀과 설정 명령은 [스케치 시험](MCU_FIRMWARE_KO.md#gps와-무선-모듈-연결)에서만 다룬다. |
 | [RYLR998](https://reyax.com/upload/products_download/download_file/LoRa_AT_Command_RYLR998_RYLR498_EN.pdf) | `AT`, 주소 조회·설정, `AT+SEND`, `+OK`, `+RCV`, 길이 오류, 수신 버퍼 부족, 다른 목적지 |
 | [XBee 3 PRO IEEE 802.15.4](https://docs.digi.com/resources/documentation/digidocs/90002273/reference/r_frame_0x10.htm) | AP=1·2, 16비트 주소의 0x01→0x89·0x81, 64비트 주소의 0x10→0x8B·0x90, 기존 0x00→0x89·0x80 형식 수용 |
 | [XBee 3 PRO Zigbee](https://docs.digi.com/resources/documentation/digidocs/90001539/reference/r_frame_0x8b.htm) | AP=1·2, 64비트 주소의 0x10→0x8B·0x90, IEEE 전용 프레임 거부 |

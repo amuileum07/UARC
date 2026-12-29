@@ -1,4 +1,4 @@
-"""Virtual GPS and E220 radio on a sketch's serial ports. One build, many wirings."""
+"""Virtual GPS receivers and radios on a sketch's serial ports. One build, many wirings."""
 
 import re
 import tempfile
@@ -26,17 +26,25 @@ EXAMPLES = Path(__file__).resolve().parents[2] / "examples"
 COMPILER = find_compiler()
 # Serial2 keeps the 64-byte buffer. Serial8 sends more than the air rate carries.
 SKETCH = """
-char line[128]; int used = 0; uint32_t last = 0; byte big[256];
+char line[128]; int used = 0; uint32_t last = 0; byte big[256], more[256];
 void setup() {
   Serial.begin(115200);
   Serial6.addMemoryForRead(big, sizeof big);
+  Serial4.addMemoryForRead(more, sizeof more);
   Serial2.begin(115200); Serial6.begin(115200);
   Serial7.begin(9600); Serial8.begin(9600);
   pinMode(28, OUTPUT); pinMode(29, OUTPUT); pinMode(30, INPUT);
   digitalWrite(28, HIGH); digitalWrite(29, HIGH);
+  Serial4.begin(38400); Serial5.begin(9600);
   byte ask[] = {0xC1, 0, 6}, set[] = {0xC0, 2, 1, 0x64}, reply[9];
+  byte ask32[] = {0xC1, 0xC1, 0xC1}, set32[] = {0xC2, 0, 1, 0x1C, 0x17, 0x44};
   Serial7.write(ask, 3); show(reply, Serial7.readBytes(reply, 9));
   Serial7.write(set, 4); show(reply, Serial7.readBytes(reply, 4));
+  digitalWrite(28, LOW); // M1 alone opens the registers of the E22.
+  Serial7.write(ask, 3); show(reply, Serial7.readBytes(reply, 9));
+  digitalWrite(28, HIGH);
+  Serial7.write(ask32, 3); show(reply, Serial7.readBytes(reply, 6));
+  Serial7.write(set32, 6); show(reply, Serial7.readBytes(reply, 6));
   digitalWrite(28, LOW); digitalWrite(29, LOW);
 }
 void show(byte *data, int n) {
@@ -49,11 +57,11 @@ void gps(HardwareSerial &port) {
     char c = port.read();
     if (c == '$') used = 0;
     if (used < 127) line[used++] = c;
-    if (c == '\\n') { line[used] = 0; if (!strncmp(line, "$GNGGA", 6)) Serial.print(line); used = 0; }
+    if (c == '\\n') { line[used] = 0; if (!strncmp(line + 3, "GGA", 3)) Serial.print(line); used = 0; }
   }
 }
 void loop() {
-  gps(Serial2); gps(Serial6);
+  gps(Serial2); gps(Serial4); gps(Serial5); gps(Serial6);
   if (millis() - last >= 1000) {
     last = millis();
     uint32_t begin = micros();
@@ -94,9 +102,19 @@ class WiringTests(unittest.TestCase):
                 tests.save(wiring(board="esp32", deploy_pins=[4], gps_serial=6))
 
     def test_radio_profile_accepts_only_rates_of_the_module(self):
-        for changes in ({"baud": 250000}, {"air_rate_bps": 300}):
-            with self.subTest(changes), self.assertRaises(ValueError):
-                RADIO_SETTINGS.validate_python({"kind": "lora-e220", **changes})
+        for kind, changes in (
+            ("lora-e220", {"baud": 250000}),
+            ("lora-e220", {"air_rate_bps": 300}),
+            ("lora-e32", {"air_rate_bps": 62500}),
+            ("hc12", {"air_rate_bps": 2400}),
+        ):
+            with self.subTest(kind, **changes), self.assertRaises(ValueError):
+                RADIO_SETTINGS.validate_python({"kind": kind, **changes})
+        rates = {
+            kind: RADIO_SETTINGS.validate_python({"kind": kind}).air_rate_bps
+            for kind in ("lora-e220", "lora-e22", "lora-e32", "hc12", "sik")
+        }
+        self.assertEqual(list(rates.values()), [2400, 2400, 2400, 15000, 64000])
 
 
 @unittest.skipUnless(COMPILER, "requires a C++ compiler")
@@ -132,6 +150,26 @@ class SerialModuleTests(unittest.TestCase):
             ),
             "crowded": wiring(gps_serial=2, lora_serial=8),
             "speed": wiring(gps_serial=6, gps_baud=9600, lora_serial=7, lora_baud=1200),
+            "e22": wiring(
+                gps_serial=4,
+                gps_model="m9n",
+                gps_baud=38400,
+                lora_serial=7,
+                lora_model="e22",
+                lora_m0_pin=28,
+                lora_m1_pin=29,
+            ),
+            "e32": wiring(
+                gps_serial=5,
+                gps_model="neo6m",
+                gps_baud=9600,
+                lora_serial=7,
+                lora_model="e32",
+                lora_m0_pin=28,
+                lora_m1_pin=29,
+            ),
+            "hc12": wiring(lora_serial=8, lora_model="hc12"),
+            "sik": wiring(lora_serial=8, lora_model="sik", lora_baud=57600),
             "closed": wiring(gps_serial=3, lora_serial=7, lora_m0_pin=5, lora_m1_pin=5),
         }
 
@@ -188,6 +226,24 @@ class SerialModuleTests(unittest.TestCase):
         self.assertEqual(modules["lora_bytes"] % 50, 0)
         self.assertEqual(modules["lora_lost"], 0)
 
+    def test_other_models_keep_their_own_registers_and_rates(self):
+        modules, _, text = self.flights["e22"]
+        self.assertIn("REG C1 00 06 00 00 00 62 00 12\n", text)
+        self.assertEqual(self.issues("e22"), [])
+        self.assertIn("$GNGGA", text)
+        self.assertGreater(modules["gps_sent"], 0)
+        modules, _, text = self.flights["e32"]
+        self.assertIn("REG C0 00 00 1A 17 44\n", text)
+        self.assertIn("REG C2 00 01 1C 17 44\n", text)
+        self.assertEqual(self.issues("e32"), [])
+        self.assertIn("$GPGGA", text)
+        # One report of five sentences a second instead of five reports.
+        self.assertLess(modules["gps_sent"] * 4, self.flights["good"][0]["gps_sent"])
+        # The same 900 bytes a second overflow the E220 but not the HC-12.
+        self.assertGreater(self.flights["crowded"][0]["lora_lost"], 100)
+        self.assertEqual(self.flights["hc12"][0]["lora_lost"], 0)
+        self.assertEqual(self.issues("sik"), ["lora_baud"])
+
     def test_buffers_overflow_as_on_the_board(self):
         modules, _, _ = self.flights["crowded"]
         self.assertGreater(modules["gps_lost"], 100)
@@ -195,7 +251,7 @@ class SerialModuleTests(unittest.TestCase):
         self.assertGreater(modules["lora_lost"], 100)
         lines = describe_modules(modules, self.wirings["crowded"])
         self.assertTrue(any("GPS 수신 버퍼" in line for line in lines))
-        self.assertTrue(any("무선 속도보다" in line for line in lines))
+        self.assertTrue(any("무선 전송 속도보다" in line for line in lines))
 
     def test_names_the_reason_that_a_module_stays_silent(self):
         self.assertEqual(self.issues("speed"), ["gps_baud", "lora_baud"])

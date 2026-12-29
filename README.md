@@ -57,7 +57,7 @@ PyPI; it updates after publication without editing this README.
 
 ### Avionics and telemetry
 
-- Select from [ten sensor presets](./docs/FLIGHT_ANALYSIS.md#manufacturer-presets)
+- Select from [14 sensor presets](./docs/FLIGHT_ANALYSIS.md#manufacturer-presets)
   with manufacturer references or enter custom noise settings.
 - [Test the code of each flight computer](./docs/MCU_FIRMWARE_KO.md) in the app
   (guide in Korean). List the rocket's Teensy, ESP32 and RP2040 boards, choose an

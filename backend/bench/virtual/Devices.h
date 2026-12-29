@@ -12,8 +12,8 @@ struct Sample {
 struct Mpu : RegisterBank {
   const bool legacy;
   ConversionClock clock;
-  explicit Mpu(bool mpu6050 = false) : legacy(mpu6050) {
-    define(0x75, legacy ? 0x68 : 0x71);
+  explicit Mpu(bool mpu6050 = false, byte identity = 0x71) : legacy(mpu6050) {
+    define(0x75, legacy ? 0x68 : identity);
     define(0x6b, legacy ? 0x40 : 0x01, 0x7f);
     define(0x3a, 0, 0, 0xff);
     readOnly(0x3b, 0x48);

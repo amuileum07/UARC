@@ -161,6 +161,38 @@ $END
         with self.assertRaises(ValueError):
             Circuit.model_validate({**merged.model_dump(), "sha256": None})
 
+    def test_names_common_modules_without_confusing_similar_parts(self):
+        named = {
+            "Matek NEO-M9N": ("NEO-M9N", "gps"),
+            "GY-NEO6MV2 GPS": ("NEO-6M", "gps"),
+            "EBYTE E22-900T22S": ("E22-900T22S", "radio"),
+            "E32-433T20D LoRa": ("E32-433T20D", "radio"),
+            "HC-12": ("HC-12", "radio"),
+            "Holybro SiK Telemetry Radio V3": ("Holybro SiK V3", "radio"),
+            "RFM95W SX1276": ("RFM95W", "radio"),
+            "L7805CV": ("LM7805", "power"),
+            "AMS1117-3.3": ("AMS1117", "power"),
+            "W25Q128JVSIQ": ("W25Q128", "other"),
+            "MB85RC256V FRAM": ("MB85RC256V", "other"),
+            "BMP280": ("BMP280", "barometer"),
+            "LSM6DSO32TR": ("LSM6DSO32", "imu"),
+        }
+        rows = [f"D{i},N{i},{name},1" for i, name in enumerate(named)]
+        rows += ["D30,A,74HC125,1", "D31,B,SN74HC12N,1", "D32,C,78051 header,1"]
+        c = self.parse("parts.csv", "Teensy 4.1,Net,Module,Pin\n" + "\n".join(rows))
+        found = {p.reference: (p.model, p.role) for p in c.parts if p.role != "board"}
+        self.assertEqual(found, named)
+        self.assertEqual(
+            {r.kind: r.baud for r in c.radios},
+            {
+                "lora-e22": 9600,
+                "lora-e32": 9600,
+                "hc12": 9600,
+                "sik": 57600,
+                "lora-sx1276": 115200,
+            },
+        )
+
     def test_reject_bad_files_and_conflicting_imu(self):
         for name, data in (
             ("bad.net", "(" * 1000),

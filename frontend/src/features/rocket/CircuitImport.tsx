@@ -4,6 +4,7 @@ import { desktopApi } from "../../lib/bridge";
 import {
   addModule,
   chooseRadio,
+  MODULE_GROUPS,
   MODULES,
   RADIO_CHOICES,
   RADIO_NAMES,
@@ -172,10 +173,14 @@ export function CircuitImport() {
           disabled={file.busy}
           onChange={(event) => setSelected(event.target.value)}
         >
-          {MODULES.map(({ model }) => (
-            <option key={model} value={model}>
-              {model}
-            </option>
+          {MODULE_GROUPS.map((group) => (
+            <optgroup key={group} label={t(group)}>
+              {MODULES.filter((m) => m.group === group).map(({ model }) => (
+                <option key={model} value={model}>
+                  {model}
+                </option>
+              ))}
+            </optgroup>
           ))}
         </select>
         <button
@@ -189,6 +194,9 @@ export function CircuitImport() {
           {t("모듈 추가")}
         </button>
       </div>
+      <p className="muted">
+        {t("기압계와 IMU는 비행 설정의 센서 설정에서 고릅니다.")}
+      </p>
     </section>
   );
 }

@@ -1,0 +1,7 @@
+{
+  "kind": "lora-e32",
+  "period_ms": 500,
+  "baud": 9600,
+  "air_rate_bps": 2400,
+  "link_ms": 50
+}

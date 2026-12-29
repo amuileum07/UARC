@@ -34,20 +34,40 @@ PIN_ROLES = {
     "arm": re.compile(r"ARM", re.I),
     "launch": re.compile(r"LAUNCH|LIFT_?OFF", re.I),
 }
+# Radio models, their link profile and the text that names them. The patterns see
+# capital letters and digits only.
 RADIOS = {
-    "SX1262": "lora-sx1262",
-    "SX1276": "lora-sx1276",
-    "RYLR998": "lora-rylr998",
-    "E220-900T22S": "lora-e220",
-    "E220-900T22D": "lora-e220",
+    "RFM95W": ("lora-sx1276", "RFM9[56]"),
+    "SX1262": ("lora-sx1262", "SX1262"),
+    "SX1276": ("lora-sx1276", "SX1276"),
+    "RYLR998": ("lora-rylr998", "RYLR998"),
+    "E220-900T22S": ("lora-e220", "E220900T22S"),
+    "E220-900T22D": ("lora-e220", "E220900T22D"),
+    "E22-900T22S": ("lora-e22", "E22900T22"),
+    "E32-433T20D": ("lora-e32", "E32433T20"),
+    # Not the HC12 inside logic parts such as the 74HC125.
+    "HC-12": ("hc12", r"(?<!\d)HC12(?!\d)"),
+    "Holybro SiK V3": ("sik", "SIK(?:TELEMETRY|RADIO|V3)"),
 }
-# Modules without a sensor preset or radio profile, by the keys that name them.
+# Modules without a sensor preset or radio profile, in order of preference.
 MODULES = (
-    ("Holybro M10 GPS", "gps", ("HOLYBROM10", "HOLYBROMICROM10", "M10GPS")),
-    ("GPS", "gps", ("GPS", "GNSS")),
-    ("LM2596", "power", ("LM2596",)),
-    ("EBIMU", "other", ("EBIMU",)),
-    ("FRAM", "other", ("FRAM",)),
+    ("Holybro M10 GPS", "gps", "HOLYBRO(?:MICRO)?M10|M10GPS"),
+    ("NEO-M9N", "gps", "NEOM9N"),
+    ("NEO-M8N", "gps", "NEOM8N"),
+    ("NEO-6M", "gps", "NEO6M"),
+    ("GPS", "gps", "GPS|GNSS"),
+    ("LM2596", "power", "LM2596"),
+    ("MP1584", "power", "MP1584"),
+    ("XL4015", "power", "XL4015"),
+    ("LM7805", "power", r"(?<!\d)7805(?!\d)"),
+    ("AMS1117", "power", "AMS1117"),
+    ("nRF24L01+", "other", "NRF24L01"),
+    ("BNO055", "other", "BNO055"),
+    ("EBIMU", "other", "EBIMU"),
+    ("W25Q128", "other", "W25Q128"),
+    ("MB85RC256V", "other", "MB85RC256"),
+    ("FRAM", "other", "FRAM"),
+    ("microSD", "other", "MICROSD|SDCARD|TFCARD"),
 )
 SIGNAL = re.compile(r"(?:SDA|SCL|SCK|MISO|MOSI|NSS|CS|RX|TX|UART|DIO|BUSY|INT)\d*$")
 
@@ -254,11 +274,11 @@ def _recognize(ref: str, value: str, signals: list[str]):
         model = models[0]
         role = "barometer" if DEVICE_MODELS[model].kind == "barometer" else "imu"
         return role, model, None
-    radios = [model for model in RADIOS if _key(model) in text]
-    if len(radios) > 1:
+    radios = [m for m, (_, names) in RADIOS.items() if re.search(names, text)]
+    if len({RADIOS[model][0] for model in radios}) > 1:
         return "radio", "LoRa", None
     if radios:
-        return "radio", radios[0], RADIOS[radios[0]]
+        return "radio", radios[0], RADIOS[radios[0]][0]
     if "XBEE" in text:
         modes = [name for name in ("zigbee", "802154") if name.upper() in text]
         return "radio", "XBee", "xbee3-" + modes[0] if len(modes) == 1 else None
@@ -268,8 +288,8 @@ def _recognize(ref: str, value: str, signals: list[str]):
     for model, name in BOARDS.items():
         if model in text:
             return "board", name, None
-    for name, role, keys in MODULES:
-        if any(key in text for key in keys):
+    for name, role, names in MODULES:
+        if re.search(names, text):
             return role, name, None
     return None
 
@@ -318,6 +338,8 @@ def read_circuit(path: Path) -> Circuit:
                 )
             elif kind == "lora-rylr998":
                 settings.update(period_ms=500, baud=115200)
+            elif kind == "sik":
+                settings.update(period_ms=100)
             elif kind in TRANSPARENT:
                 settings.update(period_ms=500, baud=9600)
             radios[kind] = RADIO_SETTINGS.validate_python(settings)
@@ -368,7 +390,7 @@ def keep_added(old: Circuit | None, new: Circuit) -> Circuit:
         new.parts
     ):
         raise ValueError("직접 추가한 모듈을 삭제한 뒤 회로도를 다시 가져오세요.")
-    kinds = {RADIOS[p.model] for p in kept if p.model in RADIOS}
+    kinds = {RADIOS[p.model][0] for p in kept if p.model in RADIOS}
     used = {radio.kind for radio in new.radios}
     radios = [r for r in old.radios if r.kind in kinds - used]
     return new.model_copy(

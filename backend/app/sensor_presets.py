@@ -94,6 +94,22 @@ def _imu(
 PRESETS = (
     _pressure(
         "Bosch Sensortec",
+        "BMP280",
+        _BOSCH + "bst-bmp280-ds001.pdf",
+        "BST-BMP280-DS001 v1.26 · 표 8, 13",
+        "표준 해상도 · 압력 ×4 · 온도 ×1 · IIR 끔 · 2.1 Pa RMS",
+        2.1,
+    ),
+    _pressure(
+        "Bosch Sensortec",
+        "BME280",
+        _BOSCH + "bst-bme280-ds002.pdf",
+        "BST-BME280-DS001 v1.24 · 표 12",
+        "압력 ×4 · 온도 ×1 · IIR 끔 · 25 °C · 2.1 Pa RMS",
+        2.1,
+    ),
+    _pressure(
+        "Bosch Sensortec",
         "BMP388",
         _BOSCH + "bst-bmp388-ds001.pdf",
         "BST-BMP388-DS001 v1.7 · 표 6, 8",
@@ -156,6 +172,14 @@ PRESETS = (
     ),
     *_imu(
         "TDK InvenSense",
+        "MPU-6500",
+        "https://invensense.tdk.com/products/motion-tracking/6-axis/mpu-6500/",
+        "MPU-6500 제품 페이지 · 잡음 사양",
+        accel=(200, 99, 300, "300 µg/√Hz · MPU-9250과 같은 펌웨어 필터 99 Hz로 가정"),
+        gyro=(200, 92, 0.01, "0.01 °/s/√Hz · 펌웨어 필터 92 Hz로 가정"),
+    ),
+    *_imu(
+        "TDK InvenSense",
         "MPU-9250",
         _TDK + "2015/02/PS-MPU-9250A-01-v1.1.pdf",
         "PS-MPU-9250A-01 v1.1 · §3.1–3.2",
@@ -181,6 +205,19 @@ PRESETS = (
         _ST + "lsm6dsox.pdf",
         "DS12814 Rev 4 · 표 2",
         accel=(104, 52, 70, "고성능 모드 · ±2 g · 70 µg/√Hz · 대역폭은 ODR/2로 가정"),
+        gyro=(104, 52, 0.0038, "고성능 모드 · 3.8 mdps/√Hz · 대역폭은 ODR/2로 가정"),
+    ),
+    *_imu(
+        "STMicroelectronics",
+        "LSM6DSO32",
+        _ST + "lsm6dso32.pdf",
+        "DocID032891 Rev 1 · 표 3",
+        accel=(
+            104,
+            52,
+            220,
+            "고성능 모드 · ±32 g · 220 µg/√Hz · 대역폭은 ODR/2로 가정",
+        ),
         gyro=(104, 52, 0.0038, "고성능 모드 · 3.8 mdps/√Hz · 대역폭은 ODR/2로 가정"),
     ),
 )

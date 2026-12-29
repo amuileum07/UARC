@@ -202,6 +202,8 @@ UARC recording rates. The BMP581 rate matches the flight computer's polling rate
 
 | Manufacturer and official source | Pressure conditions | RMS used |
 | --- | --- | --- |
+| Bosch Sensortec [BMP280](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bmp280-ds001.pdf#page=15) v1.26, tables 8 and 13 | Standard, pressure ×4, temperature ×1, IIR off | 2.1 Pa |
+| Bosch Sensortec [BME280](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bme280-ds002.pdf#page=22) v1.24, table 12 | Pressure ×4, temperature ×1, IIR off, 25 °C | 2.1 Pa |
 | Bosch Sensortec [BMP388](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bmp388-ds001.pdf#page=16) v1.7, tables 6 and 8 | Standard, pressure ×4, temperature ×1, IIR off | 3.2 Pa |
 | Bosch Sensortec [BMP390](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bmp390-ds002.pdf#page=16) v1.7, tables 6 and 8 | Standard, pressure ×4, temperature ×1, IIR off | 2.0 Pa |
 | Bosch Sensortec [BMP581](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bmp581-ds004.pdf#page=19) DS004-13, table 9 | Pressure ×16, temperature ×1, 100 kPa, excluding IIR filtering | 0.21 Pa |
@@ -216,9 +218,11 @@ UARC multiplies by 9.80665 × 10⁻⁶ and π/180 respectively for SI units.
 | --- | --- | --- |
 | Bosch Sensortec [BMI088](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bmi088-ds001.pdf#page=9) v1.9, tables 4, 5, 8 and p. 39 | X/Y 160, Z 190 at ±3 g in normal mode, 100 / 40 | 0.014, 400 / 47 |
 | TDK InvenSense [MPU-6050](https://invensense.tdk.com/wp-content/uploads/2015/02/MPU-6000-Datasheet.pdf#page=12) v3.4, pp. 12–13 and [register map](https://invensense.tdk.com/wp-content/uploads/2015/02/MPU-6000-Register-Map.pdf#page=13) v4.2 §4.3, DLPF_CFG 2 | 400 at 10 Hz and ±2 g, 1000 / 94 | 0.005 at 10 Hz and ±250 °/s, 1000 / 98 |
+| TDK InvenSense [MPU-6500](https://invensense.tdk.com/products/motion-tracking/6-axis/mpu-6500/), product page. The filter bandwidths are those assumed for the MPU-9250 | 300, 200 / 99 | 0.01, 200 / 92 |
 | TDK InvenSense [MPU-9250](https://invensense.tdk.com/wp-content/uploads/2015/02/PS-MPU-9250A-01-v1.1.pdf#page=9) v1.1, §§3.1–3.2 | 300 in low-noise mode, 200 / 99 | 0.01, 200 / 92 |
 | TDK InvenSense [ICM-42688-P](https://invensense.tdk.com/wp-content/uploads/2020/04/ds-000347_icm-42688-p-datasheet.pdf#page=11) v1.8, tables 1–2 | X/Y 65, Z 70 at 10 Hz, 200 / 100 | 0.0028 at 10 Hz, 200 / 100 |
 | STMicroelectronics [LSM6DSOX](https://www.st.com/resource/en/datasheet/lsm6dsox.pdf#page=10) Rev 4, table 2, high performance | 70 at ±2 g, 104 / 52 | 0.0038, 104 / 52 |
+| STMicroelectronics [LSM6DSO32](https://www.st.com/resource/en/datasheet/lsm6dso32.pdf#page=26) Rev 1, table 3, high performance | 220 at ±32 g, 104 / 52 | 0.0038, 104 / 52 |
 
 ### Noise calculation and limits
 
@@ -233,7 +237,7 @@ UARC multiplies by 9.80665 × 10⁻⁶ and π/180 respectively for SI units.
   edit leaves an explicit bandwidth fixed. Adjust it when changing filters.
 - The presets approximate white noise across a rectangular band. BMI088
   and MPU-6050 use nominal filter cutoffs as bandwidth estimates. ICM-42688-P
-  uses the datasheet's RMS test bandwidth. LSM6DSOX assumes half the
+  uses the datasheet's RMS test bandwidth. LSM6DSOX and LSM6DSO32 assume half the
   selected rate. The listed ranges and filter settings identify the source
   conditions. UARC does not apply clipping, simulate filter delay or model
   time correlation. Device-specific offsets should come from calibration.

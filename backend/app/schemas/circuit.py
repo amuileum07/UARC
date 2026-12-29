@@ -37,7 +37,7 @@ class Circuit(EngineConfig):
     board_pins: list[BoardPin] = Field(
         default_factory=list, max_length=32, exclude_if=lambda v: not v
     )
-    radios: list[RadioSettings] = Field(max_length=6)
+    radios: list[RadioSettings] = Field(max_length=12)
     notes: list[Annotated[str, Field(max_length=320)]] = Field(max_length=128)
 
     @model_validator(mode="after")

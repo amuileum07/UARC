@@ -7,12 +7,12 @@
 #include <stdint.h>
 
 namespace uarc {
-enum class Motion { Mpu9250, Mpu6050, Icm42688, Lsm6dsox, Bmi088 };
-enum class Pressure { Bmp581, Bmp388, Bmp390, Lps22hh, Ms5611 };
+enum class Motion { Mpu9250, Mpu6050, Mpu6500, Icm42688, Lsm6dsox, Lsm6dso32, Bmi088 };
+enum class Pressure { Bmp581, Bmp280, Bme280, Bmp388, Bmp390, Lps22hh, Ms5611 };
 
 class FlightSensors {
   TwoWire &bus;
-  uint8_t coefficients[21]{};
+  uint8_t coefficients[24]{};
   uint16_t prom[8]{};
   uint32_t started = 0, d2 = 0;
   uint8_t converting = 0;
@@ -66,6 +66,30 @@ class FlightSensors {
     lastTemp = float(t);
   }
 
+  // Bosch BMP280 and BME280 factory coefficients and floating-point compensation.
+  bool bmp2() const { return barometer == Pressure::Bmp280 || barometer == Pressure::Bme280; }
+  void compensateBmp2(const uint8_t *raw) {
+    const auto *c = coefficients;
+    auto adc = [](const uint8_t *p) {
+      return double(uint32_t(p[0]) << 12 | uint32_t(p[1]) << 4 | p[2] >> 4);
+    };
+    const double x = adc(raw + 3) / 16384. - le(c) / 1024.;
+    const double fine = x * s16(c + 2) + x * x / 64. * s16(c + 4);
+    lastTemp = float(fine / 5120.);
+    const double a = fine / 2. - 64000.;
+    const double off = (a * a * s16(c + 16) / 32768. + a * s16(c + 14) * 2.) / 4. +
+                       s16(c + 12) * 65536.;
+    const double gain =
+        (1. + (s16(c + 10) * a * a / 524288. + s16(c + 8) * a) / 524288. / 32768.) * le(c + 6);
+    if (gain <= 0) {
+      lastPa = 0;
+      return;
+    }
+    const double p = (1048576. - adc(raw) - off / 4096.) * 6250. / gain;
+    lastPa = float(p + (s16(c + 22) * p * p / 2147483648. + p * s16(c + 20) / 32768. +
+                        s16(c + 18)) / 16.);
+  }
+
   bool readProm() {
     uint16_t remainder = 0;
     for (unsigned i = 0; i < 8; ++i) {
@@ -109,9 +133,13 @@ class FlightSensors {
   uint8_t imuAddress = 0x68, baroAddress = 0x47, gyroAddress = 0x68;
   explicit FlightSensors(TwoWire &wire) : bus(wire) {}
   bool customMotion() const { return motion != Motion::Mpu9250 && motion != Motion::Mpu6050; }
+  bool lsm() const { return motion == Motion::Lsm6dsox || motion == Motion::Lsm6dso32; }
   bool customPressure() const { return barometer != Pressure::Bmp581; }
   uint8_t identity() const {
-    return motion == Motion::Icm42688 ? 0x47 : motion == Motion::Lsm6dsox ? 0x6c : 0x1e;
+    return motion == Motion::Mpu6500    ? 0x70
+           : motion == Motion::Icm42688 ? 0x47
+           : lsm()                      ? 0x6c
+                                        : 0x1e;
   }
   bool beginMotion() {
     const auto a = imuAddress;
@@ -122,7 +150,15 @@ class FlightSensors {
       delay(50);
       return true;
     }
-    if (motion == Motion::Lsm6dsox) {
+    if (motion == Motion::Mpu6500) {
+      if (!id(a, 0x75, identity()) || !write(a, 0x6b, 1)) return false;
+      delay(10);
+      // 92 Hz filters, 200 Hz output, 2000 deg/s and 16 g.
+      return write(a, 0x1a, 2) && write(a, 0x1d, 2) && write(a, 0x19, 4) && write(a, 0x1b, 0x18) &&
+             write(a, 0x1c, 0x18);
+    }
+    if (lsm()) {
+      // The same range bits select 16 g on the DSOX and 32 g on the DSO32.
       return id(a, 0x0f, identity()) && write(a, 0x12, 0x44) && write(a, 0x10, 0x54) &&
              write(a, 0x11, 0x5c);
     }
@@ -146,11 +182,19 @@ class FlightSensors {
         acc[i] = be(data + 2 + 2 * i) / 2048.f;
         gyr[i] = be(data + 8 + 2 * i) / 16.384f;
       }
-    } else if (motion == Motion::Lsm6dsox) {
+    } else if (motion == Motion::Mpu6500) {
+      if (!read(a, 0x3b, data, 14)) return false;
+      temp = 21 + be(data + 6) / 333.87f;
+      for (int i = 0; i < 3; ++i) {
+        acc[i] = be(data + 2 * i) / 2048.f;
+        gyr[i] = be(data + 8 + 2 * i) / 16.384f;
+      }
+    } else if (lsm()) {
+      const float scale = motion == Motion::Lsm6dso32 ? 0.000976f : 0.000488f;
       if (!read(a, 0x20, data, 14)) return false;
       temp = 25 + s16(data) / 256.f;
       for (int i = 0; i < 3; ++i) {
-        acc[i] = s16(data + 8 + 2 * i) * 0.000488f;
+        acc[i] = s16(data + 8 + 2 * i) * scale;
         gyr[i] = s16(data + 2 + 2 * i) * 0.07f;
       }
     } else if (motion == Motion::Bmi088) {
@@ -188,6 +232,10 @@ class FlightSensors {
     }
     if (barometer == Pressure::Lps22hh)
       return id(a, 15, 0xb3) && write(a, 0x11, 0x10) && write(a, 0x10, 0x42);
+    if (bmp2())
+      return id(a, 0xd0, barometer == Pressure::Bme280 ? 0x60 : 0x58) &&
+             read(a, 0x88, coefficients, 24) && le(coefficients) != 0 && le(coefficients + 6) != 0 &&
+             write(a, 0xf4, 0) && write(a, 0xf5, 0) && write(a, 0xf4, 0x2f);
     if (barometer == Pressure::Bmp388 || barometer == Pressure::Bmp390)
       return id(a, 0, barometer == Pressure::Bmp390 ? 0x60 : 0x50) &&
              read(a, 0x31, coefficients, 21) && le(coefficients + 2) != 0 && write(a, 0x1b, 0) &&
@@ -236,12 +284,13 @@ class FlightSensors {
       lastPa = le24(data) / 40.96f;
       lastTemp = s16(data + 3) / 100.f;
     } else {
-      if (!read(baroAddress, 4, data, 6)) {
+      if (!read(baroAddress, bmp2() ? 0xf7 : 4, data, 6)) {
         bmpIndex = bmpUsed = 0;
         return false;
       }
-      compensateBmp3(data);
-      // Average eight consecutive BMP3 samples at 50 Hz. Keep the 70 ms
+      if (bmp2()) compensateBmp2(data);
+      else compensateBmp3(data);
+      // Average eight consecutive Bosch samples at 50 Hz. Keep the 70 ms
       // group delay in the closed loop. Discard history on bus loss.
       bmpWindow[bmpIndex++] = lastPa;
       bmpIndex %= window;

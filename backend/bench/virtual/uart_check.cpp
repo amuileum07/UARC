@@ -1,6 +1,7 @@
 #include "Modems.h"
 #include <iostream>
 #include <memory>
+#include <set>
 
 using namespace uarc;
 using Bytes = SerialModem::Bytes;
@@ -104,7 +105,9 @@ int main(int argc, char **argv) try {
   host.begin(baud);
   peer.begin(baud);
   std::unique_ptr<SerialModem> modem;
-  if (kind == "lora-uart" || kind == "lora-e220")
+  static const std::set<std::string> transparent{"lora-uart", "lora-e220", "lora-e22",
+                                                 "lora-e32",  "hc12",      "sik"};
+  if (transparent.count(kind))
     modem = std::make_unique<SerialModem>(host, peer);
   else if (kind == "lora-rylr998")
     modem = std::make_unique<Rylr998>(host, peer);

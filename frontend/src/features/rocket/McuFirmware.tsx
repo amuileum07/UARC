@@ -2,8 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { desktopApi } from "../../lib/bridge";
 import { currentLanguage, t, translateMessage } from "../../lib/i18n";
 import {
+  chooseGps,
+  chooseMcuRadio,
   isMcuBoard,
   MCU_BOARDS,
+  MCU_GPS,
+  MCU_RADIOS,
   MCU_SERIAL_PORTS,
   newMcu,
   parsePins,
@@ -144,7 +148,30 @@ function PinSettings({
       1,
     )(([pin]) => ({ [field]: pin ?? null }));
   }
+  function model(
+    label: string,
+    value: string,
+    table: Record<string, { name: string }>,
+    choose: (settings: McuSettings, model: string) => McuSettings,
+  ) {
+    return (
+      <label>
+        {label}
+        <select
+          value={value}
+          onChange={(e) => save(choose(settings, e.target.value))}
+        >
+          {Object.entries(table).map(([key, { name }]) => (
+            <option key={key} value={key}>
+              {name}
+            </option>
+          ))}
+        </select>
+      </label>
+    );
+  }
   const gpsBaud = settings.gps_baud ?? 115200;
+  const radio = settings.lora_model ?? "e220";
   return (
     <>
       <div className="mcu-pins">
@@ -172,6 +199,9 @@ function PinSettings({
         {settings.gps_serial == null ? (
           <span />
         ) : (
+          model(t("GPS 모델"), settings.gps_model ?? "m10", MCU_GPS, chooseGps)
+        )}
+        {settings.gps_serial != null && (
           <label>
             {t("GPS 속도 (baud)")}
             <input
@@ -188,11 +218,13 @@ function PinSettings({
             />
           </label>
         )}
-        {port(t("LoRa(E220) 포트"), "lora_serial")}
+        {settings.gps_serial != null && <span />}
+        {port(t("무선 모듈 포트"), "lora_serial")}
         {settings.lora_serial != null && (
           <>
+            {model(t("무선 모듈 모델"), radio, MCU_RADIOS, chooseMcuRadio)}
             <label>
-              {t("LoRa 속도 (baud)")}
+              {t("무선 모듈 속도 (baud)")}
               <select
                 value={settings.lora_baud ?? 9600}
                 onChange={(e) => {
@@ -209,9 +241,13 @@ function PinSettings({
                 ))}
               </select>
             </label>
-            {onePin(t("LoRa M0 핀"), "lora_m0_pin")}
-            {onePin(t("LoRa M1 핀"), "lora_m1_pin")}
-            {onePin(t("LoRa AUX 핀"), "lora_aux_pin")}
+            {MCU_RADIOS[radio].pins && (
+              <>
+                {onePin(t("무선 모듈 M0 핀"), "lora_m0_pin")}
+                {onePin(t("무선 모듈 M1 핀"), "lora_m1_pin")}
+                {onePin(t("무선 모듈 AUX 핀"), "lora_aux_pin")}
+              </>
+            )}
           </>
         )}
       </div>

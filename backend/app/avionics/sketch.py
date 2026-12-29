@@ -466,9 +466,11 @@ def connect_sketch(
         "UARC_LAUNCH_LEVEL": str(int(mcu.launch_level == "high")),
         "UARC_NOSE": mcu.nose_axis,
         "UARC_GPS": pin(mcu.gps_serial),
+        "UARC_GPS_MODEL": mcu.gps_model,
         "UARC_GPS_BAUD": str(mcu.gps_baud),
         "UARC_GPS_TIME": str(int(launch.timestamp()) - WARMUP // RATE),
         "UARC_LORA": pin(mcu.lora_serial),
+        "UARC_LORA_MODEL": mcu.lora_model,
         "UARC_LORA_BAUD": str(mcu.lora_baud),
         "UARC_LORA_M0": pin(mcu.lora_m0_pin),
         "UARC_LORA_M1": pin(mcu.lora_m1_pin),
@@ -671,11 +673,11 @@ def describe_modules(modules: dict, mcu: McuSettings) -> list[str]:
             lines.append("GPS에 보낸 UBX 설정 명령에는 응답하지 않음")
     if mcu.lora_serial is not None:
         lines.append(
-            f"LoRa로 {modules['lora_bytes']}바이트를 {modules['lora_packets']}번에 나눠 보냄"
+            f"무선으로 {modules['lora_bytes']}바이트를 {modules['lora_packets']}번에 나눠 보냄"
         )
         if modules["lora_lost"]:
             lines.append(
-                f"LoRa 무선 속도보다 많이 보내 {modules['lora_lost']}바이트를 잃음"
+                f"무선 전송 속도보다 많이 보내 {modules['lora_lost']}바이트를 잃음"
             )
     return lines
 

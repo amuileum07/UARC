@@ -35,11 +35,11 @@ _UARC 0.7.0에서 기본 예제 기체와 무풍 표준대기를 사용했습니
 
 ### 에비오닉스와 원격 측정
 
-- 기압계, 가속도계, 자이로스코프의 모의 측정값을 기록합니다. [제조사 자료에 따른 프리셋 10종](./docs/FLIGHT_ANALYSIS.md#manufacturer-presets)을 선택하거나 잡음과 편향을 직접 입력합니다.
+- 기압계, 가속도계, 자이로스코프의 모의 측정값을 기록합니다. [제조사 자료에 따른 프리셋 14종](./docs/FLIGHT_ANALYSIS.md#manufacturer-presets)을 선택하거나 잡음과 편향을 직접 입력합니다.
 - [회로도나 핀 맵](./docs/FLIGHT_SENSOR_INTEGRATION_KO.md)으로 센서와 오프라인 무선 프로필을 선택합니다. [예제 핀 맵](./examples/avionics-pinmap.csv)으로 시작할 수 있습니다.
-- [MCU 펌웨어 시험](./docs/MCU_FIRMWARE_KO.md): Teensy, ESP32, RP2040 보드마다 코드 폴더를 지정하면 현재 로켓의 비행에서 낙하산을 언제 펴는지 PC에서 확인합니다. Holybro M10 GPS와 EBYTE E220 LoRa도 가상으로 연결할 수 있습니다. C++ 컴파일러가 필요합니다.
+- [MCU 펌웨어 시험](./docs/MCU_FIRMWARE_KO.md): Teensy, ESP32, RP2040 보드마다 코드 폴더를 지정하면 현재 로켓의 비행에서 낙하산을 언제 펴는지 PC에서 확인합니다. u-blox GPS 4종과 EBYTE LoRa·HC-12·SiK 무선 모듈도 가상으로 연결할 수 있습니다. C++ 컴파일러가 필요합니다.
 - 동아리의 [ESP32-S3 비행 제어 코드](./docs/AVIONICS_BENCH.md)를 PC에서 200 Hz로 실행합니다. [고장·재부팅·회수 명령 비교](./docs/AVIONICS_OFFLINE_KO.md), [P0 재검증](./docs/AVIONICS_P0_KO.md), [착륙·응답 시간 시험](./docs/FLIGHT_SENSOR_INTEGRATION_KO.md) 결과를 확인할 수 있습니다.
-- [라이브러리 관리자](./docs/VIRTUAL_HARDWARE_KO.md)로 Arduino, GitHub, ZIP 패키지를 가져옵니다. 가상 I²C로 IMU와 기압계 조합 25가지를 시험하고 [레지스터·무선 모델](./docs/VIRTUAL_PROTOCOLS_KO.md)에서 제어 기록을 재생합니다.
+- [라이브러리 관리자](./docs/VIRTUAL_HARDWARE_KO.md)로 Arduino, GitHub, ZIP 패키지를 가져옵니다. 가상 I²C로 IMU와 기압계 조합 49가지를 시험하고 [레지스터·무선 모델](./docs/VIRTUAL_PROTOCOLS_KO.md)에서 제어 기록을 재생합니다.
 - ESP32-S3, Teensy 4.1·4.0, Raspberry Pi Pico(RP2040)용 [격리된 USB 시험 환경](./docs/AVIONICS_BENCH.md#isolated-usb-boards)을 빌드할 수 있습니다. [LoRa·XBee 3 PRO 원격 측정](./docs/RADIO_TELEMETRY.md)은 오프라인 재생, 직렬 하향 전송, 지상 수신 기록을 지원합니다.
 
 ## 설치 및 실행

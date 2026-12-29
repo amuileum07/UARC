@@ -87,6 +87,17 @@ static void motion(Sample s) {
   CHECK(!readAt(0x6a, 0x1e));
   Wire.detach(0x6a);
 
+  Mpu later(false, 0x70);
+  Wire.attach(0x68, later);
+  CHECK(readAt(0x68, 0x75) == 0x70);
+  Wire.detach(0x68);
+  Lsm6dsox dso32(true);
+  Wire.attach(0x6a, dso32);
+  command(0x6a, 0x10, 0x44);
+  dso32.update(s);
+  CHECK(readAt(0x6a, 15) == 0x6c && readAt(0x6a, 0x28, 2, true) == 1025);
+  Wire.detach(0x6a);
+
   Icm42688 icm;
   Wire.attach(0x68, icm);
   CHECK(readAt(0x68, 0x75) == 0x47 && readAt(0x68, 0x2d) == 16);
@@ -131,6 +142,37 @@ static void pressure(Sample s) {
   bmp.update(s);
   CHECK(!readAt(0x47, 0x27));
   Wire.detach(0x47);
+  // Worked example of the BMP280 data sheet, section 3.12.
+  CHECK(std::abs(Bmp2::fine(519888) / 5120 - 25.08) < 0.005);
+  CHECK(std::abs(Bmp2::pressure(415148, Bmp2::fine(519888)) - 100653.27) < 0.01);
+  for (bool humid : {false, true}) {
+    Bmp2 b(humid);
+    Wire.attach(0x76, b);
+    CHECK(readAt(0x76, 0xd0) == (humid ? 0x60 : 0x58) && readAt(0x76, 0x88, 2, true) == 27504);
+    b.update(s);
+    CHECK(readAt(0x76, 0xf7, 3) == 0x800000);
+    command(0x76, 0xf4, 0x2d); // One forced measurement, pressure x4.
+    b.update(s);
+    CHECK(readAt(0x76, 0xf4) == 0x2c);
+    const int first = readAt(0x76, 0xf7, 3) >> 4;
+    const double heat = Bmp2::fine(readAt(0x76, 0xfa, 3) >> 4);
+    CHECK(std::abs(heat / 5120 - 20) < 0.01 && std::abs(Bmp2::pressure(first, heat) - 100000) < 0.2);
+    // A coefficient of 16 passes one sixteenth of a step.
+    command(0x76, 0xf5, 0x10);
+    command(0x76, 0xf4, 0x2f);
+    Sample low = s;
+    low.pa = 90000;
+    delayMicroseconds(12000);
+    b.update(low);
+    const double after = Bmp2::pressure(readAt(0x76, 0xf7, 3) >> 4, heat);
+    CHECK(std::abs(after - (100000 - 10000 / 16.)) < 5);
+    delayMicroseconds(11999); // 11.5 ms to measure and 0.5 ms of standby.
+    b.update(low);
+    CHECK(std::abs(Bmp2::pressure(readAt(0x76, 0xf7, 3) >> 4, heat) - after) < 0.01);
+    command(0x76, 0xe0, 0xb6);
+    CHECK(!readAt(0x76, 0xf4) && readAt(0x76, 0x8e, 2, true) == 36477);
+    Wire.detach(0x76);
+  }
   for (bool is390 : {false, true}) {
     Bmp3 b(is390);
     Wire.attach(0x76, b);
@@ -224,6 +266,12 @@ static void replay(const std::vector<Sample> &trace) {
     command(0x68, 0x1c, 0x18);
     motionTrace(legacy ? "MPU-6050" : "MPU-9250", mpu, 0x3b, 0x43, 2048, 16.384, false);
   }
+  Mpu mpu6500(false, 0x70);
+  Wire.attach(0x68, mpu6500);
+  command(0x68, 0x6b, 1);
+  command(0x68, 0x1b, 0x18);
+  command(0x68, 0x1c, 0x18);
+  motionTrace("MPU-6500", mpu6500, 0x3b, 0x43, 2048, 16.384, false);
   Icm42688 icm;
   Wire.attach(0x68, icm);
   command(0x68, 0x4e, 15);
@@ -233,6 +281,11 @@ static void replay(const std::vector<Sample> &trace) {
   command(0x6a, 0x10, 0x54);
   command(0x6a, 0x11, 0x5c);
   motionTrace("LSM6DSOX", lsm, 0x28, 0x22, 1000 / 0.488, 1000 / 70., true, 0x6a, 0x6a);
+  Lsm6dsox dso32(true);
+  Wire.attach(0x6a, dso32);
+  command(0x6a, 0x10, 0x54);
+  command(0x6a, 0x11, 0x5c);
+  motionTrace("LSM6DSO32", dso32, 0x28, 0x22, 1000 / 0.976, 1000 / 70., true, 0x6a, 0x6a);
   Bmi088 bmi;
   bmi.attach(Wire);
   command(0x18, 0x7c, 0);
@@ -241,18 +294,31 @@ static void replay(const std::vector<Sample> &trace) {
   command(0x18, 0x41, 3);
   motionTrace("BMI088", bmi, 0x12, 2, 32768. / 24, 16.384, true, 0x18);
 
-  auto baroTrace = [&](const char *model, byte address, auto &part, auto decode) {
+  auto baroTrace = [&](const char *model, byte address, auto &part, auto decode,
+                       double step = 0.05) {
     double peak = 0;
     for (size_t i = 0; i < trace.size(); ++i) {
       nowUs = uint32_t(i * 5000);
       part.update(trace[i]);
       const double error = std::abs(decode() - trace[i].pa);
-      CHECK(error <= 0.05);
+      CHECK(error <= step);
       peak = std::max(peak, error);
     }
     std::cout << model << ' ' << trace.size() << " - " << peak << '\n';
     Wire.detach(address);
   };
+  for (bool humid : {false, true}) {
+    Bmp2 bmp(humid);
+    Wire.attach(0x76, bmp);
+    command(0x76, 0xf4, 0x27); // Pressure x1 finishes in 5.5 ms.
+    baroTrace(humid ? "BME280" : "BMP280", 0x76, bmp, [&] {
+      // The part is slower than the trace. Restart it for every sample.
+      const double pa = Bmp2::pressure(readAt(0x76, 0xf7, 3) >> 4,
+                                       Bmp2::fine(readAt(0x76, 0xfa, 3) >> 4));
+      command(0x76, 0xf4, 0x27);
+      return pa;
+    }, 0.2);
+  }
   for (bool newer : {false, true}) {
     Bmp3 bmp(newer);
     Wire.attach(0x76, bmp);

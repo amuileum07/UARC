@@ -36,13 +36,51 @@ class LoRaUART(RadioBase):
     link_ms: Number = Field(default=150, ge=0, le=60000)
 
 
-class LoRaE220(RadioBase):
-    """EBYTE E220-900T22S/D in transparent mode, with its factory rates."""
+class SerialRadio(RadioBase):
+    """A transparent modem with a rated air speed, at its factory settings."""
+
+    baud: Literal[1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200] = 9600
+    air_rate_bps: int
+    link_ms: Number = Field(default=50, ge=0, le=60000)
+
+
+class LoRaE220(SerialRadio):
+    """EBYTE E220-900T22S/D."""
 
     kind: Literal["lora-e220"]
-    baud: Literal[1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200] = 9600
     air_rate_bps: Literal[2400, 4800, 9600, 19200, 38400, 62500] = 2400
-    link_ms: Number = Field(default=50, ge=0, le=60000)
+
+
+class LoRaE22(SerialRadio):
+    """EBYTE E22-900T22S."""
+
+    kind: Literal["lora-e22"]
+    air_rate_bps: Literal[300, 1200, 2400, 4800, 9600, 19200, 38400, 62500] = 2400
+
+
+class LoRaE32(SerialRadio):
+    """EBYTE E32-433T20D."""
+
+    kind: Literal["lora-e32"]
+    air_rate_bps: Literal[300, 1200, 2400, 4800, 9600, 19200] = 2400
+
+
+class HC12(SerialRadio):
+    """HC-12 in its default FU3 mode, where the serial speed sets the air speed."""
+
+    kind: Literal["hc12"]
+    air_rate_bps: Literal[5000, 15000, 58000, 236000] = 15000
+
+
+class SiK(SerialRadio):
+    """SiK telemetry radio such as the Holybro V3."""
+
+    kind: Literal["sik"]
+    baud: Literal[1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200] = 57600
+    air_rate_bps: Literal[
+        4000, 8000, 16000, 19000, 24000, 32000, 48000, 64000, 96000, 128000, 192000,
+        250000,
+    ] = 64000  # fmt: skip
 
 
 class XBee(RadioBase):
@@ -52,8 +90,9 @@ class XBee(RadioBase):
 
 
 RadioSettings = Annotated[
-    LoRaSPI | LoRaUART | LoRaE220 | XBee, Field(discriminator="kind")
+    LoRaSPI | LoRaUART | LoRaE220 | LoRaE22 | LoRaE32 | HC12 | SiK | XBee,
+    Field(discriminator="kind"),
 ]
 # These modems pass bytes through and never answer the host.
-TRANSPARENT = ("lora-uart", "lora-e220")
+TRANSPARENT = ("lora-uart", "lora-e220", "lora-e22", "lora-e32", "hc12", "sik")
 RADIO_SETTINGS = TypeAdapter(RadioSettings)

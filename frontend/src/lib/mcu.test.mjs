@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { newMcu, parsePins, schematicMcus } from "./mcu.ts";
+import {
+  chooseGps,
+  chooseMcuRadio,
+  newMcu,
+  parsePins,
+  schematicMcus,
+} from "./mcu.ts";
 
 const part = (reference, model, role = "board") => ({
   reference,
@@ -8,7 +14,11 @@ const part = (reference, model, role = "board") => ({
   role,
   signals: [],
 });
-const circuit = (parts, board_pins) => ({ parts, board_pins });
+const circuit = (parts, board_pins) => ({
+  parts,
+  board_pins,
+  radios: [],
+});
 
 test("reads pin numbers with or without a prefix and rejects other text", () => {
   assert.deepEqual(parsePins("40, D39  gpio5"), [40, 39, 5]);
@@ -55,6 +65,25 @@ test("connects the GPS and LoRa ports that the pin map names", () => {
   assert.deepEqual(ports("Teensy 4.1"), [6, 8]);
   assert.deepEqual(ports("Teensy 4.0"), [6, null]);
   assert.deepEqual(ports("ESP32"), [null, null]);
+});
+
+test("takes over the model and speed of the serial modules", () => {
+  const [offer] = schematicMcus(
+    circuit([
+      part("Board", "Teensy 4.1"),
+      { ...part("a", "NEO-M8N", "gps"), signals: ["RX1", "TX1"] },
+      { ...part("b", "Holybro SiK V3", "radio"), signals: ["RX2", "TX2"] },
+    ]),
+    [],
+  );
+  assert.deepEqual([offer.gps_model, offer.gps_baud], ["m8n", 9600]);
+  assert.deepEqual([offer.lora_model, offer.lora_baud], ["sik", 57600]);
+  const pins = { lora_m0_pin: 1, lora_m1_pin: 2, lora_aux_pin: 3 };
+  const e22 = chooseMcuRadio({ ...offer, ...pins }, "e22");
+  assert.deepEqual([e22.lora_baud, e22.lora_aux_pin], [9600, 3]);
+  assert.equal(chooseMcuRadio(e22, "hc12").lora_aux_pin, null);
+  assert.equal(chooseGps(offer, "m9n").gps_baud, 38400);
+  assert.equal(chooseGps(offer, "constructor"), offer);
 });
 
 test("does not guess which of two boards a pin belongs to", () => {

@@ -83,11 +83,13 @@ class ProtocolTests(unittest.TestCase):
                 if "clipped_axes" in info:
                     self.assertEqual(info["clipped_axes"], 1)
                 else:
-                    self.assertLessEqual(info["peak_pressure_error_pa"], 0.05)
+                    # One count of the BMP280 and BME280 is about 0.16 Pa.
+                    limit = 0.2 if model in ("BMP280", "BME280") else 0.05
+                    self.assertLessEqual(info["peak_pressure_error_pa"], limit)
         links = result["links"]
         expected = set(NAMES) if radio else set(NAMES) - {"lora-sx1262", "lora-sx1276"}
         self.assertEqual({r["kind"] for r in links}, expected)
-        self.assertEqual(len(links), 11 if radio else 9)
+        self.assertEqual(len(links), 15 if radio else 13)
         self.assertEqual(result["packets"], 4 * len(links))
         for r in links:
             self.assertEqual(r["tx_statuses"], 0 if r["kind"] in TRANSPARENT else 4)

@@ -890,6 +890,11 @@ export const en: Record<string, string> = {
   "모듈 모두 삭제": "Delete all modules",
   "추가할 모듈": "Module to add",
   "모듈 추가": "Add module",
+  무선: "Radio",
+  전원: "Power",
+  기타: "Other",
+  "기압계와 IMU는 비행 설정의 센서 설정에서 고릅니다.":
+    "Choose the barometer and IMU in the sensor settings of the flight setup.",
   "사용 안 함": "Not used",
   "센서 설정에서 모델과 장착 위치를 조정할 수 있습니다. 보드 핀과 로켓 질량은 그대로 유지됩니다.":
     "Adjust models and mounting positions in the sensor settings. Board pins and the rocket's mass stay the same.",
@@ -1430,16 +1435,45 @@ export const en: Record<string, string> = {
     "UART 9600 baud · 2.4 kbps over the air · 873.125 MHz default · 22 dBm · 3.0–5.5 V supply. The default is outside Korea's unlicensed band (917–923.5 MHz); set channel 67–73 there.",
   "입력 4.5–40 V · 출력 최대 3 A · 5 V 출력은 입력 7 V 이상 필요":
     "4.5–40 V input · up to 3 A output · a 5 V output needs at least 7 V in",
+  "UART 38400 baud · NMEA 1 Hz · 칩 전원 2.7–3.6 V":
+    "UART 38400 baud · NMEA 1 Hz · 2.7–3.6 V at the chip",
+  "UART 9600 baud · NMEA 1 Hz · 칩 전원 2.7–3.6 V":
+    "UART 9600 baud · NMEA 1 Hz · 2.7–3.6 V at the chip",
+  "UART 9600 baud · 무선 2.4 kbps · 기본 868.125 MHz · 22 dBm. 기본 주파수는 국내 비면허 대역(917–923.5 MHz) 밖이므로 채널을 67–73으로 바꾸세요.":
+    "UART 9600 baud · 2.4 kbps over the air · 868.125 MHz default · 22 dBm. The default is outside Korea's unlicensed band (917–923.5 MHz); set channel 67–73 there.",
+  "UART 9600 baud · 무선 2.4 kbps · 410–441 MHz(기본 433 MHz) · 20 dBm. 국내에서 쓸 수 있는 주파수와 출력인지 확인하세요.":
+    "UART 9600 baud · 2.4 kbps over the air · 410–441 MHz (433 MHz default) · 20 dBm. Check that your country allows the frequency and power.",
+  "UART 9600 baud · 무선 15 kbps · 기본 433.4 MHz · 20 dBm · 전원 3.2–5.5 V. 국내에서 쓸 수 있는 주파수와 출력인지 확인하세요.":
+    "UART 9600 baud · 15 kbps over the air · 433.4 MHz default · 20 dBm · 3.2–5.5 V supply. Check that your country allows the frequency and power.",
+  "UART 57600 baud · 무선 64 kbps · 433 또는 915 MHz · 20 dBm · 전원 5 V. 국내에서 쓸 수 있는 주파수와 출력인지 확인하세요.":
+    "UART 57600 baud · 64 kbps over the air · 433 or 915 MHz · 20 dBm · 5 V supply. Check that your country allows the frequency and power.",
+  "SX1276 SPI · 868/915 MHz · 최대 20 dBm · 전원 1.8–3.7 V":
+    "SX1276 SPI · 868/915 MHz · up to 20 dBm · 1.8–3.7 V supply",
+  "SPI · 2.4 GHz · 0.25–2 Mbps · 최대 0 dBm · 전원 1.9–3.6 V":
+    "SPI · 2.4 GHz · 0.25–2 Mbps · up to 0 dBm · 1.9–3.6 V supply",
+  "입력 4.5–28 V · 출력 최대 3 A": "4.5–28 V input · up to 3 A output",
+  "입력 8–36 V · 출력 최대 5 A": "8–36 V input · up to 5 A output",
+  "출력 5 V · 최대 1.5 A · 입력 최대 35 V. 입력이 출력보다 2 V쯤 높아야 하고, 남는 전압은 열이 됩니다.":
+    "5 V output · up to 1.5 A · 35 V input at most. The input must be about 2 V higher than the output, and the excess turns into heat.",
+  "출력 최대 1 A · 입력 최대 15 V. 입력이 출력보다 1.3 V 이상 높아야 합니다.":
+    "Up to 1 A output · 15 V input at most. The input must be at least 1.3 V higher than the output.",
+  "9축 자세 센서 · I²C 또는 UART · 자세 100 Hz · 칩 전원 2.4–3.6 V":
+    "9-axis attitude sensor · I²C or UART · attitude at 100 Hz · 2.4–3.6 V at the chip",
+  "플래시 메모리 16 MB · SPI · 전원 2.7–3.6 V":
+    "16 MB flash memory · SPI · 2.7–3.6 V supply",
+  "FRAM 32 KB · I²C · 전원 2.7–5.5 V": "32 KB FRAM · I²C · 2.7–5.5 V supply",
 
   // features/rocket/McuFirmware.tsx
   "연결 안 함": "Not connected",
   "GPS 포트": "GPS port",
   "GPS 속도 (baud)": "GPS speed (baud)",
-  "LoRa(E220) 포트": "LoRa (E220) port",
-  "LoRa 속도 (baud)": "LoRa speed (baud)",
-  "LoRa M0 핀": "LoRa M0 pin",
-  "LoRa M1 핀": "LoRa M1 pin",
-  "LoRa AUX 핀": "LoRa AUX pin",
+  "GPS 모델": "GPS model",
+  "무선 모듈 포트": "Radio port",
+  "무선 모듈 모델": "Radio model",
+  "무선 모듈 속도 (baud)": "Radio speed (baud)",
+  "무선 모듈 M0 핀": "Radio M0 pin",
+  "무선 모듈 M1 핀": "Radio M1 pin",
+  "무선 모듈 AUX 핀": "Radio AUX pin",
   "MCU 펌웨어 시험": "MCU firmware test",
   "모두 시험": "Test all",
   "MCU마다 코드 폴더를 지정하면, 그 코드를 이 PC에서 실행해 현재 로켓의 비행에서 언제 낙하산을 펴는지 확인합니다. 코드는 PC 밖으로 보내지 않으며 보드에 업로드하지 않습니다.":

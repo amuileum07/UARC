@@ -22,8 +22,8 @@ class PresetTests(unittest.TestCase):
     def test_catalog_and_registered_sources_only(self):
         api = DesktopBridge()
         presets = api.get_sensor_presets()
-        self.assertEqual(len(presets), 15)
-        self.assertEqual(len({p["model"] for p in presets}), 10)
+        self.assertEqual(len(presets), 21)
+        self.assertEqual(len({p["model"] for p in presets}), 14)
         self.assertEqual(len({p["manufacturer"] for p in presets}), 4)
         with patch("app.bridge.open_external_url", return_value=True) as opened:
             for row in presets:
@@ -42,7 +42,7 @@ class PresetTests(unittest.TestCase):
                 )
             with self.assertRaises(ValueError):
                 api.open_sensor_reference("barometer", "https://example.org/")
-            self.assertEqual(opened.call_count, 15)
+            self.assertEqual(opened.call_count, 21)
         presets[0]["settings"]["noise_rms"] = 999
         self.assertNotEqual(api.get_sensor_presets()[0]["settings"]["noise_rms"], 999)
 
@@ -50,6 +50,8 @@ class PresetTests(unittest.TestCase):
         bmp = sensor_preset("barometer", "bmp581").settings
         self.assertEqual((bmp.sampling_rate_hz, bmp.noise_rms), (50, 0.21))
         for key, rms in {
+            "bmp280": 2.1,
+            "bme280": 2.1,
             "bmp388": 3.2,
             "bmp390": 2,
             "lps22hh": 0.65,
@@ -61,6 +63,8 @@ class PresetTests(unittest.TestCase):
         for key, axes, gyro_dps, rates, bands in [
             ("bmi088", [160, 160, 190], 0.014, (100, 400), (40, 47)),
             ("mpu-6050", [400] * 3, 0.005, (1000, 1000), (94, 98)),
+            ("mpu-6500", [300] * 3, 0.01, (200, 200), (99, 92)),
+            ("lsm6dso32", [220] * 3, 0.0038, (104, 104), (52, 52)),
             ("mpu-9250", [300] * 3, 0.01, (200, 200), (99, 92)),
             ("icm-42688-p", [65, 65, 70], 0.0028, (200, 200), (100, 100)),
             ("lsm6dsox", [70] * 3, 0.0038, (104, 104), (52, 52)),

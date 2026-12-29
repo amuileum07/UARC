@@ -7,12 +7,16 @@ from app.schemas import SensorSuite
 MOTION = {
     "mpu-9250": ("Mpu9250", 0x68),
     "mpu-6050": ("Mpu6050", 0x68),
+    "mpu-6500": ("Mpu6500", 0x68),
     "icm-42688-p": ("Icm42688", 0x68),
     "lsm6dsox": ("Lsm6dsox", 0x6A),
+    "lsm6dso32": ("Lsm6dso32", 0x6A),
     "bmi088": ("Bmi088", 0x18),
 }
 PRESSURE = {
     "bmp581": ("Bmp581", 0x47),
+    "bmp280": ("Bmp280", 0x76),
+    "bme280": ("Bme280", 0x76),
     "bmp388": ("Bmp388", 0x76),
     "bmp390": ("Bmp390", 0x76),
     "lps22hh": ("Lps22hh", 0x5C),
