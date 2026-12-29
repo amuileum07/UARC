@@ -1,49 +1,50 @@
 Portable desktop builds for Windows x64, Linux x64 and macOS Apple Silicon.
 
-## New since `v0.7.1`
+## New since `v0.8.0`
 
-- **Test each flight computer's code.** Flight settings now has an MCU firmware test
-  under the schematic import. Add the rocket's Teensy 4.1, Teensy 4.0, ESP32-S3, ESP32
-  and RP2040 boards, choose a code folder for each, and UARC runs that code on your PC
-  in the current rocket's flight. It shows when the parachute is released relative to
-  the peak, which checks failed, the Serial output and a report.
-- **Boards from the schematic.** An imported schematic or pin map offers its boards in
-  the list. A pin map also fills in the deploy, arming and launch wire pins.
-- **Two kinds of code.** Arduino and PlatformIO sketches run through a nominal flight,
-  60 s on the pad, an unarmed flight and IMU and barometer dropouts. The club's
-  flight code runs its complete PC suite.
+- **Radios, web and Bluetooth in the firmware test.** Sketches can use WiFi, UDP,
+  ESP-NOW, HTTP and web servers, Bluetooth LE and serial, SPI LoRa and nRF24 chips,
+  and XBee in 802.15.4 or Zigbee mode. A simulated phone can visit the board.
+- **Ground station.** Give it a place, a circuit and code, and run it with the rocket's
+  code over a modelled radio link. Set MAC addresses, channels and network IDs; the
+  report names the setting that keeps the two sides apart.
+- **More parts.** Common GPS receivers, barometers, IMUs, radios, regulators, FRAM and
+  flash can be chosen from the schematic or by hand. Sketches can fly two parachutes.
+- **Igniter current margin.** Battery, wire, joint and igniter resistance give the
+  current at the igniter. Monte Carlo trials keep a parachute closed when it is too low.
+- **Descent and landing checks.** A flight record with GPS shows the landing error, sink
+  speed and effective canopy area, and replays landing updates during descent, also
+  over terrain. Monte Carlo adds landing circles, a separate upper wind and separate
+  samples for each parachute. Measured pad wind can be entered.
 
-The test needs a C++17 compiler; the app shows the install command when none is found.
-The code stays on your PC and is never uploaded to a board. Design files do not
-contain code or folder paths. Only choose code you trust, because it runs with your
-user permissions. Board speed, memory, wiring, power, GPS, radios and links between
-boards are not tested, so a pass does not replace a ground test with the real board.
-See the [guide in Korean](https://github.com/amuileum07/UARC/blob/v0.8.0/docs/MCU_FIRMWARE_KO.md).
+The firmware test runs on your PC. Radio range and joining times are assumptions, and
+HTTPS, over-the-air updates and Bluetooth pairing are not covered. A pass does not
+replace a test with the real boards. See the
+[guide in Korean](https://github.com/amuileum07/UARC/blob/v0.9.0/docs/MCU_FIRMWARE_KO.md).
 
 ## Fixed
 
-- **Terrain in the desktop downloads.** The portable builds lacked part of the terrain
-  library, so they could not load terrain. Release checks now read a map file with the
-  finished app. The PyPI package was not affected.
-- `uarc-data import-terrain` reads a local map file without opening the app.
+- **Landing at sea.** Online terrain used the sea floor as the ground near coasts. New
+  downloads use the water surface. Saved designs keep their terrain: load it again
+  under Launch site to correct them.
+- `Wire.write(0)` compiles in the firmware test.
 
-Saved designs and flight calculations are unchanged; see the
-[v0.7.1](https://github.com/amuileum07/UARC/releases/tag/v0.7.1) and
-[v0.7.0](https://github.com/amuileum07/UARC/releases/tag/v0.7.0) releases for the
+Other saved designs calculate as before. See the
+[v0.8.0](https://github.com/amuileum07/UARC/releases/tag/v0.8.0) release for the
 previous changes.
 
 Whole-rocket STEP conversion needs Open CASCADE and new SU2 solves need Gmsh
 in the Python environment. The portable apps can open and replay previously
 solved `.uarc` files without these tools. See the
-[STEP and SU2 guide](https://github.com/amuileum07/UARC/blob/v0.8.0/docs/STEP_ROCKET_KO.md).
+[STEP and SU2 guide](https://github.com/amuileum07/UARC/blob/v0.9.0/docs/STEP_ROCKET_KO.md).
 
 ## Downloads
 
 | Download | Architecture | Launch after extracting the entire archive |
 | --- | --- | --- |
-| `UARC-v0.8.0-windows-x86_64.zip` | Windows x64 | `UARC/UARC.exe` |
-| `UARC-v0.8.0-linux-x86_64.tar.gz` | Linux x64 | `./UARC/UARC` |
-| `UARC-v0.8.0-macos-arm64.tar.gz` | Mac Apple Silicon | `./UARC/UARC` |
+| `UARC-v0.9.0-windows-x86_64.zip` | Windows x64 | `UARC/UARC.exe` |
+| `UARC-v0.9.0-linux-x86_64.tar.gz` | Linux x64 | `./UARC/UARC` |
+| `UARC-v0.9.0-macos-arm64.tar.gz` | Mac Apple Silicon | `./UARC/UARC` |
 
 Keep the complete `UARC/` folder together, including `_internal/`. Python, uv,
 pnpm and Node.js are not needed on the recipient's computer. Windows first-run
@@ -71,7 +72,7 @@ and starting designs. They need Python 3.13.x and the platform webview dependenc
 The Python package requires macOS 14+ on Apple Silicon for its
 native rasterio wheel. Release checks also install the wheel in a fresh virtual
 environment on all three targets and exercise GDAL and compressed NetCDF4 I/O.
-Install the wheel from this GitHub pre-release with pip to get v0.8.0.
+Install the wheel from this GitHub pre-release with pip to get v0.9.0.
 
 ## Model limits
 
@@ -81,9 +82,9 @@ The pressure taps do not establish accuracy for the entire base force.
 SU2 uses a closed base without an exhaust plume in both thrust phases.
 Subsonic SU2 drag can still be overestimated. For supported shapes flying at
 or below Mach 1.2, prefer `transonic_v1`.
-Predicted landing points missed by 0.2–2.1 km on three real flights. Do not set a
-safety zone from them alone, or use a predicted apogee time as the only parachute
-trigger. The stability margin has no flight measurement behind it.
+Predicted landing points missed by 0.2 and 1.0 km on the two real flights that could be
+checked, and only one fell inside the 95% landing circle. Do not set a safety zone from
+them alone, or use a predicted apogee time as the only parachute trigger. The stability margin has no flight measurement behind it.
 The maximum supported Mach number is the last solved point, up to Mach 3.
-See the [aerodynamic comparisons and limits](https://github.com/amuileum07/UARC/blob/v0.8.0/docs/AERODYNAMICS.md)
+See the [aerodynamic comparisons and limits](https://github.com/amuileum07/UARC/blob/v0.9.0/docs/AERODYNAMICS.md)
 before using the estimates.
