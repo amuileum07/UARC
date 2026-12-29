@@ -64,6 +64,40 @@ def forecast_design(design: Path, source: Path) -> dict:
     return payload
 
 
+def terrain_source(directory: Path) -> tuple[Path, Path]:
+    """A small projected DEM, so the bundle needs GDAL and PROJ data to read it."""
+    import numpy as np
+    import rasterio
+    import rasterio.warp
+    from rasterio.transform import from_origin
+
+    source, options = directory / "dem.tif", directory / "terrain.json"
+    with rasterio.open(
+        source,
+        "w",
+        driver="GTiff",
+        width=200,
+        height=200,
+        count=1,
+        dtype="float32",
+        crs="EPSG:32652",
+        transform=from_origin(500_000 - 3000, 3_930_000 + 3000, 30, 30),
+    ) as raster:
+        raster.write(np.full((1, 200, 200), 123, dtype="float32"))
+    longitude, latitude = rasterio.warp.transform(
+        "EPSG:32652", "EPSG:4326", [500_000], [3_930_000]
+    )
+    area = {
+        "provider": "local",
+        "latitude": latitude[0],
+        "longitude": longitude[0],
+        "radius_m": 1000,
+        "spacing_m": 100,
+    }
+    options.write_text(json.dumps({"area": area, "reference": "EGM96"}))
+    return source, options
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("executable", type=Path)
@@ -164,6 +198,11 @@ def main() -> None:
             rows = list(csv.reader(stream))
         assert len(rows[0]) == 14 and len(rows) > 2
         assert abs(float(rows[-1][0]) - flight["summary"]["end_time_s"]) < 1e-9
+        dem, options = terrain_source(directory)
+        terrain = run("--data", "import-terrain", dem, "--options", options)
+        assert all(
+            abs(height - 123) < 0.01 for row in terrain["heights"] for height in row
+        )
         saved = run("--data", "--data-dir", data, "save-design", design)
         loaded = run("--data", "--data-dir", data, "load-design", saved["design_id"])
         assert loaded["name"] == json.loads(design.read_bytes())["name"]
@@ -264,7 +303,7 @@ def main() -> None:
                     if process.poll() is None:
                         process.kill()
                         process.wait(timeout=10)
-        checks = "preview, spawned flights, compressed NetCDF4 weather, history, saved designs, OpenRocket import, CSV export"
+        checks = "preview, spawned flights, compressed NetCDF4 weather, projected terrain, history, saved designs, OpenRocket import, CSV export"
         if sys.platform == "linux":
             checks += ", Linux cancellation/reaping"
         print(f"Bundle verified: {checks}.")

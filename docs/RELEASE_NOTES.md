@@ -20,6 +20,13 @@ user permissions. Board speed, memory, wiring, power, GPS, radios and links betw
 boards are not tested, so a pass does not replace a ground test with the real board.
 See the [guide in Korean](https://github.com/amuileum07/UARC/blob/v0.8.0/docs/MCU_FIRMWARE_KO.md).
 
+## Fixed
+
+- **Terrain in the desktop downloads.** The portable builds lacked part of the terrain
+  library, so they could not load terrain. Release checks now read a map file with the
+  finished app. The PyPI package was not affected.
+- `uarc-data import-terrain` reads a local map file without opening the app.
+
 Saved designs and flight calculations are unchanged; see the
 [v0.7.1](https://github.com/amuileum07/UARC/releases/tag/v0.7.1) and
 [v0.7.0](https://github.com/amuileum07/UARC/releases/tag/v0.7.0) releases for the

@@ -96,6 +96,12 @@ def build_arguments(root: Path, frontend: Path | None, output: Path) -> list[str
         "tzdata",
         "--add-data",
         f"{root / 'app' / 'materials.json'}:app",
+        # rasterio's compiled modules import its Python modules, unseen by analysis,
+        # and need its GDAL and PROJ tables. Terrain fails without them.
+        "--collect-submodules",
+        "rasterio",
+        "--collect-data",
+        "rasterio",
         # SciPy's vendored NumPy namespace imports fft/linalg dynamically.
         "--collect-submodules",
         "scipy._external.array_api_compat.numpy",

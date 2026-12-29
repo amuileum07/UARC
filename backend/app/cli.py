@@ -99,6 +99,14 @@ def main() -> None:
     )
     command.add_argument("source", type=Path)
     command.add_argument("--tolerance-mm", type=float, default=0.1)
+    command = commands.add_parser(
+        "import-terrain", help="Read a local DEM into a terrain grid"
+    )
+    command.add_argument("source", type=Path)
+    command.add_argument(
+        "--options", required=True, type=Path, help="TerrainImportOptions JSON"
+    )
+    command.add_argument("--output", type=Path)
     command = commands.add_parser("import-ork")
     command.add_argument("source", type=Path)
     command.add_argument("--options", required=True, type=Path)
@@ -118,6 +126,19 @@ def main() -> None:
 
             path = install(args.data_dir / "tools")
             print(json.dumps({"path": str(path), "version": VERSION}))
+            return
+        if args.command == "import-terrain":
+            from app.schemas import TerrainImportOptions
+            from app.terrain_sources import import_dem
+
+            options = TerrainImportOptions.model_validate_json(
+                read_payload(args.options)
+            )
+            grid = import_dem(args.source, options).model_dump(mode="json")
+            if args.output is None:
+                print_json(grid)
+            else:
+                atomic_json(args.output, grid, overwrite=False)
             return
         if args.command == "check-assembly":
             from app.design_files import validate_design_file

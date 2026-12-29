@@ -286,6 +286,11 @@ class PackagingTests(unittest.TestCase):
             arguments = build(root, None, directory / "output")
             self.assertIn("webview", arguments)
             self.assertIn("rocketpy", arguments)
+            for option in ("--collect-submodules", "--collect-data"):
+                self.assertIn(
+                    (option, "rasterio"),
+                    zip(arguments, arguments[1:], strict=False),
+                )
             self.assertIn("scipy._external.array_api_compat.numpy", arguments)
             frontend = directory / "frontend" / "dist"
             with self.assertRaises(ValueError):

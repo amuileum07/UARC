@@ -296,6 +296,7 @@ uv run uarc-data --data-dir ../data save-design ../examples/design.json
 uv run uarc-data --data-dir ../data list-designs
 uv run uarc-data --data-dir ../data load-design DESIGN_ID --output ../data/edited-design.json
 uv run uarc-data --data-dir ../data import-file /path/to/thrust.csv
+uv run uarc-data import-terrain /path/to/dem.tif --options terrain-options.json --output ../data/terrain.json
 uv run uarc-data --data-dir ../data list-runs
 uv run uarc-data --data-dir ../data summary RUN_ID
 uv run uarc-data --data-dir ../data telemetry RUN_ID --query '{"columns":["time_s","z_asl_m"],"max_points":2000}'
