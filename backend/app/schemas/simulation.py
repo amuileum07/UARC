@@ -275,6 +275,10 @@ class FlightSummary(EngineConfig):
     impact_latitude: Number | None = None
     impact_longitude: Number | None = None
     impact_elevation_m: Number | None = None
+    # Depth below the lowest weather level, where the air was estimated from it.
+    weather_extended_below_m: NonNegative | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
     parachute_events: list[ParachuteEvent]
     sensor_samples: list[SensorSummary] = Field(
         default_factory=list, max_length=3, exclude_if=lambda v: not v

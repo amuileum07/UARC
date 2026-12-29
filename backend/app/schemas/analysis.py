@@ -210,6 +210,9 @@ class MonteCarloTrial(MonteCarloDraw):
     apogee_agl_m: Number | None
     impact_x_m: Number | None
     impact_y_m: Number | None
+    weather_extended_below_m: NonNegative | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
 
 
 class Distribution(EngineConfig):

@@ -244,6 +244,11 @@ Pending or late responses never overwrite another site's weather. Standard and
 manual atmospheres remain available; manual constant pressure/temperature inputs
 use Pa/K, and u/v winds use m/s.
 
+Online profiles start at the pad's ground. A flight that lands on lower terrain uses
+hydrostatic pressure and the lowest level's temperature and wind for up to 100 m below
+the data. The result shows the depth when it is 1 m or more. Deeper landings fail; use
+a file profile that starts lower.
+
 Forecast limitations are displayed: hourly fields are interpolated in time (wind
 as vectors); geopotential heights are converted with RocketPy's WGS84 radius;
 surface pressure is downscaled to the launch elevation minus pad height. The 2 m

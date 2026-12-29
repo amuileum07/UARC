@@ -99,6 +99,7 @@ def _run_trial(config: SimulationConfig, draw: MonteCarloDraw) -> MonteCarloTria
         apogee_agl_m=summary["apogee_agl_m"],
         impact_x_m=summary["impact_x_m"],
         impact_y_m=summary["impact_y_m"],
+        weather_extended_below_m=summary.get("weather_extended_below_m"),
     )
 
 

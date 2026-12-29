@@ -7,6 +7,7 @@ from math import (
     ceil,
     cos,
     degrees,
+    exp,
     floor,
     hypot,
     isclose,
@@ -57,6 +58,7 @@ from app.schemas import (
     SensorSuite,
     SimulationConfig,
     SurfaceConfig,
+    WeatherLevel,
 )
 from app.terrain import GroundSurface, coordinates
 
@@ -120,6 +122,26 @@ def build_surface(config: SurfaceConfig) -> AeroSurface:
     )
 
 
+# How far below its lowest level a weather profile may be continued. Forecast
+# profiles start at the pad's ground, while the terrain around it can be lower.
+# Assuming constant temperature costs under 1% of air density over this depth;
+# the wind is the larger unknown, so deeper valleys need a profile that covers them.
+WEATHER_EXTENSION_M = 100.0
+
+
+def _level_below(level: WeatherLevel, environment: Environment) -> WeatherLevel:
+    """Continue a profile downwards: hydrostatic pressure, same temperature and wind."""
+    altitude = level.altitude_m - WEATHER_EXTENSION_M
+    gravity = float(environment.gravity(level.altitude_m - WEATHER_EXTENSION_M / 2))
+    scale_height = environment.air_gas_constant * level.temperature_k / gravity
+    return level.model_copy(
+        update={
+            "altitude_m": altitude,
+            "pressure_pa": level.pressure_pa * exp(WEATHER_EXTENSION_M / scale_height),
+        }
+    )
+
+
 def build_environment(config: EnvironmentConfig) -> Environment:
     """Create the selected atmosphere; weather/file errors propagate to the caller."""
     if config.elevation_mode == "terrain":
@@ -152,6 +174,10 @@ def build_environment(config: EnvironmentConfig) -> Environment:
     )
     if config.weather_profile is not None:
         levels = config.weather_profile.levels
+        env.uarc_weather_bounds = (levels[0].altitude_m, levels[-1].altitude_m)
+        if config.terrain_mode == "terrain":
+            # Interpolation is linear, so the values inside the data do not change.
+            levels = [_level_below(levels[0], env), *levels]
         env.set_atmospheric_model(
             type="custom_atmosphere",
             pressure=[[level.altitude_m, level.pressure_pa] for level in levels],
@@ -159,7 +185,6 @@ def build_environment(config: EnvironmentConfig) -> Environment:
             wind_u=[[level.altitude_m, level.wind_u_m_s] for level in levels],
             wind_v=[[level.altitude_m, level.wind_v_m_s] for level in levels],
         )
-        env.uarc_weather_bounds = (levels[0].altitude_m, levels[-1].altitude_m)
     elif config.atmosphere_type != "standard_atmosphere":
         env.set_atmospheric_model(
             type=config.atmosphere_type,
@@ -474,8 +499,14 @@ def run_simulation(
     ):
         raise RuntimeError("RocketPy returned an invalid flight solution.")
     bounds = getattr(environment, "uarc_weather_bounds", None)
+    extended = _weather_extension(flight)
+    if ground is not None and extended > WEATHER_EXTENSION_M + 1e-3:
+        raise RuntimeError(
+            f"로켓이 기상 자료의 가장 낮은 고도 ({bounds[0]:.0f} m)보다 {extended:.0f} m 아래까지 내려갔습니다. "
+            f"{WEATHER_EXTENSION_M:.0f} m 아래까지만 추정합니다. 더 낮은 고도부터 시작하는 기상 파일을 사용하세요."
+        )
     if bounds is not None and (
-        np.min(solution[:, 3]) < bounds[0] - 1e-3
+        (ground is None and extended > 1e-3)
         or np.max(solution[:, 3]) > bounds[1] + 1e-3
     ):
         raise RuntimeError(
@@ -483,6 +514,14 @@ def run_simulation(
             "범위 밖으로 외삽한 결과는 저장하지 않습니다."
         )
     return flight
+
+
+def _weather_extension(flight: Flight) -> float:
+    """Deepest point of the flight below the applied weather data, m; 0 if covered."""
+    bounds = getattr(flight.env, "uarc_weather_bounds", None)
+    if bounds is None:
+        return 0.0
+    return max(0.0, bounds[0] - float(np.min(flight.solution_array[:, 3])))
 
 
 def _result_number(value: Any) -> float:
@@ -555,6 +594,7 @@ def summarize_flight(flight: Flight, *, loads: bool = True) -> dict[str, Any]:
         reason = "stopped"
     solution = np.asarray(flight.solution_array, dtype=float)
     maximum_altitude = _result_number(np.max(solution[:, 3]))
+    extended = _weather_extension(flight)
     summary = {
         "name": flight.name,
         "initial_mass_kg": _result_number(flight.rocket.total_mass(flight.t_initial)),
@@ -601,6 +641,7 @@ def summarize_flight(flight: Flight, *, loads: bool = True) -> dict[str, Any]:
         "impact_elevation_m": _result_number(flight.impact_state[2])
         if landed
         else None,
+        "weather_extended_below_m": extended if extended > 1e-3 else None,
         "parachute_events": [
             {"name": parachute.name, "trigger_time_s": _result_number(time)}
             for time, parachute in flight.parachute_events

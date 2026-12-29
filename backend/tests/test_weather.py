@@ -9,6 +9,7 @@ import tempfile
 import unittest
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
+from math import exp
 from pathlib import Path
 from unittest.mock import patch
 from urllib.error import HTTPError, URLError
@@ -21,13 +22,21 @@ from app.schemas import (
     EnvironmentConfig,
     FlightConfig,
     LocationSearch,
+    MonteCarloConfig,
     RocketConfig,
     RocketDesign,
+    TerrainGrid,
     WeatherProfile,
     WeatherRequest,
     launch_time,
 )
-from app.simulation.engine import build_environment, build_rocket, run_simulation
+from app.simulation.engine import (
+    build_environment,
+    build_rocket,
+    run_simulation,
+    summarize_flight,
+)
+from app.simulation.monte_carlo import run_monte_carlo
 from app.storage import RunStore
 from app.weather import (
     FORECAST_URL,
@@ -112,6 +121,52 @@ def environment(saved):
         timezone=r.timezone,
         datum="WGS84",
         weather_profile=saved,
+    )
+
+
+def over_terrain(saved, ground):
+    """The same site and weather with level ground at another height around the pad."""
+    r = saved.request
+    return environment(saved).model_copy(
+        update={
+            "terrain_mode": "terrain",
+            "terrain": TerrainGrid(
+                south=r.latitude - 0.01,
+                north=r.latitude + 0.01,
+                west=r.longitude - 0.01,
+                east=r.longitude + 0.01,
+                heights=[[ground, ground], [ground, ground]],
+                reference="EGM96",
+                source="Synthetic test plane",
+                source_resolution_m=90,
+                sampling_distance_m=100,
+            ),
+        }
+    )
+
+
+def drop(config, altitude=110):
+    rocket = build_rocket(
+        None,
+        RocketConfig(
+            radius=0.025,
+            mass=1,
+            inertia=(1, 1, 1),
+            power_off_drag=0.5,
+            power_on_drag=0.5,
+            center_of_mass_without_motor=0,
+        ),
+    )
+    return run_simulation(
+        rocket,
+        build_environment(config),
+        FlightConfig(
+            rail_length=1,
+            inclination=90,
+            heading=0,
+            max_time=30,
+            initial_solution=(0, 0, 0, altitude, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0),
+        ),
     )
 
 
@@ -360,6 +415,59 @@ class WeatherTests(unittest.TestCase):
                     initial_solution=(0, 0, 0, top + 100, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0),
                 ),
             )
+
+    def test_landing_below_the_pad_extends_forecast_and_reports_it(self):
+        saved = profile()
+        flight = drop(over_terrain(saved, 60))
+        self.assertAlmostEqual(flight.z_impact, 60, places=6)
+        summary = summarize_flight(flight)
+        self.assertAlmostEqual(summary["weather_extended_below_m"], 40, places=4)
+        self.assertNotIn(
+            "weather_extended_below_m", summarize_flight(drop(environment(saved)))
+        )
+
+    def test_extension_is_hydrostatic_and_leaves_the_data_unchanged(self):
+        saved = profile()
+        level = saved.levels[0]
+        extended = build_environment(over_terrain(saved, 60))
+        original = build_environment(environment(saved))
+        scale = 287.05287 * level.temperature_k / extended.gravity(level.altitude_m)
+        for depth in (25, 50, 100):
+            with self.subTest(depth=depth):
+                height = level.altitude_m - depth
+                expected = level.pressure_pa * exp(depth / scale)
+                self.assertAlmostEqual(
+                    extended.pressure(height) / expected, 1, delta=1e-4
+                )
+                self.assertAlmostEqual(
+                    extended.temperature(height), level.temperature_k
+                )
+                self.assertAlmostEqual(
+                    extended.wind_velocity_y(height), level.wind_v_m_s
+                )
+        for height in (100, 137, 900, 5000, saved.levels[-1].altitude_m):
+            for name in ("pressure", "temperature", "density", "wind_velocity_x"):
+                with self.subTest(height=height, name=name):
+                    self.assertAlmostEqual(
+                        getattr(extended, name)(height),
+                        getattr(original, name)(height),
+                        places=9,
+                    )
+
+    def test_landing_far_below_the_data_is_still_rejected(self):
+        with self.assertRaisesRegex(RuntimeError, "100 m"):
+            drop(over_terrain(profile(), -5))
+
+    def test_monte_carlo_trials_report_the_extension(self):
+        design = RocketDesign.model_validate_json(
+            Path("../examples/design.json").read_text()
+        )
+        design.environment = over_terrain(profile(), 60)
+        config, _ = compile_design(design)
+        config.flight.monte_carlo = MonteCarloConfig(samples=2, seed=1)
+        report = run_monte_carlo(config, progress=lambda *_: None)
+        for trial in report.trials:
+            self.assertAlmostEqual(trial.weather_extended_below_m, 40, places=3)
 
     def test_search_and_bridge_return_only_validated_results(self):
         _search_places.cache_clear()

@@ -1304,9 +1304,11 @@ stubbed only in the probe so Cesium's actual camera picking could run without
 a physical pointer device. No test hook was added to the application.
 
 Forecast coverage starts at the launch elevation minus pad height and ends at
-the available upper-air level. A flight leaving that vertical range fails
-instead of publishing extrapolated results; terrain below that ground anchor
-therefore needs a different atmosphere input. Near-ground 2 m temperature and
+the available upper-air level. A flight above that range fails instead of
+publishing extrapolated results. Until v0.7.0 the same applied to any landing
+below the ground anchor; see
+[landing below the weather data](#landing-below-the-weather-data-2026-12-29) for
+the current rule. Near-ground 2 m temperature and
 10 m wind are approximations, as labelled in the UI. This work does not validate
 landing accuracy or replace a boundary-layer/weather-field model.
 
@@ -1314,6 +1316,27 @@ Provider references: [forecast API](https://open-meteo.com/en/docs),
 [GFS variables](https://open-meteo.com/en/docs/gfs-api),
 [IFS variables](https://open-meteo.com/en/docs/ecmwf-api), and
 [place search](https://open-meteo.com/en/docs/geocoding-api).
+
+## Landing below the weather data (2026-12-29)
+
+Online profiles start at the pad's ground, so v0.7.0 rejected every run that
+landed on terrain even slightly lower. With terrain contact, the engine now
+continues the lowest level **100 m** down:
+
+- pressure follows hydrostatic balance; temperature and wind keep the lowest
+  level's values. RocketPy alone would hold pressure constant, 1.2% low at 100 m;
+- values inside the data are unchanged, because interpolation is linear;
+- ignoring a 6.5–9.8 K/km lapse rate changes density by at most about 0.4% at
+  100 m. The wind is less certain: a 5 m/s error during a 6 m/s descent through
+  100 m moves the landing by about 80 m;
+- the depth is saved as `weather_extended_below_m` in the summary and each Monte
+  Carlo trial, and the result view shows it from 1 m;
+- a flight more than 100 m below the data, or above its top, still fails.
+
+Check: the starter design at UNIST with nine NOAA GFS launch times on 28–30
+December 2026. v0.7.0 rejected 28 December 14:00 because the landing was 2.6 cm
+below the pad's ground. That run now completes, and the other eight landing
+positions are the same to 0.1 m.
 
 ## Wyoming observations and local weather profiles (2026-10-26)
 
@@ -1346,7 +1369,8 @@ CSV/XLSX metadata associates the imported profile with the explicitly selected
 launch location/time; it does not establish the file's actual provenance or
 meteorological suitability. XLSX values are read without evaluating formulas.
 Observation/file profiles keep their actual vertical bounds; launch application
-and flight range checks prevent extrapolation. This is still a single vertical
+and flight range checks prevent extrapolation, except for the
+[100 m below the data over terrain](#landing-below-the-weather-data-2026-12-29). This is still a single vertical
 profile, not a spatially/time-varying weather field or landing-accuracy validation.
 
 ## Backend settings exposed in GUI (2026-10-26)

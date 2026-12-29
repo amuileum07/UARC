@@ -833,6 +833,8 @@ export const en: Record<string, string> = {
   "선택 시간": "Selected time",
   "예측 착륙 · {0} · {1}°, {2}°": "Predicted landing · {0} · {1}°, {2}°",
   "지형 충돌": "terrain impact",
+  "기상 자료보다 최대 {0} m 낮은 곳까지 내려갔습니다. 그 구간의 기온과 바람은 자료의 가장 낮은 고도 값을 그대로 썼으므로 착륙 위치 오차가 더 클 수 있습니다.":
+    "The flight went up to {0} m below the weather data. Temperature and wind there were kept at the lowest level's values, so the landing position can be less accurate.",
   "착륙 위치 없음 · 종료 사유: {0}": "No landing position · ended by: {0}",
   "AGL은 발사 고도 기준. 위치는 예측값이며 바람·모델·지형 해상도 오차가 포함됩니다.":
     "AGL is measured from the launch elevation. Positions are predictions and include wind, model and terrain resolution errors.",

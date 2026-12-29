@@ -173,6 +173,12 @@ export function Results() {
   const min = data.length ? Math.min(...values) : 0,
     max = data.length ? Math.max(...values) : 0;
   const range = Math.max(max - min, 1);
+  const extendedBelow = Math.max(
+    summary.weather_extended_below_m ?? 0,
+    ...(summary.monte_carlo?.trials ?? []).map(
+      (trial) => trial.weather_extended_below_m ?? 0,
+    ),
+  );
   const duration = Math.max(summary.duration_s, 0.001);
   const points = data
     .map(
@@ -364,6 +370,14 @@ export function Results() {
             )
           : t("착륙 위치 없음 · 종료 사유: {0}", summary.termination_reason)}
       </p>
+      {extendedBelow >= 1 && (
+        <p className="notice">
+          {t(
+            "기상 자료보다 최대 {0} m 낮은 곳까지 내려갔습니다. 그 구간의 기온과 바람은 자료의 가장 낮은 고도 값을 그대로 썼으므로 착륙 위치 오차가 더 클 수 있습니다.",
+            extendedBelow.toFixed(1),
+          )}
+        </p>
+      )}
       <p className="caption">
         {t(
           "AGL은 발사 고도 기준. 위치는 예측값이며 바람·모델·지형 해상도 오차가 포함됩니다.",

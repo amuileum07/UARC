@@ -372,6 +372,7 @@ export type FlightSummary = {
   impact_latitude?: number | null;
   impact_longitude?: number | null;
   impact_elevation_m?: number | null;
+  weather_extended_below_m?: number | null;
   parachute_events: Array<ParachuteEvent>;
   sensor_samples?: Array<SensorSummary>;
   monte_carlo?: MonteCarloReport | null;
@@ -669,6 +670,7 @@ export type MonteCarloTrial = {
   apogee_agl_m: number | null;
   impact_x_m: number | null;
   impact_y_m: number | null;
+  weather_extended_below_m?: number | null;
 };
 
 export type NoseConeConfig = {
