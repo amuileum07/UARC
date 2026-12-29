@@ -56,6 +56,11 @@ export const en: Record<string, string> = {
   "기준 궤적": "Nominal trajectory",
   "위치만 반영": "Position only",
   "위치·하강·바람 반영": "Position, sink and drift",
+  "낙하산 전개 후에도 GPS 이동 반영":
+    "GPS drift retained across canopy deployment",
+  "전개 시 초기화하면 {0} m": "Reset at opening would give {0} m",
+  "연속된 두 구간에서 계산과 GPS 이동이 크게 달라 낙하산 전개 후에도 GPS 이동을 반영했습니다. 시간과 하강 거리에 따라 반영 비율을 줄입니다.":
+    "The model disagreed with GPS drift in two consecutive intervals. The forecast keeps part of the GPS drift across canopy deployment, gradually reducing its weight with time and altitude loss.",
   "갱신 좌표 (동, 북)": "Updated position (east, north)",
   "각 고도까지의 기록만 사용한 사후 재생입니다. 발사 전 예측과 구분하세요.":
     "Replay uses observations only through each update. Assess preflight predictions separately.",

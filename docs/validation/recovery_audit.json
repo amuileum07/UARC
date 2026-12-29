@@ -3,6 +3,7 @@
     1000.0,
     500.0
   ],
+  "drift_window_s": 15.0,
   "memory_s": 60.0,
   "memory_m": 300.0,
   "paired_replay": [
@@ -12,8 +13,11 @@
       "n": 2,
       "mean_baseline_m": 599.4604,
       "mean_position_only_m": 449.4079,
-      "mean_updated_m": 447.5884,
-      "reduction_percent": 25.3348
+      "mean_stationary_m": 282.1637,
+      "mean_stage_reset_m": 447.5884,
+      "mean_updated_m": 153.7999,
+      "reduction_vs_stage_reset_percent": 65.6381,
+      "reduction_percent": 74.3436
     },
     {
       "gate_m": 1000.0,
@@ -21,8 +25,11 @@
       "n": 2,
       "mean_baseline_m": 1024.9632,
       "mean_position_only_m": 381.8825,
-      "mean_updated_m": 379.8318,
-      "reduction_percent": 62.9419
+      "mean_stationary_m": 282.1637,
+      "mean_stage_reset_m": 379.8318,
+      "mean_updated_m": 153.7965,
+      "reduction_vs_stage_reset_percent": 59.5093,
+      "reduction_percent": 84.9949
     },
     {
       "gate_m": 500.0,
@@ -30,8 +37,11 @@
       "n": 2,
       "mean_baseline_m": 599.4604,
       "mean_position_only_m": 407.4855,
-      "mean_updated_m": 389.8315,
-      "reduction_percent": 34.9696
+      "mean_stationary_m": 164.3913,
+      "mean_stage_reset_m": 389.8315,
+      "mean_updated_m": 67.7743,
+      "reduction_vs_stage_reset_percent": 82.6145,
+      "reduction_percent": 88.6941
     },
     {
       "gate_m": 500.0,
@@ -39,8 +49,11 @@
       "n": 2,
       "mean_baseline_m": 1024.9632,
       "mean_position_only_m": 339.9966,
-      "mean_updated_m": 322.4833,
-      "reduction_percent": 68.5371
+      "mean_stationary_m": 164.3913,
+      "mean_stage_reset_m": 322.4833,
+      "mean_updated_m": 67.7735,
+      "reduction_vs_stage_reset_percent": 78.9839,
+      "reduction_percent": 93.3877
     }
   ],
   "monte_carlo": {
@@ -80,6 +93,86 @@
       },
       "weather": "ERA5 reanalysis, no pad observation",
       "before_pad_blend_error_m": 191.1834,
+      "gate_sweep_without_surface_proxy": [
+        {
+          "gate_m": 1000.0,
+          "observed_height_m": 917.3224,
+          "reset_m": 88.0138,
+          "updated_m": 88.0138,
+          "post_open_drift": false,
+          "next_height_m": 807.7957,
+          "next_reset_m": 18.4485,
+          "next_updated_m": 18.4485
+        },
+        {
+          "gate_m": 900.0,
+          "observed_height_m": 897.3807,
+          "reset_m": 88.7877,
+          "updated_m": 88.7877,
+          "post_open_drift": false,
+          "next_height_m": 792.9722,
+          "next_reset_m": 20.9462,
+          "next_updated_m": 20.9462
+        },
+        {
+          "gate_m": 800.0,
+          "observed_height_m": 792.9722,
+          "reset_m": 108.0836,
+          "updated_m": 108.0836,
+          "post_open_drift": false,
+          "next_height_m": 690.4316,
+          "next_reset_m": 14.2965,
+          "next_updated_m": 14.2965
+        },
+        {
+          "gate_m": 700.0,
+          "observed_height_m": 698.2634,
+          "reset_m": 91.2972,
+          "updated_m": 91.2972,
+          "post_open_drift": false,
+          "next_height_m": 597.821,
+          "next_reset_m": 23.9067,
+          "next_updated_m": 23.9067
+        },
+        {
+          "gate_m": 600.0,
+          "observed_height_m": 599.874,
+          "reset_m": 67.4073,
+          "updated_m": 67.4073,
+          "post_open_drift": false
+        },
+        {
+          "gate_m": 500.0,
+          "observed_height_m": 472.2527,
+          "reset_m": 38.2634,
+          "updated_m": 38.2634,
+          "post_open_drift": false
+        },
+        {
+          "gate_m": 400.0,
+          "observed_height_m": 399.758,
+          "reset_m": 86.4064,
+          "updated_m": 86.4064,
+          "post_open_drift": false,
+          "next_height_m": 298.9746,
+          "next_reset_m": 40.9086,
+          "next_updated_m": 40.9086
+        },
+        {
+          "gate_m": 300.0,
+          "observed_height_m": 298.9746,
+          "reset_m": 38.0924,
+          "updated_m": 38.0924,
+          "post_open_drift": false
+        },
+        {
+          "gate_m": 100.0,
+          "observed_height_m": 99.72,
+          "reset_m": 26.1636,
+          "updated_m": 26.1636,
+          "post_open_drift": false
+        }
+      ],
       "reference": "barometric",
       "status": "touchdown_inferred",
       "last_fix_s": 178.49,
@@ -95,6 +188,7 @@
       "landing_error_m": 191.1834,
       "same_height_error_m": null,
       "latest_landing_xy_m": null,
+      "latest_uses_post_open_drift": false,
       "apogee_error_xy_m": null,
       "gaps": 5,
       "rejected_fixes": 36,
@@ -395,6 +489,7 @@
           "lead_s": 76.6,
           "baseline_error_m": 191.1834,
           "position_only_error_m": 88.0138,
+          "stage_reset_error_m": null,
           "updated_error_m": 88.0138
         },
         {
@@ -418,6 +513,7 @@
           "lead_s": 44.9,
           "baseline_error_m": 191.1834,
           "position_only_error_m": 67.3989,
+          "stage_reset_error_m": null,
           "updated_error_m": 38.2634
         }
       ],
@@ -446,6 +542,102 @@
       },
       "weather": "KEPZ 12 UTC + KTCS 14:55 UTC proxy",
       "before_pad_blend_error_m": 1007.7373,
+      "gate_sweep_without_surface_proxy": [
+        {
+          "gate_m": 1000.0,
+          "observed_height_m": 997.23,
+          "reset_m": 807.163,
+          "updated_m": 219.5861,
+          "post_open_drift": true,
+          "next_height_m": 895.55,
+          "next_reset_m": 24.4147,
+          "next_updated_m": 24.4147
+        },
+        {
+          "gate_m": 900.0,
+          "observed_height_m": 895.55,
+          "reset_m": 790.319,
+          "updated_m": 172.8749,
+          "post_open_drift": true,
+          "next_height_m": 794.8,
+          "next_reset_m": 26.0033,
+          "next_updated_m": 26.0033
+        },
+        {
+          "gate_m": 800.0,
+          "observed_height_m": 797.57,
+          "reset_m": 753.3221,
+          "updated_m": 116.5877,
+          "post_open_drift": true
+        },
+        {
+          "gate_m": 700.0,
+          "observed_height_m": 676.32,
+          "reset_m": 728.0909,
+          "updated_m": 61.0545,
+          "post_open_drift": true,
+          "next_height_m": 574.95,
+          "next_reset_m": 12.6401,
+          "next_updated_m": 12.6401
+        },
+        {
+          "gate_m": 600.0,
+          "observed_height_m": 587.19,
+          "reset_m": 733.0908,
+          "updated_m": 66.4518,
+          "post_open_drift": true,
+          "next_height_m": 486.52,
+          "next_reset_m": 28.6344,
+          "next_updated_m": 28.6344
+        },
+        {
+          "gate_m": 500.0,
+          "observed_height_m": 498.45,
+          "reset_m": 741.3996,
+          "updated_m": 97.2852,
+          "post_open_drift": true,
+          "next_height_m": 396.21,
+          "next_reset_m": 36.2239,
+          "next_updated_m": 41.5378
+        },
+        {
+          "gate_m": 400.0,
+          "observed_height_m": 399.76,
+          "reset_m": 737.43,
+          "updated_m": 145.2813,
+          "post_open_drift": true,
+          "next_height_m": 299.68,
+          "next_reset_m": 160.0278,
+          "next_updated_m": 59.0013
+        },
+        {
+          "gate_m": 300.0,
+          "observed_height_m": 299.68,
+          "reset_m": 393.2239,
+          "updated_m": 393.2239,
+          "post_open_drift": false,
+          "next_height_m": 199.63,
+          "next_reset_m": 48.348,
+          "next_updated_m": 48.348
+        },
+        {
+          "gate_m": 200.0,
+          "observed_height_m": 199.63,
+          "reset_m": 211.2558,
+          "updated_m": 211.2558,
+          "post_open_drift": false,
+          "next_height_m": 99.61,
+          "next_reset_m": 115.9716,
+          "next_updated_m": 115.9716
+        },
+        {
+          "gate_m": 100.0,
+          "observed_height_m": 99.61,
+          "reset_m": 30.6478,
+          "updated_m": 30.6478,
+          "post_open_drift": false
+        }
+      ],
       "reference": "barometric",
       "status": "touchdown_inferred",
       "last_fix_s": 237.94,
@@ -461,6 +653,7 @@
       "landing_error_m": 1858.743,
       "same_height_error_m": null,
       "latest_landing_xy_m": null,
+      "latest_uses_post_open_drift": false,
       "apogee_error_xy_m": 1343.7322,
       "gaps": 0,
       "rejected_fixes": 0,
@@ -915,8 +1108,8 @@
             924.158
           ],
           "predicted_xy_m": [
-            160.5028,
-            701.1732
+            -332.661,
+            892.6082
           ],
           "sink_time_factor": 1.0359,
           "drift_residual_m_s": [
@@ -927,7 +1120,8 @@
           "lead_s": 102.1,
           "baseline_error_m": 1858.743,
           "position_only_error_m": 675.7513,
-          "updated_error_m": 671.6498
+          "stage_reset_error_m": 671.6498,
+          "updated_error_m": 219.5793
         },
         {
           "gate_m": 500.0,
@@ -938,8 +1132,8 @@
             997.3517
           ],
           "predicted_xy_m": [
-            159.7007,
-            819.1814
+            -289.1695,
+            1060.1201
           ],
           "sink_time_factor": 1.0384,
           "drift_residual_m_s": [
@@ -950,7 +1144,8 @@
           "lead_s": 81.9,
           "baseline_error_m": 1858.743,
           "position_only_error_m": 612.5943,
-          "updated_error_m": 606.7033
+          "stage_reset_error_m": 606.7033,
+          "updated_error_m": 97.2837
         }
       ],
       "without_surface_proxy": {
@@ -969,8 +1164,8 @@
               924.158
             ],
             "predicted_xy_m": [
-              270.6871,
-              622.2017
+              -332.6583,
+              892.6018
             ],
             "sink_time_factor": 1.0358,
             "drift_residual_m_s": [
@@ -981,7 +1176,8 @@
             "lead_s": 102.1,
             "baseline_error_m": 1007.7373,
             "position_only_error_m": 810.8021,
-            "updated_error_m": 807.163
+            "stage_reset_error_m": 807.163,
+            "updated_error_m": 219.5861
           },
           {
             "gate_m": 500.0,
@@ -992,8 +1188,8 @@
               997.3517
             ],
             "predicted_xy_m": [
-              269.8913,
-              740.2195
+              -289.1754,
+              1060.1067
             ],
             "sink_time_factor": 1.0384,
             "drift_residual_m_s": [
@@ -1004,7 +1200,8 @@
             "lead_s": 81.9,
             "baseline_error_m": 1007.7373,
             "position_only_error_m": 747.5721,
-            "updated_error_m": 741.3996
+            "stage_reset_error_m": 741.3996,
+            "updated_error_m": 97.2852
           }
         ],
         "landing_region": {
@@ -1050,6 +1247,45 @@
       },
       "weather": "ERA5 reanalysis, no pad observation",
       "before_pad_blend_error_m": null,
+      "gate_sweep_without_surface_proxy": [
+        {
+          "gate_m": 1000.0,
+          "observed_height_m": 999.2628,
+          "reset_m": 302.6404,
+          "updated_m": 302.6404,
+          "post_open_drift": false,
+          "next_height_m": 899.169,
+          "next_reset_m": 75.9486,
+          "next_updated_m": 75.9486
+        },
+        {
+          "gate_m": 900.0,
+          "observed_height_m": 899.169,
+          "reset_m": 399.1849,
+          "updated_m": 399.1849,
+          "post_open_drift": false,
+          "next_height_m": 798.5945,
+          "next_reset_m": 145.2239,
+          "next_updated_m": 145.2239
+        },
+        {
+          "gate_m": 800.0,
+          "observed_height_m": 798.5945,
+          "reset_m": 84.5861,
+          "updated_m": 84.5861,
+          "post_open_drift": false,
+          "next_height_m": 697.3804,
+          "next_reset_m": 74.2709,
+          "next_updated_m": 74.2709
+        },
+        {
+          "gate_m": 700.0,
+          "observed_height_m": 699.9937,
+          "reset_m": 71.0237,
+          "updated_m": 71.0237,
+          "post_open_drift": false
+        }
+      ],
       "reference": "barometric",
       "status": "partial",
       "last_fix_s": 609.11,
@@ -1068,6 +1304,7 @@
         6446.0001,
         5073.7929
       ],
+      "latest_uses_post_open_drift": false,
       "apogee_error_xy_m": 665.9289,
       "gaps": 1,
       "rejected_fixes": 0,
@@ -1381,6 +1618,7 @@
           "lead_s": 83.6,
           "baseline_error_m": 2602.8914,
           "position_only_error_m": 137.8763,
+          "stage_reset_error_m": null,
           "updated_error_m": 302.6404
         }
       ]
@@ -1394,6 +1632,53 @@
       },
       "weather": "ERA5 reanalysis, no pad observation",
       "before_pad_blend_error_m": null,
+      "gate_sweep_without_surface_proxy": [
+        {
+          "gate_m": 1000.0,
+          "observed_height_m": 976.884,
+          "reset_m": 178.1746,
+          "updated_m": 178.1746,
+          "post_open_drift": false
+        },
+        {
+          "gate_m": 900.0,
+          "observed_height_m": 881.4816,
+          "reset_m": 166.3153,
+          "updated_m": 166.3153,
+          "post_open_drift": false
+        },
+        {
+          "gate_m": 800.0,
+          "observed_height_m": 784.5552,
+          "reset_m": 136.7915,
+          "updated_m": 136.7915,
+          "post_open_drift": false
+        },
+        {
+          "gate_m": 700.0,
+          "observed_height_m": 689.4576,
+          "reset_m": 100.3522,
+          "updated_m": 100.3522,
+          "post_open_drift": false
+        },
+        {
+          "gate_m": 600.0,
+          "observed_height_m": 595.2744,
+          "reset_m": 61.3264,
+          "updated_m": 61.3264,
+          "post_open_drift": false,
+          "next_height_m": 494.9952,
+          "next_reset_m": 21.0435,
+          "next_updated_m": 21.0435
+        },
+        {
+          "gate_m": 500.0,
+          "observed_height_m": 494.9952,
+          "reset_m": 23.3248,
+          "updated_m": 23.3248,
+          "post_open_drift": false
+        }
+      ],
       "reference": "geometric",
       "status": "partial",
       "last_fix_s": 148.401,
@@ -1412,6 +1697,7 @@
         1584.2655,
         216.2017
       ],
+      "latest_uses_post_open_drift": false,
       "apogee_error_xy_m": 780.1544,
       "gaps": 0,
       "rejected_fixes": 0,
@@ -1720,6 +2006,7 @@
           "lead_s": 26.0,
           "baseline_error_m": 1138.0343,
           "position_only_error_m": 153.4983,
+          "stage_reset_error_m": null,
           "updated_error_m": 178.1746
         },
         {
@@ -1743,6 +2030,7 @@
           "lead_s": 6.0,
           "baseline_error_m": 1138.0343,
           "position_only_error_m": 53.6005,
+          "stage_reset_error_m": null,
           "updated_error_m": 23.3248
         }
       ]

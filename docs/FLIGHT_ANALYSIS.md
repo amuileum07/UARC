@@ -153,9 +153,19 @@ Test the estimate on another flight. A comparison on the same log is in-sample.
 The report scores inferred touchdown only near stationary ground contact.
 For incomplete tracks the nominal and updated positions are scored at the
 last observed height. The separate last-fix projection has no touchdown score.
-The replay uses position and local drift up to each update. Terrain runs
-can compare against observed ground elevation but skip translated recovery
-paths, which would require a new terrain intersection. See the
+The replay uses position and local drift up to each update. At or below 1,000 m
+it checks two consecutive 15 s GPS windows before carrying horizontal drift
+across a canopy opening. Both windows must show larger velocity errors from
+the model than from assuming zero drift. The prior window must predict the
+second better than the model, and the simulated lower layer must also disagree
+with the recent track. A qualifying estimate stays available for less than
+15 s through the transition, subject to direction and data gap checks. Its
+weight decays with time and height loss, and the new canopy keeps its own
+sink rate. When this changes a score, the table also shows the error from
+resetting drift at deployment. Check both values for regressions.
+
+Terrain runs can compare against observed ground elevation but skip translated
+recovery paths, which would require a new terrain intersection. See the
 [benchmark and quality limits](RECOVERY_VALIDATION_KO.md).
 
 Optional `environment.pad_wind` corrects the two profile components to

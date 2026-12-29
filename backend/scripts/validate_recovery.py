@@ -14,13 +14,23 @@ import numpy as np
 from app.schemas import SimulationConfig
 from app.simulation.engine import build_environment
 from app.simulation.monte_carlo import run_monte_carlo
-from app.simulation.recovery import MEMORY_M, MEMORY_S, UPDATE_GATES_M
+from app.simulation.recovery import (
+    MEMORY_M,
+    MEMORY_S,
+    UPDATE_GATES_M,
+    WINDOW_S,
+    _at,
+    _clean,
+    assess_recovery,
+    score_updates,
+    update_descent,
+)
 from scripts.validate_team_flights import (
     ASSUMED,
     FLIGHTS,
     SPREAD,
     configuration,
-    recovery_result,
+    recovery_model,
     recovery_track,
 )
 
@@ -101,6 +111,59 @@ def score_region(config: SimulationConfig, trials: int, target: tuple[float, flo
     }
 
 
+def check_other_heights(model, track, report):
+    """Sensitivity check on the same traces, never additional independent flights."""
+    if report.target_xy_m is None:
+        return []
+    peak = max(track.heights, key=lambda p: p[1])[0]
+    fixes, _, _ = _clean(track, peak)
+    height = (
+        model.path[0, 0] if report.landing_error_m is not None else report.last_height_m
+    )
+    scores = score_updates(
+        model,
+        fixes,
+        peak,
+        np.array(report.target_xy_m),
+        height,
+        gates=tuple(range(int(max(UPDATE_GATES_M)), 0, -100)),
+    )
+    rows = []
+    for u in scores:
+        row = {
+            "gate_m": u.gate_m,
+            "observed_height_m": u.observed_height_m,
+            "reset_m": reset_error(u.model_dump()),
+            "updated_m": u.updated_error_m,
+            "post_open_drift": u.stage_reset_error_m is not None,
+        }
+        # Also report short-range regressions that a landing score can obscure.
+        i = np.searchsorted(fixes[:, 0], u.observation_s)
+        passed = np.flatnonzero(fixes[i:, 1] <= u.observed_height_m - 100)
+        if len(passed):
+            _, h, x, y = fixes[i + passed[0]]
+            if h >= height and u.observed_height_m - h <= 115:
+                forecast = update_descent(model, fixes[: i + 1])
+                original = forecast.reset_path
+                if original is None:
+                    original = forecast.path
+                row.update(
+                    next_height_m=h,
+                    next_reset_m=hypot(*(_at(original, h) - [x, y])),
+                    next_updated_m=hypot(*(_at(forecast.path, h) - [x, y])),
+                )
+        rows.append(row)
+    return rows
+
+
+def reset_error(update):
+    return (
+        update["updated_error_m"]
+        if update["stage_reset_error_m"] is None
+        else update["stage_reset_error_m"]
+    )
+
+
 def audit_recovery(name: str, *, data: Path, trials: int):
     warnings.filterwarnings("ignore")
     case = FLIGHTS[name]
@@ -116,11 +179,12 @@ def audit_recovery(name: str, *, data: Path, trials: int):
     else:
         sources[case["weather"]] = data / "weather" / case["weather"]
     reference = cfg
-    before = recovery_result(reference, track)
+    model = recovery_model(reference, track)
+    before = assess_recovery(track, model)
     after = before
     if name == "Prometheus":
         cfg = prometheus(cfg, local=True)
-        after = recovery_result(cfg, track)
+        after = assess_recovery(track, recovery_model(cfg, track))
     item = {
         "rocket": name,
         "sha256": {
@@ -131,6 +195,7 @@ def audit_recovery(name: str, *, data: Path, trials: int):
         if name == "Prometheus"
         else "ERA5 reanalysis, no pad observation",
         "before_pad_blend_error_m": before.landing_error_m,
+        "gate_sweep_without_surface_proxy": check_other_heights(model, track, before),
         **after.model_dump(mode="json"),
     }
     if name == "Prometheus":
@@ -185,16 +250,17 @@ def main():
     comparisons = []
     for gate in UPDATE_GATES_M:
         for use_proxy in (False, True):
-            scores = [
-                u
+            selected = [
+                (row, u)
                 for row in paired
                 for u in (row if use_proxy else row.get("without_surface_proxy", row))[
                     "updates"
                 ]
                 if u["gate_m"] == gate
             ]
-            if not scores:
+            if not selected:
                 continue
+            scores = [u for _, u in selected]
             nominal, anchored, updated = [
                 float(np.mean([u[k] for u in scores]))
                 for k in (
@@ -203,6 +269,15 @@ def main():
                     "updated_error_m",
                 )
             ]
+            reset = float(np.mean([reset_error(u) for u in scores]))
+            stationary = float(
+                np.mean(
+                    [
+                        hypot(*(np.array(row["target_xy_m"]) - u["observed_xy_m"]))
+                        for row, u in selected
+                    ]
+                )
+            )
             comparisons.append(
                 {
                     "gate_m": gate,
@@ -210,7 +285,12 @@ def main():
                     "n": len(scores),
                     "mean_baseline_m": nominal,
                     "mean_position_only_m": anchored,
+                    "mean_stationary_m": stationary,
+                    "mean_stage_reset_m": reset,
                     "mean_updated_m": updated,
+                    "reduction_vs_stage_reset_percent": 100 * (1 - updated / reset)
+                    if reset
+                    else None,
                     "reduction_percent": 100 * (1 - updated / nominal)
                     if nominal
                     else None,
@@ -218,6 +298,7 @@ def main():
             )
     report = {
         "update_gates_m": UPDATE_GATES_M,
+        "drift_window_s": WINDOW_S,
         "memory_s": MEMORY_S,
         "memory_m": MEMORY_M,
         "paired_replay": comparisons,

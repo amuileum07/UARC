@@ -31,9 +31,12 @@ from app.simulation.engine import (
 from app.simulation.jobs import JobManager
 from app.simulation.monte_carlo import landing_region, run_monte_carlo, sample_inputs
 from app.simulation.recovery import (
+    MEMORY_M,
+    MEMORY_S,
     Descent,
     Stage,
     assess_recovery,
+    score_updates,
     simulated_descent,
     update_descent,
 )
@@ -171,6 +174,81 @@ class RecoveryTests(unittest.TestCase):
         self.assertIsNone(
             update_descent(nominal(), np.array([[2.0, 1300.0, 1.0, 3.0]]))
         )
+
+    def test_post_open_drift_fades_from_fix_and_resets_sink_time(self):
+        # Descend at half the simulated speed, west against an easterly track.
+        t = np.arange(121.0)
+        prefix = np.column_stack([t, 1200 - 5 * t, -2 * t, t])
+        forecast = update_descent(nominal(), prefix)
+        self.assertEqual(forecast.time_factor, 2.0)
+        self.assertIsNotNone(forecast.reset_path)
+        before = forecast.path[:, 0] >= 500
+        np.testing.assert_array_equal(
+            forecast.path[before], forecast.reset_path[before]
+        )
+        after = forecast.path[~before]
+        opening = forecast.path[before][0, 1:]
+        # 100 m to the next opening takes 20 s. The next 20 m takes 2 s,
+        # with drift evaluated halfway into that step, 110 m below the fix.
+        expected = np.array([-2.0, 1.0]) * 2 * np.exp(-21 / MEMORY_S - 110 / MEMORY_M)
+        np.testing.assert_allclose(after[-1, 1:] - opening, expected)
+        self.assertLess(abs(after[0, 1] - after[1, 1]), abs(expected[0]))
+        self.assertAlmostEqual(forecast.reset_path[0, 1], opening[0] + 100)
+
+    def test_post_open_drift_needs_consistent_evidence_and_conflicting_layer(self):
+        model = nominal()
+        t = np.arange(61.0)
+        west = np.column_stack([t, 1200 - 10 * t, -2 * t, 0 * t])
+        self.assertIsNotNone(update_descent(model, west).reset_path)
+        gap = west[(t < 35) | (t > 40)]
+        reversal = west.copy()
+        reversal[:, 2:] = np.column_stack([0 * t, np.abs(t - 45)])
+        matching = west.copy()
+        matching[:, 2] *= -1
+        for rows in (west[-30:], west[:34], gap, reversal, matching):
+            self.assertIsNone(update_descent(model, rows).reset_path)
+        # Keep a forecast wind reversal that matches the observed westward drift.
+        shear = model.path.copy()
+        shear[:, 2] -= 4 * np.maximum(0, shear[:, 1] - 70)
+        self.assertIsNone(update_descent(replace(model, path=shear), west).reset_path)
+        self.assertIsNone(
+            update_descent(replace(model, stages=model.stages[:1]), west).reset_path
+        )
+
+    def test_post_open_estimate_ages_through_transition_and_expires(self):
+        t = np.arange(86.0)
+        fixes = np.column_stack([t, 1200 - 10 * t, -2 * t, 0 * t])
+        recent = fixes[:74].copy()
+        pred = update_descent(nominal(), recent)
+        self.assertIsNotNone(pred.reset_path)
+        # Last stable estimate at t=69. At t=73 it is already 4 s / 40 m old.
+        first_step = pred.path[-2, 1] - pred.path[-1, 1]
+        self.assertAlmostEqual(first_step, -4 * np.exp(-5 / MEMORY_S - 50 / MEMORY_M))
+        self.assertIsNone(update_descent(nominal(), fixes).reset_path)
+        gap = np.vstack([recent[:70], recent[-1]])
+        self.assertIsNone(update_descent(nominal(), gap).reset_path)
+        recent[70:, 2] += 20 * np.arange(1, 5)
+        self.assertIsNone(update_descent(nominal(), recent).reset_path)
+
+    def test_post_open_correction_is_causal_and_only_scored_below_opening(self):
+        t = np.arange(121.0)
+        fixes = np.column_stack([t, 1200 - 10 * t, -2 * t, 0 * t])
+
+        def replay(data):
+            return score_updates(
+                nominal(), data, 0, data[-1, 2:], data[-1, 1], gates=(600.0,)
+            )[0]
+
+        self.assertIsNone(replay(fixes[:71]).stage_reset_error_m)
+        first = replay(fixes)
+        self.assertLess(first.updated_error_m, first.stage_reset_error_m)
+        fixes[61:, 2] += 4 * (t[61:] - 60)
+        second = replay(fixes)
+        self.assertEqual(first.predicted_xy_m, second.predicted_xy_m)
+        self.assertGreater(second.updated_error_m, second.stage_reset_error_m)
+        record = observations(end=60)
+        record.fixes = [(t, -x, y) for t, x, y in record.fixes]
+        self.assertTrue(assess_recovery(record, nominal()).latest_uses_post_open_drift)
 
     def test_import_units_events_and_unknown_columns(self):
         with tempfile.TemporaryDirectory() as root:

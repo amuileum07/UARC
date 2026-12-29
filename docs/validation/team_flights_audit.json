@@ -300,6 +300,7 @@
         "landing_error_m": 191.18340656963275,
         "same_height_error_m": null,
         "latest_landing_xy_m": null,
+        "latest_uses_post_open_drift": false,
         "apogee_error_xy_m": null,
         "gaps": 5,
         "rejected_fixes": 36
@@ -365,6 +366,7 @@
           6446.000053432784,
           5073.792856655068
         ],
+        "latest_uses_post_open_drift": false,
         "apogee_error_xy_m": 665.9289397214617,
         "gaps": 1,
         "rejected_fixes": 0
@@ -472,6 +474,7 @@
           1584.2655412383442,
           216.20171843508965
         ],
+        "latest_uses_post_open_drift": false,
         "apogee_error_xy_m": 780.1544082239725,
         "gaps": 0,
         "rejected_fixes": 0

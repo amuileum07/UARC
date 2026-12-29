@@ -1040,6 +1040,7 @@ export type RecoveryReport = {
   landing_error_m: number | null;
   same_height_error_m: number | null;
   latest_landing_xy_m: [number, number] | null;
+  latest_uses_post_open_drift?: boolean;
   apogee_error_xy_m: number | null;
   gaps: number;
   rejected_fixes: number;
@@ -1076,6 +1077,7 @@ export type RecoveryUpdate = {
   lead_s: number;
   baseline_error_m: number;
   position_only_error_m: number;
+  stage_reset_error_m?: number | null;
   updated_error_m: number;
 };
 

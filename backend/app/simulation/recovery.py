@@ -25,6 +25,7 @@ UPDATE_GATES_M = (1000.0, 500.0)
 MEMORY_S = 60.0
 MEMORY_M = 300.0
 MAX_GAP_S = 3.0
+WINDOW_S = 15.0
 
 
 def _at(rows: np.ndarray, x: float) -> np.ndarray | None:
@@ -295,10 +296,93 @@ class Prediction:
     path: np.ndarray
     time_factor: float
     residual: tuple[float, float]
+    # Counterfactual with the usual return to model drift at the next opening.
+    reset_path: np.ndarray | None = None
+
+
+def _drift_observation(
+    model: Descent, prefix: np.ndarray, stage: int, opening: float
+) -> np.ndarray | None:
+    """Check two adjacent GPS windows before overriding a canopy drift reset."""
+    now = prefix[-1, 0]
+    first = now - 2 * WINDOW_S
+    if prefix[0, 0] > first:
+        return None
+    rows = prefix[np.searchsorted(prefix[:, 0], first) :]
+    mid = np.searchsorted(rows[:, 0], now - WINDOW_S)
+    velocities = []
+    for window in (rows[: mid + 1], rows[mid:]):
+        h1, h2 = window[0, 1], window[-1, 1]
+        a, b = _at(model.path, h1), _at(model.path, h2)
+        if (
+            h1 - h2 < 15
+            or a is None
+            or b is None
+            or a[0] < model.stages[stage].opened + 5
+            or b[0] <= a[0]
+        ):
+            return None
+        # Fit both horizontal components against the actual sampling times.
+        t = window[:, 0] - window[:, 0].mean()
+        v = t @ window[:, 2:] / (t @ t)
+        simulated = (b[1:] - a[1:]) / (b[0] - a[0])
+        # In both windows the simulation must be worse than zero drift.
+        if hypot(*(v - simulated)) <= hypot(*v):
+            return None
+        velocities.append(v)
+
+    previous, current = velocities
+    if previous @ current <= 0 or hypot(*(current - previous)) >= hypot(
+        *(current - simulated)
+    ):
+        return None
+    # Keep a different lower wind layer if it already agrees with the fixes.
+    at_open = _at(model.path[::-1, 1:], opening)
+    below = (model.path[0, 2:] - at_open) / (model.path[0, 1] - opening)
+    return current if hypot(*(current - below)) > hypot(*current) else None
+
+
+def _post_open_drift(
+    model: Descent, prefix: np.ndarray, stage: int
+) -> tuple[float, np.ndarray] | None:
+    """Keep a verified estimate for up to one window across the opening transient."""
+    now, height = prefix[-1, :2]
+    if stage < 0 or len(model.stages) < 2 or height > max(UPDATE_GATES_M):
+        return None
+    history = prefix[np.argmax(prefix[:, 1]) :]
+    cuts = np.flatnonzero(np.diff(history[:, 0]) > MAX_GAP_S)
+    if len(cuts):
+        history = history[cuts[-1] + 1 :]
+    times = history[:, 0]
+    if now - times[0] < 2 * WINDOW_S:
+        return None
+    motion = history[-1, 2:] - history[np.searchsorted(times, now - WINDOW_S), 2:]
+    # Reconstruct from the prefix alone. Check at most once per second so work
+    # stays bounded for dense logs, always starting at the latest fix.
+    ends = np.searchsorted(times, now - np.arange(WINDOW_S), side="right")
+    for end in np.unique(ends)[::-1]:
+        t, h = history[end - 1, :2]
+        if now - t >= WINDOW_S or not height <= h <= max(UPDATE_GATES_M):
+            continue
+        state = _at(model.path, h)
+        if state is None:
+            continue
+        source = model.stage(state[0])
+        if source < max(0, stage - 1) or source + 1 >= len(model.stages):
+            continue
+        opening = model.stages[source + 1].opened
+        if opening >= model.path[0, 1]:
+            continue
+        drift = _drift_observation(model, history[:end], source, opening)
+        if drift is not None and drift @ motion > 0:
+            return opening, drift * np.exp(
+                -(now - t) / MEMORY_S - (h - height) / MEMORY_M
+            )
+    return None
 
 
 def update_descent(model: Descent, prefix: np.ndarray) -> Prediction | None:
-    """Re-anchor, then update the current stage using only the last 15 s.
+    """Re-anchor, update the active canopy, and check drift across the next opening.
 
     Input columns are time, pad-relative altitude, east, north. No observation
     after the update is passed to this function. A shifted path cannot be used
@@ -314,7 +398,7 @@ def update_descent(model: Descent, prefix: np.ndarray) -> Prediction | None:
     factor = 1.0
     residual = np.zeros(2)
     if stage >= 0:
-        recent = prefix[prefix[:, 0] >= now - 15]
+        recent = prefix[prefix[:, 0] >= now - WINDOW_S]
         cuts = np.flatnonzero(np.diff(recent[:, 0]) > MAX_GAP_S)
         if len(cuts):
             recent = recent[cuts[-1] + 1 :]
@@ -350,18 +434,37 @@ def update_descent(model: Descent, prefix: np.ndarray) -> Prediction | None:
         np.diff(states[:, 1:], axis=0) * scales[:, None]
         + (active * dt * decay)[:, None] * residual
     )
-    pos = np.vstack([[x, y], [x, y] + np.cumsum(increments, axis=0)])
-    return Prediction(np.column_stack([levels, pos])[::-1], factor, tuple(residual))
+
+    def path(steps):
+        pos = np.vstack([[x, y], [x, y] + np.cumsum(steps, axis=0)])
+        return np.column_stack([levels, pos])[::-1]
+
+    reset_path = None
+    correction = _post_open_drift(model, prefix, stage)
+    if correction is not None:
+        opening, drift = correction
+        reset_path = path(increments)
+        # Only carry horizontal motion. The new canopy keeps its own sink
+        # time. Memory fades from the fix, without restarting at opening.
+        after = states[:-1, 0] >= opening - 1e-6
+        increments[after] = (dt[after] * decay[after])[:, None] * drift
+    return Prediction(path(increments), factor, tuple(residual), reset_path)
 
 
 def score_updates(
-    model: Descent, fixes: np.ndarray, peak: float, target: np.ndarray, height: float
+    model: Descent,
+    fixes: np.ndarray,
+    peak: float,
+    target: np.ndarray,
+    height: float,
+    *,
+    gates: tuple[float, ...] = UPDATE_GATES_M,
 ) -> list[RecoveryUpdate]:
     result = []
     base = _at(model.path, height)
     if base is None:
         return result
-    for gate in UPDATE_GATES_M:
+    for gate in gates:
         passed = np.flatnonzero((fixes[:, 0] > peak) & (fixes[:, 1] <= gate))
         if not len(passed):
             continue
@@ -374,6 +477,11 @@ def score_updates(
             continue
         start = _at(model.path, h)
         forecast = _at(prediction.path, height)
+        reset_error = None
+        if prediction.reset_path is not None:
+            reset = _at(prediction.reset_path, height)
+            if not np.array_equal(reset, forecast):
+                reset_error = hypot(*(target - reset))
         result.append(
             RecoveryUpdate(
                 gate_m=gate,
@@ -387,6 +495,7 @@ def score_updates(
                 lead_s=fixes[-1, 0] - time,
                 baseline_error_m=hypot(*(target - base[1:])),
                 position_only_error_m=hypot(*(target - base[1:] - [x, y] + start[1:])),
+                stage_reset_error_m=reset_error,
                 updated_error_m=hypot(*(target - forecast)),
             )
         )
@@ -405,6 +514,7 @@ def assess_recovery(
     status = "no_fix"
     last = height = prediction = target = landing = matched = latest = None
     updates = []
+    latest_drift = False
     if len(fixes) and fixes[-1, 0] > peak:
         last, height = fixes[-1, :2]
         contact = _contact(fixes, peak, ground_m) if ground_m is not None else None
@@ -413,6 +523,7 @@ def assess_recovery(
             live = update_descent(model, fixes)
             if live is not None:
                 latest = tuple(live.path[0, 1:])
+                latest_drift = live.reset_path is not None
         target = contact if contact is not None else fixes[-1, 2:]
         z = model.path[0, 0] if contact is not None else height
         state = _at(model.path, z)
@@ -433,6 +544,7 @@ def assess_recovery(
         landing_error_m=landing,
         same_height_error_m=matched,
         latest_landing_xy_m=latest,
+        latest_uses_post_open_drift=latest_drift,
         apogee_error_xy_m=None
         if peak_xy is None
         else hypot(*(peak_xy - model.path[-1, 2:])),

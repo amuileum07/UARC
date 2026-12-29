@@ -74,6 +74,8 @@ class RecoveryUpdate(EngineConfig):
     lead_s: Positive
     baseline_error_m: NonNegative
     position_only_error_m: NonNegative
+    # Present only if GPS drift changed the forecast after a canopy opened.
+    stage_reset_error_m: NonNegative | None = None
     updated_error_m: NonNegative
 
 
@@ -87,6 +89,7 @@ class RecoveryReport(EngineConfig):
     landing_error_m: NonNegative | None
     same_height_error_m: NonNegative | None
     latest_landing_xy_m: Position | None
+    latest_uses_post_open_drift: bool = False
     apogee_error_xy_m: NonNegative | None
     gaps: int
     rejected_fixes: int

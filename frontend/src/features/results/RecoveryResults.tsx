@@ -97,6 +97,9 @@ export function RecoveryResults({
             value(r.latest_landing_xy_m[0]),
             value(r.latest_landing_xy_m[1]),
           )}
+          {r.latest_uses_post_open_drift && (
+            <small> · {t("낙하산 전개 후에도 GPS 이동 반영")}</small>
+          )}
         </p>
       )}
       {r.updates.length > 0 && (
@@ -125,7 +128,17 @@ export function RecoveryResults({
                     <td>{value(u.lead_s)}</td>
                     <td>{value(u.baseline_error_m)}</td>
                     <td>{value(u.position_only_error_m)}</td>
-                    <td>{value(u.updated_error_m)}</td>
+                    <td>
+                      {value(u.updated_error_m)}
+                      {u.stage_reset_error_m != null && (
+                        <div className="caption">
+                          {t(
+                            "전개 시 초기화하면 {0} m",
+                            value(u.stage_reset_error_m),
+                          )}
+                        </div>
+                      )}
+                    </td>
                     <td>{u.predicted_xy_m.map((x) => value(x)).join(", ")}</td>
                   </tr>
                 ))}
@@ -135,6 +148,14 @@ export function RecoveryResults({
           <p className="caption">
             {t(
               "각 고도까지의 기록만 사용한 사후 재생입니다. 발사 전 예측과 구분하세요.",
+            )}
+            {r.updates.some((u) => u.stage_reset_error_m != null) && (
+              <>
+                {" "}
+                {t(
+                  "연속된 두 구간에서 계산과 GPS 이동이 크게 달라 낙하산 전개 후에도 GPS 이동을 반영했습니다. 시간과 하강 거리에 따라 반영 비율을 줄입니다.",
+                )}
+              </>
             )}
           </p>
         </>

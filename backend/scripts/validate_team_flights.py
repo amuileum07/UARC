@@ -624,13 +624,13 @@ def recovery_track(name, data: Path):
     return recovery_record(table(data / "rockets" / path, (time, height), scale), fixes)
 
 
-def recovery_result(config, track):
+def recovery_model(config, track):
     rocket, environment = build_simulation(config)
     flight = run_simulation(rocket, environment, config.flight)
     model = simulated_descent(flight, track.reference)
     if model is None or not model.landed:
         raise ValueError("Recovery assessment needs a complete simulated descent.")
-    return assess_recovery(track, model)
+    return model
 
 
 def percent(value, reference):
@@ -678,7 +678,8 @@ def audit(name, data: Path, trials: int):
     # Prometheus uses a separate sounding in validate_recovery.py.
     if "gnss" in flight and "air" not in flight:
         config = configuration(flight, data, cases["nominal"], descend=True)
-        report = recovery_result(config, recovery_track(name, data))
+        track = recovery_track(name, data)
+        report = assess_recovery(track, recovery_model(config, track))
         row["recovery"] = report.model_dump(
             mode="json", exclude={"bands", "updates", "stages"}
         )
