@@ -8,5 +8,6 @@
 *.stl binary
 *.tif binary
 *.tiff binary
+*.webp binary
 *.xlsx binary
 *.zip binary
