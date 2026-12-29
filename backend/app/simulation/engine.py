@@ -1,7 +1,7 @@
 """Assemble validated RocketPy inputs and compute flights without HTTP or storage."""
 
 from collections.abc import Sequence
-from copy import deepcopy
+from copy import copy, deepcopy
 from math import (
     atan2,
     ceil,
@@ -142,6 +142,21 @@ def _level_below(level: WeatherLevel, environment: Environment) -> WeatherLevel:
     )
 
 
+def _wind_layers(
+    env: Environment, low: tuple[float, float], high: tuple[float, float], height: float
+) -> None:
+    """Blend offsets relative to launch altitude. RocketPy passes ASL metres."""
+
+    def component(bottom: float, top: float):
+        def offset(z):
+            fraction = min(1.0, max(0.0, (z - env.elevation) / height))
+            return bottom + fraction * (top - bottom)
+
+        return offset
+
+    env.add_wind_gust(component(low[0], high[0]), component(low[1], high[1]))
+
+
 def build_environment(config: EnvironmentConfig) -> Environment:
     """Create the selected atmosphere; weather/file errors propagate to the caller."""
     if config.elevation_mode == "terrain":
@@ -198,6 +213,14 @@ def build_environment(config: EnvironmentConfig) -> Environment:
         )
     if config.atmosphere_type == "ensemble":
         env.select_ensemble_member(config.ensemble_member)
+    if local := config.pad_wind:
+        correction = (
+            local.east_m_s - float(env.wind_velocity_x(env.elevation)),
+            local.north_m_s - float(env.wind_velocity_y(env.elevation)),
+        )
+        _wind_layers(env, correction, (0.0, 0.0), local.blend_height_m)
+        if local.change_east_m_s or local.change_north_m_s:
+            env.uarc_pad_trend = local
     env.uarc_ground = (
         GroundSurface(config) if config.terrain_mode == "terrain" else None
     )
@@ -453,6 +476,42 @@ def sensor_readings(flight: Flight, suite: SensorSuite) -> dict[SensorKind, np.n
     return readings
 
 
+def _recovery_wind(
+    base: type[Flight], env: Environment
+) -> tuple[type[Flight], Environment]:
+    """Evaluate the optional low-level trend at the solver's actual time.
+
+    RocketPy 1.13 wind functions receive ASL height only. The scoped fraction
+    is local to one flight, including solver retries and post-processing.
+    """
+    trend = env.uarc_pad_trend
+    air = copy(env)
+    fraction = 0.0
+
+    def offset(change: float):
+        def value(z):
+            weight = min(1.0, max(0.0, 1 - (z - air.elevation) / trend.blend_height_m))
+            return weight * change * fraction
+
+        return value
+
+    air.add_wind_gust(offset(trend.change_east_m_s), offset(trend.change_north_m_s))
+
+    class RecoveryWindFlight(base):
+        def u_dot_parachute(self, t, u, post_processing=False):
+            nonlocal fraction
+            signal, chute = self.parachute_events[0]
+            fraction = min(
+                1.0, max(0.0, (t - signal - chute.lag) / trend.change_duration_s)
+            )
+            try:
+                return super().u_dot_parachute(t, u, post_processing)
+            finally:
+                fraction = 0.0
+
+    return RecoveryWindFlight, air
+
+
 def run_simulation(
     rocket: Rocket,
     environment: Environment,
@@ -477,6 +536,8 @@ def run_simulation(
 
         flight_type = TerrainFlight
         extra["ground"] = ground
+    if hasattr(environment, "uarc_pad_trend"):
+        flight_type, environment = _recovery_wind(flight_type, environment)
     if bench is not None:
         from app.avionics.nodes import bench_flight
 
@@ -700,21 +761,20 @@ def _scale_thrust(config: MotorConfig, factor: float) -> MotorConfig:
 
 
 def sample_parachutes(body: RocketConfig, draw: MonteCarloDraw) -> RocketConfig:
-    """Apply one canopy drag factor and delay, and drop canopies that never fired."""
-    return body.model_copy(
-        update={
-            "parachutes": [
-                parachute.model_copy(
-                    update={
-                        "cd_s": parachute.cd_s * draw.parachute_drag_factor,
-                        "lag": max(0.0, parachute.lag + draw.parachute_delay_offset_s),
-                    }
-                )
-                for position, parachute in enumerate(body.parachutes, 1)
-                if position not in draw.unopened_parachutes
-            ]
-        }
-    )
+    """Shared by default. Independent draws follow the original design order."""
+    canopies = []
+    for i, chute in enumerate(body.parachutes):
+        if i + 1 in draw.unopened_parachutes:
+            continue
+        factor, delay = draw.parachute_drag_factor, draw.parachute_delay_offset_s
+        if i and draw.extra_parachutes:
+            factor, delay = draw.extra_parachutes[i - 1]
+        canopies.append(
+            chute.model_copy(
+                update={"cd_s": chute.cd_s * factor, "lag": max(0.0, chute.lag + delay)}
+            )
+        )
+    return body.model_copy(update={"parachutes": canopies})
 
 
 def build_simulation(
@@ -754,6 +814,16 @@ def build_simulation(
         rocket.power_off_drag_7d *= drag_factor
         rocket.power_on_drag_7d *= drag_factor
     environment = build_environment(config.environment)
-    if draw is not None and (draw.wind_east_offset_m_s or draw.wind_north_offset_m_s):
+    if draw is not None and draw.upper_wind_offset_m_s is not None:
+        settings = config.flight.monte_carlo
+        if settings is None or not settings.wind_transition_m:
+            raise ValueError("Layered wind needs a transition height.")
+        _wind_layers(
+            environment,
+            (draw.wind_east_offset_m_s, draw.wind_north_offset_m_s),
+            draw.upper_wind_offset_m_s,
+            settings.wind_transition_m,
+        )
+    elif draw is not None and (draw.wind_east_offset_m_s or draw.wind_north_offset_m_s):
         environment.add_wind_gust(draw.wind_east_offset_m_s, draw.wind_north_offset_m_s)
     return rocket, environment

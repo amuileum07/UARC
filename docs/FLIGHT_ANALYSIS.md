@@ -72,8 +72,8 @@ the next one.
    the climb after the fit.
 4. Choose **Apply these factors to the design**. Later flights multiply drag and thrust.
 
-The CSV needs the columns `time_s` and `altitude_m`; use `altitude_ft` for feet. Other
-columns are ignored. Heights come from a barometric altimeter zeroed on the pad, from
+The CSV needs `time_s` and either `altitude_m` or `altitude_ft`. Optional recovery
+columns are described below. Heights come from a barometric altimeter zeroed on the pad, from
 before launch until after apogee, at most 2 MiB. A running median over half a second
 removes single pressure spikes.
 
@@ -134,6 +134,37 @@ motor ejection, open circuits, battery protection, current limits of the switch,
 of the flight computer and a charge that fails to burn are not modelled. Test the real
 circuit on the ground.
 
+## Recovery records and local wind
+
+For descent results keep the record running through touchdown and turn off
+termination at apogee. Add east_m and north_m in metres from the launch pad or
+latitude_deg and longitude_deg with a valid fix on the pad. Leave both cells
+blank during GNSS outages. Altimeter and position samples use the same clock.
+The design stores a thinned track, including location information. Review it
+before sharing a design. The import retains up to 12,000 samples per channel.
+
+Enter a canopy name once in `chute_signal` and once in `chute_open` on the rows
+of the trigger and full opening. Both are optional. The optional
+`descent_mass_kg` gives one suspended mass. The comparison defaults to RocketPy
+dry mass. The estimated drag area assumes settled descent over at least two
+100 m bands. Review it before explicitly applying it to the matching canopy.
+Test the estimate on another flight. A comparison on the same log is in-sample.
+
+The report scores inferred touchdown only near stationary ground contact.
+For incomplete tracks the nominal and updated positions are scored at the
+last observed height. The separate last-fix projection has no touchdown score.
+The replay uses position and local drift up to each update. Terrain runs
+can compare against observed ground elevation but skip translated recovery
+paths, which would require a new terrain intersection. See the
+[benchmark and quality limits](RECOVERY_VALIDATION_KO.md).
+
+Optional `environment.pad_wind` corrects the two profile components to
+`east_m_s` and `north_m_s` at the pad. The additive correction tapers to
+zero at `blend_height_m` above launch. After the first canopy opens, optional
+`change_east_m_s` and `change_north_m_s` ramp linearly over `change_duration_s`
+and then hold with the same height taper. This is a prescribed scenario for
+the parachute dynamics. The stored reference profile stays at launch time.
+
 ## Monte Carlo trials
 
 The desktop app starts with the deviations used in the
@@ -149,18 +180,20 @@ each independent trial.
 | --- | --- |
 | `samples` | 2–500 additional flights. The nominal flight is excluded from all distributions. |
 | `seed` | Integer from 0 through 4294967295. The default is 0. |
-| `wind_east_std_m_s`, `wind_north_std_m_s` | Standard deviations of independent zero-mean normal wind offsets in m/s. Each offset applies at every altitude. |
+| `wind_east_std_m_s`, `wind_north_std_m_s` | Standard deviations of independent zero-mean normal wind offsets in m/s at launch height. |
+| `wind_transition_m`, `upper_wind_std_m_s` | At zero transition height use the original constant offsets. Otherwise blend linearly to independent east and north offsets of the upper spread above this height relative to launch. |
 | `mass_std_pct` | Relative standard deviation of airframe mass, 0–100%. Inertia scales by the same factor. Airframe CG and propellant mass stay fixed. |
 | `drag_std_pct` | Relative standard deviation of airframe Cd, 0–100%. One factor multiplies both powered and coasting drag, including automatic models. Parachutes have their own field. |
 | `thrust_std_pct` | Relative standard deviation of motor thrust, 0–100%. One factor scales the whole curve and the total impulse. Burn time and propellant mass stay fixed. |
 | `rail_angle_std_deg` | Standard deviation of the rail pointing error, 0–15°. It is applied independently about two perpendicular axes, so a vertical rail can lean in any direction. |
-| `parachute_drag_std_pct` | Relative standard deviation of parachute drag area, 0–100%. One factor applies to every parachute. |
-| `parachute_delay_std_s` | Standard deviation of the deployment delay in seconds, 0–60. One normal offset is added to the lag of every parachute. The resulting lag is never below zero. |
+| `parachute_drag_std_pct` | Relative standard deviation of parachute drag area, 0–100%. |
+| `parachute_delay_std_s` | Standard deviation of deployment delay in seconds, 0–60. The resulting lag is never below zero. |
+| `independent_parachutes` | Draw separate area and delay perturbations for each canopy in design order. Defaults to shared draws. |
 
 Omitted spreads are zero. Each mass, drag, thrust and parachute drag multiplier
 is lognormal with mean 1. For a fractional standard deviation `s`, the logarithm has variance
 `log(1 + s²)` and mean equal to minus half that variance. This keeps every
-factor positive. Wind offsets preserve the shape of the existing wind profile.
+factor positive. Separate RNG streams keep the original seed sequence stable.
 
 The thrust, rail and parachute draws use a separate random stream. Adding them
 does not change the wind, mass and drag draws of an existing seed. The rail
@@ -182,6 +215,12 @@ observed distributions. Each metric gives the count, mean, population standard
 deviation and linearly interpolated 5th, 50th and 95th percentiles. The
 percentiles describe the sampled inputs and model. They do not establish a
 flight safety boundary.
+
+With at least two paired impacts the report also gives 50%, 90% and 95%
+joint landing radii. The centre is the component-wise median. Each radius
+is the nearest-rank quantile of Euclidean distances from that same centre.
+Together the axes of two independent percentile intervals would have a
+different coverage. A track without inferred touchdown gets no coverage label.
 
 - Apogee is in metres above launch elevation. Landing X is east and Y is north
   of the launch point in metres. Distance is the horizontal distance from launch.

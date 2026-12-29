@@ -14,13 +14,12 @@ import statistics
 import warnings
 from concurrent.futures import ProcessPoolExecutor
 from functools import partial
-from math import cos, hypot, radians
 from pathlib import Path
 
 import numpy as np
 
 from app.aerodynamics import GUIDE_CD
-from app.importers.flight_record import climb_record
+from app.importers.flight_record import climb_record, recovery_record, relative_fixes
 from app.schemas import SimulationConfig
 from app.simulation.calibration import Climb
 from app.simulation.engine import (
@@ -30,6 +29,7 @@ from app.simulation.engine import (
     summarize_flight,
 )
 from app.simulation.monte_carlo import run_monte_carlo
+from app.simulation.recovery import assess_recovery, simulated_descent
 from scripts.validate_subsonic_drag import geometry
 
 # Fin thickness, edges, finish and buttons are rarely published. The nominal case was
@@ -607,17 +607,30 @@ def record(name, data: Path):
     return climb_record(rows[:, 0], rows[:, 1], Path(path).name, "0" * 64)
 
 
-def landing(name, data: Path):
-    source = FLIGHTS[name].get("gnss")
-    if not source:
-        return None
-    path, time, lat, lon, *_ = source
-    track = table(data / "rockets" / path, (time, lat, lon))
+def recovery_track(name, data: Path):
+    case = FLIGHTS[name]
+    path, time, lat, lon, *extra = case["gnss"]
+    columns = (time, lat, lon, extra[0]) if extra else (time, lat, lon)
+    track = table(data / "rockets" / path, columns)
     track = track[np.abs(track[:, 1]) > 1]
-    start = track[:5].mean(axis=0)
-    east = (track[:, 2] - start[2]) * 111320 * cos(radians(start[1]))
-    north = (track[:, 1] - start[1]) * 110950
-    return float(track[-1, 0]), float(east[-5:].mean()), float(north[-5:].mean())
+    fixes = relative_fixes(track[:, :3])
+    if name == "Juno III":
+        # Its barometer ends near apogee. GNSS records feet ASL.
+        height = (track[:, 3] - track[0, 3]) * extra[1]
+        return recovery_record(
+            np.column_stack([track[:, 0], height]), fixes, reference="geometric"
+        )
+    path, time, height, scale = case["record"]
+    return recovery_record(table(data / "rockets" / path, (time, height), scale), fixes)
+
+
+def recovery_result(config, track):
+    rocket, environment = build_simulation(config)
+    flight = run_simulation(rocket, environment, config.flight)
+    model = simulated_descent(flight, track.reference)
+    if model is None or not model.landed:
+        raise ValueError("Recovery assessment needs a complete simulated descent.")
+    return assess_recovery(track, model)
 
 
 def percent(value, reference):
@@ -662,21 +675,13 @@ def audit(name, data: Path, trials: int):
             "measured_true_height_m": round(official * scale),
             "inside": bool(spread.p05 <= official * scale <= spread.p95),
         }
-    # Without a wind record (Prometheus) the drift cannot be compared.
-    if landing(name, data) and "air" not in flight:
-        time, east, north = landing(name, data)
-        result = fly(name, data, cases["nominal"], descend=True)
-        dx, dy = result["impact_x_m"] - east, result["impact_y_m"] - north
-        row["recovery"] = {
-            "last_fix_s": round(time, 1),
-            "last_fix_east_north_m": [round(east), round(north)],
-            "landing_s": round(result["end_time_s"], 1),
-            "landing_east_north_m": [
-                round(result["impact_x_m"]),
-                round(result["impact_y_m"]),
-            ],
-            "distance_m": round(hypot(dx, dy)),
-        }
+    # Prometheus uses a separate sounding in validate_recovery.py.
+    if "gnss" in flight and "air" not in flight:
+        config = configuration(flight, data, cases["nominal"], descend=True)
+        report = recovery_result(config, recovery_track(name, data))
+        row["recovery"] = report.model_dump(
+            mode="json", exclude={"bands", "updates", "stages"}
+        )
     return row
 
 

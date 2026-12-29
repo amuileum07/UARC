@@ -1,4 +1,10 @@
 {
+  "비행 기록의 위도 또는 경도가 범위를 벗어났습니다.": "Invalid latitude or longitude in flight record.",
+  "east_m과 north_m 또는 latitude_deg와 longitude_deg 중 한 쌍만 사용하세요.": "Use one pair of east_m,north_m or latitude_deg,longitude_deg.",
+  "위치 한 점에 유한한 좌표 두 개가 필요합니다.": "A GNSS fix needs two finite coordinates.",
+  "낙하산별 신호 및 완전 전개 시각을 각각 한 번만 기록하세요.": "Log each parachute event only once.",
+  "한 기록에는 하강 질량을 한 가지 값으로 입력하세요.": "Specify one descent mass per record.",
+  "위경도 기록은 발사 전 위치가 필요합니다.": "Geographic coordinates need a valid prelaunch fix.",
   "라이브러리를 받지 못했습니다. {0}": "Could not download the library. {0}",
   "GitHub 저장소와 태그, 브랜치 또는 커밋을 확인하세요.": "Check the GitHub repository and the tag, branch or commit.",
   "SHA-256 불일치로 설치 또는 빌드를 중단했습니다.": "Stopped the installation or build because the SHA-256 does not match.",

@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 from pydantic import Field, ValidationInfo, field_validator, model_validator
 
 from .common import EngineConfig, NonNegative, Number, Positive
+from .recovery import LandingRegion, RecoveryRecord
 
 Seed = Annotated[int, Field(ge=0, le=2**32 - 1)]
 SampleCount = Annotated[int, Field(ge=2, le=500)]
@@ -124,6 +125,9 @@ class FlightRecord(EngineConfig):
         max_length=400
     )
     interval_s: Positive
+    recovery: RecoveryRecord | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
 
     @model_validator(mode="after")
     def rising_time(self):
@@ -185,6 +189,9 @@ class MonteCarloConfig(Dispersion):
     rail_angle_std_deg: Annotated[NonNegative, Field(le=15)] = 0.0
     parachute_drag_std_pct: Annotated[NonNegative, Field(le=100)] = 0.0
     parachute_delay_std_s: Annotated[NonNegative, Field(le=60)] = 0.0
+    independent_parachutes: bool = False
+    wind_transition_m: Annotated[NonNegative, Field(le=80000)] = 0.0
+    upper_wind_std_m_s: Annotated[NonNegative, Field(le=100)] = 0.0
     measurements: MeasurementEstimate | None = Field(
         default=None, exclude_if=lambda v: v is None
     )
@@ -206,6 +213,13 @@ class MonteCarloDraw(EngineConfig):
     # Positions in design order, from 1, whose igniter circuit had too little current.
     unopened_parachutes: list[Annotated[int, Field(ge=1)]] = Field(
         default_factory=list, exclude_if=lambda v: not v
+    )
+    upper_wind_offset_m_s: (
+        Annotated[tuple[Number, Number], Field(strict=False)] | None
+    ) = Field(default=None, exclude_if=lambda v: v is None)
+    # Subsequent canopies in design order. The first uses the two original fields.
+    extra_parachutes: list[Annotated[tuple[Positive, Number], Field(strict=False)]] = (
+        Field(default_factory=list, exclude_if=lambda v: not v)
     )
 
 
@@ -235,3 +249,6 @@ class MonteCarloReport(EngineConfig):
     impact_x_m: Distribution | None
     impact_y_m: Distribution | None
     impact_distance_m: Distribution | None
+    landing_region: LandingRegion | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )

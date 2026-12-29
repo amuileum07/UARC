@@ -71,6 +71,11 @@ def _solve(directory: Path) -> None:
     )
     from app.simulation.ignition import ignition_report
     from app.simulation.monte_carlo import run_monte_carlo
+    from app.simulation.recovery import (
+        assess_recovery,
+        observed_ground,
+        simulated_descent,
+    )
     from app.storage import atomic_json, save_result
 
     atomic_json(
@@ -98,6 +103,13 @@ def _solve(directory: Path) -> None:
     _write_stage(directory, "simulating")
     flight = run_simulation(rocket, environment, config.flight)
     summary = FlightSummary.model_validate(summarize_flight(flight))
+    if config.flight.record is not None and config.flight.record.recovery:
+        track = config.flight.record.recovery
+        descent = simulated_descent(flight, track.reference)
+        if descent is not None:
+            summary.recovery = assess_recovery(
+                track, descent, ground_m=observed_ground(flight, track)
+            )
     readings = {}
     if suite is not None:
         _write_stage(directory, "sensors")

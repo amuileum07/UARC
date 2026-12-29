@@ -285,17 +285,24 @@
         "inside": true
       },
       "recovery": {
-        "last_fix_s": 178.5,
-        "last_fix_east_north_m": [
-          408,
-          31
+        "reference": "barometric",
+        "status": "touchdown_inferred",
+        "last_fix_s": 178.49,
+        "last_height_m": -0.9709091186523438,
+        "target_xy_m": [
+          408.0226335868916,
+          31.74304962158203
         ],
-        "landing_s": 171.0,
-        "landing_east_north_m": [
-          571,
-          -68
+        "predicted_xy_m": [
+          571.1333438878044,
+          -67.9865404342344
         ],
-        "distance_m": 191
+        "landing_error_m": 191.18340656963275,
+        "same_height_error_m": null,
+        "latest_landing_xy_m": null,
+        "apogee_error_xy_m": null,
+        "gaps": 5,
+        "rejected_fixes": 36
       }
     },
     {
@@ -340,17 +347,27 @@
         "inside": true
       },
       "recovery": {
-        "last_fix_s": 609.1,
-        "last_fix_east_north_m": [
-          6441,
-          4173
+        "reference": "barometric",
+        "status": "partial",
+        "last_fix_s": 609.11,
+        "last_height_m": 612.0678100585938,
+        "target_xy_m": [
+          6442.716083163724,
+          4176.115608215332
         ],
-        "landing_s": 463.9,
-        "landing_east_north_m": [
-          5002,
-          2644
+        "predicted_xy_m": [
+          4939.061285103683,
+          2051.4825247803337
         ],
-        "distance_m": 2100
+        "landing_error_m": null,
+        "same_height_error_m": 2602.891371332175,
+        "latest_landing_xy_m": [
+          6446.000053432784,
+          5073.792856655068
+        ],
+        "apogee_error_xy_m": 665.9289397214617,
+        "gaps": 1,
+        "rejected_fixes": 0
       }
     },
     {
@@ -437,17 +454,27 @@
         "inside": false
       },
       "recovery": {
-        "last_fix_s": 148.4,
-        "last_fix_east_north_m": [
-          1463,
-          149
+        "reference": "geometric",
+        "status": "partial",
+        "last_fix_s": 148.401,
+        "last_height_m": 349.60560000000004,
+        "target_xy_m": [
+          1471.442259516182,
+          154.19830999981485
         ],
-        "landing_s": 142.6,
-        "landing_east_north_m": [
-          567,
-          -126
+        "predicted_xy_m": [
+          393.81262520959046,
+          -211.63834832223134
         ],
-        "distance_m": 937
+        "landing_error_m": null,
+        "same_height_error_m": 1138.0343093720855,
+        "latest_landing_xy_m": [
+          1584.2655412383442,
+          216.20171843508965
+        ],
+        "apogee_error_xy_m": 780.1544082239725,
+        "gaps": 0,
+        "rejected_fixes": 0
       }
     },
     {

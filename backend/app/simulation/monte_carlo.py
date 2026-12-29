@@ -1,7 +1,7 @@
 """Seeded dispersion analysis inside one supervised UARC run."""
 
 from collections.abc import Callable, Iterator
-from math import exp, hypot, log1p, sqrt
+from math import ceil, exp, hypot, log1p, sqrt
 
 import numpy as np
 
@@ -13,6 +13,7 @@ from app.schemas import (
     MonteCarloTrial,
     SimulationConfig,
 )
+from app.schemas.recovery import LandingRegion
 from app.simulation.engine import (
     build_simulation,
     run_simulation,
@@ -28,15 +29,34 @@ def _factor(std_pct: float, normal: float) -> float:
     return exp(sqrt(variance) * normal - variance / 2)
 
 
-def sample_inputs(settings: MonteCarloConfig) -> Iterator[MonteCarloDraw]:
+def sample_inputs(
+    settings: MonteCarloConfig, *, parachutes: int = 0
+) -> Iterator[MonteCarloDraw]:
     rng = np.random.default_rng(settings.seed)
     # A separate stream keeps wind, mass and drag draws of existing seeds unchanged.
     extra = np.random.default_rng((settings.seed, 1))
+    layers = np.random.default_rng((settings.seed, 2))
+    canopies = np.random.default_rng((settings.seed, 3))
     for trial in range(1, settings.samples + 1):
         east, north, mass, drag = rng.standard_normal(4)
         thrust, tilt, side, canopy, delay = extra.standard_normal(5)
+        upper = None
+        if settings.wind_transition_m:
+            upper = tuple(layers.standard_normal(2) * settings.upper_wind_std_m_s)
+        others = []
+        if settings.independent_parachutes:
+            for _ in range(1, parachutes):
+                area, lag = canopies.standard_normal(2)
+                others.append(
+                    (
+                        _factor(settings.parachute_drag_std_pct, area),
+                        float(lag * settings.parachute_delay_std_s),
+                    )
+                )
         yield MonteCarloDraw(
             trial=trial,
+            upper_wind_offset_m_s=upper,
+            extra_parachutes=others,
             recovery_seed=int(rng.integers(2**32)),
             wind_east_offset_m_s=float(east * settings.wind_east_std_m_s) + 0.0,
             wind_north_offset_m_s=float(north * settings.wind_north_std_m_s) + 0.0,
@@ -65,6 +85,23 @@ def _distribution(values: list[float]) -> Distribution | None:
     )
 
 
+def landing_region(impacts: list[tuple[float, float]]) -> LandingRegion | None:
+    """Joint containment, using nearest ranks on distances from the same centre."""
+    if len(impacts) < 2:
+        return None
+    xy = np.asarray(impacts)
+    center = np.median(xy, axis=0)
+    distances = np.sort(np.linalg.norm(xy - center, axis=1))
+    radii = [float(distances[ceil(len(xy) * p / 100) - 1]) for p in (50, 90, 95)]
+    return LandingRegion(
+        center_m=tuple(center),
+        count=len(xy),
+        radius50_m=radii[0],
+        radius90_m=radii[1],
+        radius95_m=radii[2],
+    )
+
+
 def summarize_trials(
     settings: MonteCarloConfig, trials: list[MonteCarloTrial]
 ) -> MonteCarloReport:
@@ -76,6 +113,7 @@ def summarize_trials(
         if t.impact_x_m is not None and t.impact_y_m is not None
     ]
     return MonteCarloReport(
+        landing_region=landing_region(impacts),
         settings=settings,
         trials=trials,
         apogee_agl_m=_distribution(apogees),
@@ -112,7 +150,7 @@ def run_monte_carlo(
     if settings is None:
         raise ValueError("Missing Monte Carlo settings.")
     # Sensors record the nominal flight only. Do not keep trial trajectories.
-    flight = config.flight.model_copy(update={"sensors": None, "monte_carlo": None})
+    flight = config.flight.model_copy(update={"sensors": None, "record": None})
     base = config.model_copy(update={"flight": flight})
     trials = []
     unopened: list[list[int]] = [[] for _ in range(settings.samples)]
@@ -125,7 +163,7 @@ def run_monte_carlo(
         )
     state = np.random.get_state()
     try:
-        for draw in sample_inputs(settings):
+        for draw in sample_inputs(settings, parachutes=len(config.rocket.parachutes)):
             progress(draw.trial, settings.samples)
             draw.unopened_parachutes = unopened[draw.trial - 1]
             try:

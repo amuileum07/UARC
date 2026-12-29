@@ -217,7 +217,7 @@ export function FlightEditor() {
           object={w.design.flight}
           schemaName="FlightConfig"
           path={["flight"]}
-          omit={[...basic, "monte_carlo", "sensors", "ignition"]}
+          omit={[...basic, "monte_carlo", "sensors", "ignition", "record"]}
         />
         <p className="muted">
           {t(

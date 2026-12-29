@@ -3,6 +3,76 @@
  * `i18n.test.mjs` reports missing, unused and mismatched entries.
  */
 export const en: Record<string, string> = {
+  // Recovery validation and measured wind
+  "후속 구간 시간 오차 (전 / 후, s)":
+    "Later band timing MAE (before / after, s)",
+  "첫 두 구간의 시간 비율을 이후 구간에 적용해 100 m당 평균 절대 오차를 비교합니다.":
+    "Apply the time ratio from the first two bands to later bands and compare mean absolute error per 100 m.",
+  "마지막 위치로 갱신한 착륙 예상점 · 동 {0} m, 북 {1} m (착륙 오차 미산정)":
+    "Landing estimate from last fix · {0} m east, {1} m north (touchdown unscored)",
+  "하강 중 동쪽 풍속 변화량": "Eastward wind change during descent",
+  "하강 중 북쪽 풍속 변화량": "Northward wind change during descent",
+  "풍속 변화 시간": "Wind change duration",
+  "변화량은 첫 낙하산이 완전히 펴진 뒤 설정 시간 동안 선형으로 더한 다음 유지합니다. 변화가 없으면 0을 쓰세요.":
+    "After the first canopy opens fully, add the change linearly over the specified duration, then hold it. Set both changes to zero for steady conditions.",
+  "바람 전환 높이": "Wind transition height",
+  "상층 풍속 표준편차": "Wind standard deviation aloft",
+  "낙하산별 독립 표본": "Sample each parachute independently",
+  "관측 보정 높이": "Wind blending height",
+  "관측 풍속 동쪽 성분": "Observed eastward wind",
+  "관측 풍속 북쪽 성분": "Observed northward wind",
+  "발사장 실측 바람 적용": "Use measured launch-site wind",
+  "발사대 부근 풍속": "Wind near the pad",
+  "동쪽과 북쪽으로 부는 바람이 양수입니다. 발사대에서 관측값에 맞추고 보정 높이까지 차이를 선형으로 줄입니다. 장소나 시각을 바꾸면 관측값을 다시 확인하세요.":
+    "Positive components blow east and north. The correction matches the observation at the pad and fades linearly to zero at the blending height. Recheck the measurement when changing site or time.",
+  "선택 열 chute_signal과 chute_open에는 각각 신호와 완전 전개 시점에 낙하산 이름을 한 번씩 적으세요. descent_mass_kg에는 하강 질량을 넣을 수 있습니다.":
+    "In optional chute_signal and chute_open columns, enter each canopy name once at its trigger and full opening. Use descent_mass_kg to specify the suspended mass.",
+  "기록상 착륙점": "Recorded touchdown",
+  "착륙 표본의 좌표별 중앙값 기준 반경":
+    "Radii around the coordinate-wise median of simulated landings",
+  " (포함)": " (inside)",
+  " (미포함)": " (outside)",
+  "원은 계산 표본의 분포입니다. ×는 정지가 관측된 경우의 추정 착륙점입니다. 실제 포함 확률은 별도 비행으로 검증해야 합니다.":
+    "Circles show the simulated sample distribution. A cross marks inferred touchdown when the track settles. Verify coverage on independent flights.",
+  "추정 면적 적용": "Apply estimated area",
+  "하강 기록 검증": "Descent validation",
+  "착륙 추정": "Touchdown inferred",
+  "하강 위치 없음": "No descent fix",
+  "착륙 미확인": "Touchdown unconfirmed",
+  "마지막 위치 기록 {0} s · 발사대 기준 {1} m":
+    "Last fix at {0} s · {1} m relative to pad",
+  "최고점 수평 차이 {0} m": "Apogee horizontal separation {0} m",
+  "착륙 위치 차이 {0} m": "Landing separation {0} m",
+  "마지막 동일 고도 위치 차이 {0} m":
+    "Separation at last observed height {0} m",
+  "GPS 공백 {0}회 · 제외 위치 {1}개 · 비교할 수 없는 값은 —로 표시합니다.":
+    "GPS gaps {0} · rejected fixes {1} · — indicates an unavailable comparison.",
+  "하강 중 갱신한 착륙 위치의 오차 (m)":
+    "Landing error after descent updates (m)",
+  "하강 중 갱신한 마지막 관측 고도의 위치 오차 (m)":
+    "Error at last observed height after descent updates (m)",
+  "갱신 고도 (m)": "Update height (m)",
+  "기록 종료까지 (s)": "To end of log (s)",
+  "기준 궤적": "Nominal trajectory",
+  "위치만 반영": "Position only",
+  "위치·하강·바람 반영": "Position, sink and drift",
+  "갱신 좌표 (동, 북)": "Updated position (east, north)",
+  "각 고도까지의 기록만 사용한 사후 재생입니다. 발사 전 예측과 구분하세요.":
+    "Replay uses observations only through each update. Assess preflight predictions separately.",
+  "낙하산별 하강 속도와 유효 항력 면적":
+    "Sink speed and effective drag area by canopy",
+  "계산 신호 / 전개 (s)": "Simulated signal / open (s)",
+  "실측 신호 / 전개 (s)": "Observed signal / open (s)",
+  "계산 / 실측 (m/s)": "Model / observed (m/s)",
+  "입력 / 추정 CdA (m²)": "Input / estimated CdA (m²)",
+  "시각은 각 기록의 원래 시계 기준입니다. 두 구간 이상에서 추정하며 하강 질량이 없으면 계산 질량을 사용합니다. 적용 전 전개 구간과 질량을 확인하고 다른 비행에서 검증하세요.":
+    "Times use each source clock. Estimates require at least two bands and default to simulated mass. Check deployment intervals and mass before applying. Validate on another flight.",
+  "100 m 구간별 하강 시간과 이동 속도 차이":
+    "Descent times and drift differences in 100 m bands",
+  "고도 구간 (m)": "Height band (m)",
+  "계산 / 실측 (s)": "Model / observed (s)",
+  "수평 차이 (m)": "Horizontal gap (m)",
+  "실측 − 계산 (동, 북 m/s)": "Observed − model (east, north m/s)",
   // App.tsx
   "지도 엔진을 불러오는 중…": "Loading the map engine…",
   "배치를 복원하지 못해 기본 배치를 사용합니다.":
@@ -816,8 +886,8 @@ export const en: Record<string, string> = {
   "발사각 표준편차": "Launch angle standard deviation",
   "낙하산 항력 면적 표준편차": "Parachute drag area standard deviation",
   "낙하산 전개 지연 표준편차": "Parachute delay standard deviation",
-  "추력은 연소 시간을 유지한 채 곡선 전체가 커지거나 작아집니다. 발사각 오차는 레일이 설정한 방향에서 두 직각 방향으로 각각 기우는 각도입니다. 낙하산 오차는 한 번의 비행에서 모든 낙하산에 똑같이 적용합니다. 낙하산이 펴지지 않는 고장은 점화 회로 계산을 켰을 때만 포함합니다.":
-    "Thrust scales the whole curve and keeps the burn time. The launch angle error tilts the rail from its set direction about each of two perpendicular axes. The parachute errors apply equally to every parachute in one flight. Parachute failure is included only when the ignition circuit calculation is on.",
+  "추력은 연소 시간을 유지한 채 곡선 전체가 커지거나 작아집니다. 발사각 오차는 두 직각 방향의 기울기입니다. 낙하산별 독립 표본을 끄면 항력과 지연 오차를 모든 낙하산에 공통으로 적용합니다. 점화 회로 계산을 켜면 전류 부족으로 인한 미전개도 반영합니다.":
+    "Thrust scales without changing burn time. Rail angle varies on two perpendicular axes. With independent sampling off, all canopies share the same drag and delay errors. When ignition analysis is enabled, insufficient current can prevent deployment.",
   "최대 가속도 · 상승 중": "Maximum acceleration · ascent",
   "비행 시간": "Flight time",
   "이 실행은 레일 이탈 속도와 최대 가속도를 저장하기 전 버전의 결과입니다. 동일 입력으로 재실행하면 표시됩니다.":
@@ -1054,8 +1124,8 @@ export const en: Record<string, string> = {
   "실제 비행의 고도계 기록을 넣고 실행하면 예측과 비교하고, 기록에 맞는 항력 배율과 추력 배율을 구합니다. 질량, 모터, 레일 방향, 날씨를 그 비행 때의 값으로 먼저 맞추세요.":
     "Add the altimeter record of a real flight and run. UARC compares it with the prediction and fits a drag factor and a thrust factor to it. First set the mass, motor, rail direction and weather to those of that flight.",
   "비행 기록 CSV 열 보기": "Show flight record CSV columns",
-  "time_s와 altitude_m 열이 필요합니다. 피트 기록은 altitude_ft를 쓰세요. 다른 열은 무시합니다. 고도는 발사대에서 0으로 맞춘 기압고도계 값이며, 발사 전부터 최고점을 지난 뒤까지 넣으세요.":
-    "The columns time_s and altitude_m are required; use altitude_ft for a record in feet. Other columns are ignored. Altitudes are readings of a barometric altimeter zeroed on the pad. Include the time from before launch until after apogee.",
+  "time_s와 altitude_m 또는 altitude_ft에 발사 전부터의 시각과 발사대 기준 기압고도를 넣으세요. 하강 기록에는 east_m, north_m 또는 latitude_deg, longitude_deg를 추가할 수 있습니다. 위경도는 첫 유효 위치를 발사점으로 씁니다. GPS가 끊긴 행은 두 칸 모두 비우세요.":
+    "Provide time_s and altitude_m or altitude_ft from before launch, using barometric height zeroed at the pad. Add east_m, north_m or latitude_deg, longitude_deg for recovery. The first valid geographic fix defines the pad. Leave both fields empty during outages.",
   "{0} · {1}개 관측 · 최고 고도 {2} m · 상승 {3} s":
     "{0} · {1} observations · Apogee {2} m · Climb {3} s",
   "비행 기록 CSV 가져오기": "Import flight record CSV",
@@ -1109,8 +1179,8 @@ export const en: Record<string, string> = {
   "보트테일 압력": "Boattail pressure",
   "Mach 0–1.2의 영 받음각 축방향 항력 추정입니다. 아음속 항목(마찰, 기저, 핀 가장자리, 핀과 동체의 간섭, 발사 안내 부품)에 음속 근처의 노즈·핀·보트테일 파동 항력과 기저 항력 증가를 더합니다. 원뿔, 오자이브, 포물선, Haack 계열 노즈를 지원합니다. 공개된 학생 로켓 11대의 최고 고도와 비교한 오차는 평균 −5%, 범위 −19~+14%였습니다. 핀 단면에 따라 고도가 10% 이상 달라지므로 실제 단면을 꼭 고르세요.":
     "Zero-incidence axial drag estimate for Mach 0–1.2. To the subsonic terms (friction, base, fin edges, fin–body interference, launch guides) it adds nose, fin and boattail wave drag and the base drag rise near Mach 1. Conical, ogive, parabolic and Haack noses are supported. Against the apogees of 11 published student rockets the error averaged −5%, ranging from −19 to +14%. The fin section changes the apogee by more than 10%, so choose the real one.",
-  "각 방향의 바람은 모든 고도에서 같은 양만큼 바뀝니다. 질량은 모터를 제외하며, 관성도 같은 비율로 변합니다.":
-    "Each wind component shifts by the same amount at every altitude. Mass excludes the motor, and inertia scales with it.",
+  "바람 전환 높이가 0이면 모든 고도에서 같은 편차를 씁니다. 양수이면 발사대에서 전환 높이까지 지상과 상층의 독립 편차를 선형으로 섞습니다. 상층 표준편차는 두 방향에 각각 적용합니다. 질량은 모터를 제외하며, 관성도 같은 비율로 변합니다.":
+    "At zero transition height, one wind offset applies to all levels. Otherwise the ground offsets blend linearly into independent upper offsets up to that height above the pad. The upper spread applies to each axis. Mass excludes the motor and inertia scales with it.",
   "최고점에서 계산을 종료하면 착륙 분포를 볼 수 없습니다.":
     "Stopping at apogee leaves no landing distribution.",
   "센서 기록 · 기준 비행": "Sensor recording · nominal flight",

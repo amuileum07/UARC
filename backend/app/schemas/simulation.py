@@ -25,6 +25,7 @@ from .propulsion import (
     MassBasedTankConfig,
     MotorConfig,
 )
+from .recovery import RecoveryReport
 from .rocket import RocketConfig, SurfaceConfig
 
 
@@ -292,6 +293,9 @@ class FlightSummary(EngineConfig):
     )
     flight_fit: FlightFit | None = Field(default=None, exclude_if=lambda v: v is None)
     ignition: IgnitionReport | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+    recovery: RecoveryReport | None = Field(
         default=None, exclude_if=lambda v: v is None
     )
 

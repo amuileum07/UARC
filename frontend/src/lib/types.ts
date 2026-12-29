@@ -288,6 +288,7 @@ export type EnvironmentConfig = {
   temperature?: number | string | Array<[number, number]> | null;
   wind_u?: number | string | Array<[number, number]>;
   wind_v?: number | string | Array<[number, number]>;
+  pad_wind?: PadWind | null;
   atmosphere_type?:
     | "standard_atmosphere"
     | "custom_atmosphere"
@@ -389,6 +390,7 @@ export type FlightRecord = {
   observations: number;
   climb: Array<[number, number]>;
   interval_s: number;
+  recovery?: RecoveryRecord | null;
 };
 
 export type FlightSummary = {
@@ -428,6 +430,7 @@ export type FlightSummary = {
   monte_carlo?: MonteCarloReport | null;
   flight_fit?: FlightFit | null;
   ignition?: IgnitionReport | null;
+  recovery?: RecoveryReport | null;
 };
 
 export type FluidConfig = {
@@ -570,6 +573,14 @@ export type JointConfig = {
   angle_deg?: number;
   gap_limits_m?: [number, number] | null;
   angle_limits_deg?: [number, number] | null;
+};
+
+export type LandingRegion = {
+  center_m: [number, number];
+  count: number;
+  radius50_m: number;
+  radius90_m: number;
+  radius95_m: number;
 };
 
 export type LaunchGuide = {
@@ -854,6 +865,9 @@ export type MonteCarloConfig = {
   rail_angle_std_deg?: number;
   parachute_drag_std_pct?: number;
   parachute_delay_std_s?: number;
+  independent_parachutes?: boolean;
+  wind_transition_m?: number;
+  upper_wind_std_m_s?: number;
   measurements?: MeasurementEstimate | null;
 };
 
@@ -864,6 +878,7 @@ export type MonteCarloReport = {
   impact_x_m: Distribution | null;
   impact_y_m: Distribution | null;
   impact_distance_m: Distribution | null;
+  landing_region?: LandingRegion | null;
 };
 
 export type MonteCarloTrial = {
@@ -879,6 +894,8 @@ export type MonteCarloTrial = {
   parachute_drag_factor?: number;
   parachute_delay_offset_s?: number;
   unopened_parachutes?: Array<number>;
+  upper_wind_offset_m_s?: [number, number] | null;
+  extra_parachutes?: Array<[number, number]>;
   termination_reason: "impact" | "apogee" | "time_limit" | "stopped";
   apogee_agl_m: number | null;
   impact_x_m: number | null;
@@ -927,6 +944,15 @@ export type OpenRocketOptions = {
   motor_position?: number;
   tanks?: Array<MassBasedTankConfig>;
   parachute_trigger?: "apogee" | number | null;
+};
+
+export type PadWind = {
+  east_m_s: number;
+  north_m_s: number;
+  blend_height_m?: number;
+  change_east_m_s?: number;
+  change_north_m_s?: number;
+  change_duration_s?: number;
 };
 
 export type ParachuteConfig = {
@@ -984,6 +1010,73 @@ export type RailButtonsConfig = {
   lower_button_position: number;
   angular_position?: number;
   radius?: number | null;
+};
+
+export type RecoveryBand = {
+  upper_m: number;
+  lower_m: number;
+  observed_s: number;
+  predicted_s: number;
+  position_error_m: number | null;
+  drift_residual_m_s: [number, number] | null;
+};
+
+export type RecoveryRecord = {
+  reference?: "barometric" | "geometric";
+  heights: Array<[number, number]>;
+  fixes: Array<[number, number, number]>;
+  triggers?: Record<string, number>;
+  openings?: Record<string, number>;
+  descent_mass_kg?: number | null;
+};
+
+export type RecoveryReport = {
+  reference: "barometric" | "geometric";
+  status: "touchdown_inferred" | "partial" | "no_fix";
+  last_fix_s: number | null;
+  last_height_m: number | null;
+  target_xy_m: [number, number] | null;
+  predicted_xy_m: [number, number] | null;
+  landing_error_m: number | null;
+  same_height_error_m: number | null;
+  latest_landing_xy_m: [number, number] | null;
+  apogee_error_xy_m: number | null;
+  gaps: number;
+  rejected_fixes: number;
+  bands: Array<RecoveryBand>;
+  stages: Array<RecoveryStage>;
+  updates: Array<RecoveryUpdate>;
+};
+
+export type RecoveryStage = {
+  name: string;
+  signal_s: number;
+  open_s: number;
+  measured_signal_s: number | null;
+  measured_open_s: number | null;
+  assumed_cd_s_m2: number;
+  estimated_cd_s_m2: number | null;
+  observed_sink_m_s: number | null;
+  predicted_sink_m_s: number | null;
+  bands: number;
+  validation_bands: number;
+  nominal_mae_s: number | null;
+  scaled_mae_s: number | null;
+};
+
+export type RecoveryUpdate = {
+  gate_m: number;
+  observed_height_m: number;
+  observation_s: number;
+  observed_xy_m: [number, number];
+  predicted_xy_m: [number, number];
+  sink_time_factor: number;
+  drift_residual_m_s: [number, number];
+  target_height_m: number;
+  lead_s: number;
+  baseline_error_m: number;
+  position_only_error_m: number;
+  updated_error_m: number;
 };
 
 export type ResolvedPose = {
