@@ -21,7 +21,7 @@ from app.schemas import (
     MonteCarloReport,
     SimulationConfig,
 )
-from app.schemas.recovery import RecoveryReport
+from app.schemas.recovery import MAX_SAMPLES, RecoveryReport
 from app.simulation.engine import (
     build_simulation,
     run_simulation,
@@ -35,6 +35,7 @@ from app.simulation.recovery import (
     MEMORY_S,
     Descent,
     Stage,
+    _steady,
     assess_recovery,
     score_updates,
     simulated_descent,
@@ -122,6 +123,27 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual(result.status, "no_fix")
         self.assertIsNone(result.landing_error_m)
         self.assertTrue(result.stages)
+
+    def test_pressure_spikes_do_not_change_the_result(self):
+        clean = assess_recovery(observations(), nominal())
+        # One low reading, one above the real apogee, and 0.75 s of bad readings.
+        for times, error in (((15,), -900), ((40,), 700), ((30, 30.25, 30.5), -150)):
+            record = observations()
+            record.heights = [(t, h + error * (t in times)) for t, h in record.heights]
+            report = assess_recovery(record, nominal())
+            self.assertEqual(report.bands, clean.bands)
+            self.assertEqual(report.stages, clean.stages)
+            self.assertEqual(report.updates, clean.updates)
+
+    def test_noise_outages_and_fast_falls_are_not_spikes(self):
+        t = np.arange(0, 60, 0.2)
+        # Free fall towards 180 m/s with the swing seen in real drogue descents.
+        fall = 6000 - 180 * (t - 18 * (1 - np.exp(-t / 18)))
+        for heights in (fall, fall + 20 * np.sin(5 * t)):
+            rows = np.column_stack([t, heights])
+            self.assertEqual(len(_steady(rows)), len(rows))
+            outage = rows[(t < 2) | (t > 25)]
+            self.assertEqual(len(_steady(outage)), len(outage))
 
     def test_frozen_and_elevated_endpoints_do_not_count(self):
         record = observations()
@@ -249,6 +271,32 @@ class RecoveryTests(unittest.TestCase):
         record = observations(end=60)
         record.fixes = [(t, -x, y) for t, x, y in record.fixes]
         self.assertTrue(assess_recovery(record, nominal()).latest_uses_post_open_drift)
+
+    def test_long_logs_keep_the_flight(self):
+        # An hour at 20 Hz: 25 min on the pad, then the flight, then the ground.
+        t = np.arange(-1500, 2100, 0.05)
+        up = np.clip(t, 0, 14)
+        height = np.where(t < 14, 200 * up - 7 * up**2, 1428 - 10 * (t - 14))
+        height = np.maximum(height, 0)
+        with tempfile.TemporaryDirectory() as root:
+            file = Path(root) / "long.csv"
+            file.write_text(
+                "time_s,altitude_m,east_m,north_m\n"
+                + "".join(
+                    f"{a:.2f},{h:.0f},{min(max(a, 0), 157):.0f},0\n"
+                    for a, h in zip(t, height, strict=True)
+                ),
+                encoding="utf-8",
+            )
+            record = read_flight_record(file)
+        self.assertEqual(record.observations, len(t))
+        recovery = record.recovery
+        self.assertLessEqual(len(recovery.heights), MAX_SAMPLES)
+        self.assertLess(recovery.heights[0][0], -200)
+        self.assertGreater(recovery.heights[-1][0], 157)
+        self.assertEqual(max(h for _, h in recovery.heights), 1428)
+        self.assertEqual(recovery.heights[-1][0], recovery.fixes[-1][0])
+        self.assertEqual(recovery.fixes[-1][1:], (157, 0))
 
     def test_import_units_events_and_unknown_columns(self):
         with tempfile.TemporaryDirectory() as root:

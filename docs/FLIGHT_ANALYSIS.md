@@ -75,7 +75,9 @@ the next one.
 The CSV needs `time_s` and either `altitude_m` or `altitude_ft`. Optional recovery
 columns are described below. Heights come from a barometric altimeter zeroed on the pad, from
 before launch until after apogee, at most 2 MiB. A running median over half a second
-removes single pressure spikes.
+removes single pressure spikes. The descent comparison drops readings more than 50 m off
+the recent trend. From a longer log it keeps up to 40 minutes, starting 5 minutes before
+the apogee.
 
 The fit uses the climb after burnout. Thrust sets how fast the coast starts and drag sets
 how quickly the rocket slows down. Both begin at 1 with standard deviations of 15% drag

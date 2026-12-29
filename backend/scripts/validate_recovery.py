@@ -21,6 +21,7 @@ from app.simulation.recovery import (
     WINDOW_S,
     _at,
     _clean,
+    _steady,
     assess_recovery,
     score_updates,
     update_descent,
@@ -115,8 +116,9 @@ def check_other_heights(model, track, report):
     """Sensitivity check on the same traces, never additional independent flights."""
     if report.target_xy_m is None:
         return []
-    peak = max(track.heights, key=lambda p: p[1])[0]
-    fixes, _, _ = _clean(track, peak)
+    heights = _steady(np.asarray(track.heights))
+    peak = heights[np.argmax(heights[:, 1]), 0]
+    fixes, _, _ = _clean(track, heights, peak)
     height = (
         model.path[0, 0] if report.landing_error_m is not None else report.last_height_m
     )

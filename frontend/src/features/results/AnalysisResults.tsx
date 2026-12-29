@@ -214,6 +214,7 @@ export const AnalysisResults = memo(function AnalysisResults({
       {summary.recovery && (
         <RecoveryResults
           report={summary.recovery}
+          terrain={summary.ground_model === "terrain"}
           recordDigest={fit?.calibration.sha256}
         />
       )}

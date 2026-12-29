@@ -6,6 +6,9 @@ from pydantic import Field, model_validator
 
 from .common import EngineConfig, NonNegative, Number, Positive
 
+# 40 minutes at the importer's 5 Hz.
+MAX_SAMPLES = 12000
+
 Position = Annotated[tuple[Number, Number], Field(strict=False)]
 
 
@@ -14,9 +17,9 @@ class RecoveryRecord(EngineConfig):
 
     reference: Literal["barometric", "geometric"] = "barometric"
     heights: Annotated[
-        list[tuple[Number, Number]], Field(min_length=2, max_length=12000)
+        list[tuple[Number, Number]], Field(min_length=2, max_length=MAX_SAMPLES)
     ]
-    fixes: Annotated[list[tuple[Number, Number, Number]], Field(max_length=12000)]
+    fixes: Annotated[list[tuple[Number, Number, Number]], Field(max_length=MAX_SAMPLES)]
     triggers: dict[str, Number] = Field(default_factory=dict, max_length=32)
     openings: dict[str, Number] = Field(default_factory=dict, max_length=32)
     descent_mass_kg: Positive | None = None

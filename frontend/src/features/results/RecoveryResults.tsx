@@ -51,9 +51,11 @@ function ApplyArea({
 export function RecoveryResults({
   report: r,
   recordDigest,
+  terrain,
 }: {
   report: RecoveryReport;
   recordDigest?: string;
+  terrain: boolean;
 }) {
   const landed = r.status === "touchdown_inferred";
   return (
@@ -99,6 +101,13 @@ export function RecoveryResults({
           )}
           {r.latest_uses_post_open_drift && (
             <small> · {t("낙하산 전개 후에도 GPS 이동 반영")}</small>
+          )}
+        </p>
+      )}
+      {terrain && r.status !== "no_fix" && (
+        <p className="muted">
+          {t(
+            "지형을 적용한 실행에서는 하강 중 위치 갱신을 계산하지 않습니다. 갱신 결과를 보려면 발사장에서 지면 모델을 ‘발사 고도 평면’으로 바꾸고 다시 실행하세요. 이때 착륙 지점의 표고 차이는 반영되지 않습니다.",
           )}
         </p>
       )}

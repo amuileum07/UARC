@@ -26,6 +26,8 @@ MEMORY_S = 60.0
 MEMORY_M = 300.0
 MAX_GAP_S = 3.0
 WINDOW_S = 15.0
+# Swinging under a drogue moves real readings by up to 40 m. Spikes are larger.
+SPIKE_M = 50.0
 
 
 def _at(rows: np.ndarray, x: float) -> np.ndarray | None:
@@ -42,6 +44,31 @@ def _monotone(rows: np.ndarray) -> np.ndarray:
     result = falling[keep][::-1].copy()
     result[:, [0, 1]] = result[:, [1, 0]]
     return result
+
+
+def _steady(heights: np.ndarray) -> np.ndarray:
+    """Drop pressure spikes. Each reading is judged by earlier ones only.
+
+    The allowance around the last trend grows with the time since the last good
+    reading, faster than free fall, so a real change is followed after a moment.
+    """
+    kept = [0]
+    top = heights[0, 1]
+    first = 0
+    for i in range(1, len(heights)):
+        t, h = heights[i]
+        old, last = heights[kept[-1]]
+        while first < len(kept) - 2 and heights[kept[first], 0] < old - 1:
+            first += 1
+        t0, h0 = heights[kept[first]]
+        speed = (last - h0) / (old - t0) if old > t0 else 0.0
+        dt = t - old
+        # A motor can push far harder than gravity pulls after the apogee.
+        push = 10 if last < top - 30 else 100
+        if abs(h - last - speed * dt) <= SPIKE_M + abs(speed) * dt + push * dt**2:
+            kept.append(i)
+            top = max(top, h)
+    return heights[kept]
 
 
 @dataclass(frozen=True)
@@ -102,9 +129,10 @@ def simulated_descent(flight, reference: str) -> Descent | None:
     )
 
 
-def _clean(record: RecoveryRecord, peak: float) -> tuple[np.ndarray, int, int]:
+def _clean(
+    record: RecoveryRecord, heights: np.ndarray, peak: float
+) -> tuple[np.ndarray, int, int]:
     """Return (time, height, east, north), without holding a stale position."""
-    heights = np.asarray(record.heights)
     accepted = []
     rejected = gaps = 0
     last_move = None
@@ -505,9 +533,10 @@ def score_updates(
 def assess_recovery(
     record: RecoveryRecord, model: Descent, *, ground_m: float | None = 0.0
 ) -> RecoveryReport:
-    obs = _monotone(np.asarray(record.heights))
+    heights = _steady(np.asarray(record.heights))
+    obs = _monotone(heights)
     peak = obs[-1, 1]
-    fixes, gaps, rejected = _clean(record, peak)
+    fixes, gaps, rejected = _clean(record, heights, peak)
     peak_xy = _position(fixes, peak)
     bands = compare_bands(obs, fixes, model)
     stages = compare_stages(record, obs, model, bands)

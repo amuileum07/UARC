@@ -10,10 +10,12 @@ import numpy as np
 
 from app.importers.measurements import MAX_BYTES
 from app.schemas import FlightRecord
-from app.schemas.recovery import RecoveryRecord
+from app.schemas.recovery import MAX_SAMPLES, RecoveryRecord
 
 HEIGHTS = {"altitude_m": 1.0, "altitude_ft": 0.3048}
 LIMIT = 200
+# Pad time kept before the apogee when a log is too long to keep whole.
+BEFORE_APOGEE_S = 300.0
 
 
 def relative_fixes(fixes: np.ndarray) -> np.ndarray:
@@ -38,6 +40,20 @@ def _thin(rows):
     return [tuple(row) for row in rows[keep]]
 
 
+def _flight_only(heights, fixes):
+    """Drop the wait on the pad and the time on the ground from a long log."""
+    if max(len(heights), len(fixes)) <= MAX_SAMPLES:
+        return heights, fixes
+    rows = np.asarray(heights)
+    # The median of five keeps a pressure spike from passing for the apogee.
+    smooth = np.median(np.lib.stride_tricks.sliding_window_view(rows[:, 1], 5), axis=1)
+    first = rows[np.argmax(smooth) + 2, 0] - BEFORE_APOGEE_S
+    heights = [row for row in heights if row[0] >= first][:MAX_SAMPLES]
+    last = heights[-1][0]
+    fixes = [row for row in fixes if first <= row[0] <= last]
+    return heights, fixes[:MAX_SAMPLES]
+
+
 def recovery_record(
     heights,
     fixes,
@@ -47,9 +63,10 @@ def recovery_record(
     openings: dict[str, float] | None = None,
     descent_mass_kg: float | None = None,
 ) -> RecoveryRecord:
+    heights, fixes = _flight_only(_thin(np.asarray(heights)), _thin(np.asarray(fixes)))
     return RecoveryRecord(
-        heights=_thin(np.asarray(heights)),
-        fixes=_thin(np.asarray(fixes)),
+        heights=heights,
+        fixes=fixes,
         reference=reference,
         triggers=triggers or {},
         openings=openings or {},
