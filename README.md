@@ -1,5 +1,7 @@
 # UNIST-AERO ROCKET SIMULATOR
 
+**English** · [한국어](./README_KR.md)
+
 [![PyPI version](https://img.shields.io/pypi/v/uarc-simulator)](https://pypi.org/project/uarc-simulator/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 
@@ -175,28 +177,25 @@ physical envelopes. Full equations, comparison tables and raw audit data are in
 [docs/VALIDATION.md](./docs/VALIDATION.md) and
 [docs/validation/su2_highspeed_audit.json](./docs/validation/su2_highspeed_audit.json).
 
-### Verified / reliable aerodynamic scope
+### Aerodynamic models and comparison results
 
-- **Whole-rocket SU2 CFD (`su2_rans_sa_v1`, Mach 1.05–3.0, coasting, `α = 0°`):**
-  within **2–15%** of one free-flight series and **11–38%** above another between
-  Mach 1.05 and 1.2 for zero-incidence coasting axial drag (`Cd0`)
-  on smooth single-diameter cylindrical airframes (`L/D ≥ 5`) with any supported
-  sharp nose (`conical`, `ogive`, `parabolic`, `elliptical`, `lvhaack`,
-  `vonkarman`) and one equal-spaced radial fin set (3–16 uncanted fins) **when
-  the actual machined fin cross-section (`double_wedge` or `hexagonal`) is
-  selected or recognized from STEP**. Across 85 converged 3D RANS-SA benchmark
-  runs with zero tuned constants, UARC matched 1:1 NACA RM A53D02 free-flight
-  measurements within `−1.6%` to `−15.1%` (`Mach 1.06–2.91`, plus Fig. 17's
-  blunt-vs-beveled fin leading-edge `ΔCd0`), supersonic RASAero II `ARCAS-Long`
-  power-off `Cd0` within `−4.0%` to `−9.0%` (`Mach 1.05–2.96`), RASAero II
-  `Caliber ISP` subsonic `CP` to `0.06%`, and NACA RM L53K17's transonic nose
-  wave-drag hierarchy (`Von Kármán < LV-Haack < Ogive < Parabolic << Conical`
-  at `Mach 1.05`), with `1.0–3.0%` `standard`-vs-`fine` mesh sensitivity in
-  transonic/supersonic flow. Subsonic SU2 drag is **32–59% too high** at Mach 0.9
-  on the square-base bodies of NACA RM L53I01; prefer `transonic_v1` up to
-  Mach 1.2. Flight callbacks adjust compressible turbulent skin friction
-  dynamically for local altitude Reynolds number `Re_D(t)` and
-  equivalent sand-grain roughness `ks`.
+- **Whole-rocket SU2 CFD (`su2_rans_sa_v1`, coasting, `α = 0°`).** All 85
+  [benchmark calculations](./docs/AERODYNAMICS.md#transonic-and-supersonic-validation-audit-2026-12-25)
+  converged. Predicted axial drag (`Cd0`) was **1.6–15.1% below** the
+  [NACA RM A53D02](https://ntrs.nasa.gov/citations/19930087740) measurements
+  at Mach 1.06–2.91 using same-scale models with approximate fin sections.
+  On two square-base bodies from [NACA RM L53I01](https://ntrs.nasa.gov/citations/19930087913),
+  the fine mesh gave **11–38% higher** drag at Mach 1.05 and 1.2 and
+  **32–59% higher** drag at Mach 0.9. Prefer `transonic_v1` up to Mach 1.2
+  for supported geometries. The example rocket's standard and fine meshes
+  differed by 1.0–3.0% at Mach 1.05, 1.50 and 2.50.
+  In separate model comparisons, UARC gave 4–9% lower power-off `Cd0` than
+  RASAero II for the `ARCAS-Long` surrogate at Mach 1.05–2.96. The subsonic
+  `Caliber ISP` center of pressure differed by 0.06%.
+  [STEP import](./docs/STEP_ROCKET_KO.md) supports six nose profiles and one
+  set of 3–16 equally spaced, uncanted fins for SU2. Check that the selected
+  section matches the machined fins. Flight callbacks update compressible
+  turbulent skin friction using the local Reynolds number and surface roughness.
 - **Optional SU2 body wall layers (`su2_rans_body_v1`).** Select SA or SST
   for the axisymmetric body and base, keeping 3D SA fin pressure. In
   [matched comparisons](./docs/AERODYNAMICS.md#su2-body-wall-layers) with
@@ -215,10 +214,12 @@ physical envelopes. Full equations, comparison tables and raw audit data are in
 - **Transonic model (`transonic_v1`, Mach 0–1.2, recommended):** adds nose, fin
   and boattail wave drag and the base drag rise to `subsonic_v2`. Flown through
   UARC's engine, [11 published student rockets](./docs/VALIDATION.md#published-student-rocket-flights-2026-12-29)
-  up to Mach 1.0 give an apogee error of −4.5% on average (−19 to +14%). With the
-  recommended Monte Carlo inputs, 10 of the 11 real apogees fall inside the 5–95%
-  range. Landing points missed by 0.2–2.1 km on three flights, so they need a wide
-  safety margin.
+  with simulated peak Mach numbers of 0.25–1.01 give a mean signed barometric
+  apogee error of −4.5% (range −18.5% to +14.4%) and a mean absolute percentage
+  error of 8.3%. The 5th–95th percentile intervals covered 10 of 11
+  height estimates after conversion from altimeter readings. The input spreads
+  were chosen after seeing these errors. Landing misses ranged from 191 to
+  2,100 m on three flights. Do not use these predictions alone to set a safety zone.
 - **Detailed subsonic model (`subsonic_v2`, Mach 0–0.7):** adds fin
   edges, fin–body interference and launch guides. Four Estes flight-test
   variants are matched within −14 to +23% on Cd (`subsonic_v1`: −51 to −4%).
@@ -240,10 +241,9 @@ physical envelopes. Full equations, comparison tables and raw audit data are in
 
 ### Out-of-scope / unreliable regimes (use measured curves or external CFD)
 
-- **Square-edged CAD fins used in transonic/supersonic flight:** leaving
-  unbeveled `square` fin sections in `su2_rans_sa_v1` when the physical rocket
-  has wedge or beveled edges creates detached leading-edge bow shocks that
-  overpredict supersonic total drag by **`+42%` to `+57%`**.
+- **Square-edged CAD fins in transonic/supersonic flight.** Switching the
+  example rocket's SU2 fin section from `double_wedge` to `square` increased
+  predicted total drag by **42% at Mach 2.0** and **48% at Mach 2.5**.
 - **Powered exhaust-plume / base interaction (`power-on` drag):** `su2_rans_sa_v1`
   applies closed-base pressure drag to both thrust phases, and `compressible_v1`
   / `subsonic_v1` only exclude nozzle exit area geometrically without jet

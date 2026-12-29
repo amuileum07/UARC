@@ -172,21 +172,24 @@ Comparing `su2_rans_sa_v1` (`standard` 1/8-sector mesh, `40,471` cells) against
 `40,471` cells, `fine`: `89,040` cells): `standard` differs from `fine` by
 **`+1.00%` at `M = 1.05`**, **`+1.54%` at `M = 1.50`**, **`+2.96%` at `M = 2.50`**,
 and `+7.45%` at subsonic `M = 0.30` (where base recirculation pressure is most
-grid-sensitive). Modeling unmachined `square` fins increases supersonic total
-drag by `+42%` to `+57%` over `double_wedge` due to detached leading-edge bow
-shocks.
+grid-sensitive). On this rocket the standard-mesh `square` results exceed
+`double_wedge` by 42.2% at Mach 2.0 and 48.4% at Mach 2.5, using
+`100 × (Cd_square / Cd_double_wedge − 1)`.
 
-#### 2. Free-flight fin-stabilized rocket experiment — [NACA RM A53D02 (James & Carros, 1953)](https://ntrs.nasa.gov/citations/19930087498)
+#### 2. Free-flight fin-stabilized rocket experiment — [NACA RM A53D02 (James & Carros, 1953)](https://ntrs.nasa.gov/citations/19930087740)
 
-1:1 B-Rep STEP assemblies of the Ames Supersonic Free-Flight Wind Tunnel model
+The [benchmark](../backend/scripts/validate_su2_highspeed.py) uses the dimensions of the Ames Supersonic Free-Flight Wind Tunnel model
 (`D = 6.35 mm`, `L = 63.5 mm`, `L/D = 10`, `L_N/D = 4` tangent-ogive nose, four
-cruciform `t/c = 0.04` trapezoidal fins with unswept trailing edges) were
-generated for both beveled hexagonal fins (Fig. 1b) and blunt rectangular-LE
-fins (Fig. 1c) and imported end-to-end via `import_step_rocket`, which
-automatically classified `fin_section = "hexagonal"` and `"square"`. Sea-level
-air reproduces the report's Table I free-flight Reynolds numbers (`Re_L =
-0.86×10⁶` at `M = 0.60` to `4.30×10⁶` at `M = 2.91`, stated measurement
-accuracy `±3%`):
+cruciform `t/c = 0.04` trapezoidal fins with unswept trailing edges).
+The fin sections are approximations. The [original report, Fig. 1](https://ntrs.nasa.gov/api/citations/19930087740/downloads/19930087740.pdf)
+shows a blunt trailing edge and three leading-edge profiles. The generated
+STEP models use a symmetric bevel at **both** edges or a flat plate of constant
+thickness. `import_step_rocket` classified them as `"hexagonal"` and `"square"`.
+The drag differences below therefore include geometry differences. Table I
+gives experimental Reynolds numbers and scatter for the basic model. The
+authors report an average within-round scatter of about ±3%. The
+[audit](validation/su2_highspeed_audit.json) records the separate sea-level
+Reynolds numbers used in the calculations.
 
 | Mach (exp) | `Re_L` (`10⁶`) | Measured free-flight Cd0 | UARC SU2 Cd0 (`Cd_p` + `Cd_f`) | Difference | Documented model boundary-layer state (Figs. 7 & 15) |
 | --- | ---: | ---: | ---: | ---: | --- |

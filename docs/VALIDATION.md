@@ -13,7 +13,7 @@ team. The data is not bundled. With a clone of that repository, reproduce the
 uv run python scripts/validate_team_flights.py --rocketpy ../../RocketPy --output ../docs/validation/team_flights_audit.json
 ```
 
-| Rocket | Max Mach | Altimeter apogee, m | UARC reading, m | Error | Error with team drag | Apogee time, s | 90% range, m | Measured true height, m |
+| Rocket | Max Mach | Altimeter apogee, m | UARC reading, m | Error | Error with team drag | Apogee time error, s | 90% range, m | Converted height, m |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Andromeda | 1.01 | 3443 | 3648 | +6.0% | +0.4% | −0.4 | 3411–4266 | 3609 ✓ |
 | Astra | 0.90 | 3250 | 3017 | −7.2% | −10.8% | −0.5 | 2762–3614 | 3417 ✓ |
@@ -27,8 +27,11 @@ uv run python scripts/validate_team_flights.py --rocketpy ../../RocketPy --outpu
 | NDRT 2020 | 0.54 | 1317 | 1506 | +14.4% | +0.0% | +1.0 | 1265–1693 | 1294 ✓ |
 | Bella Lui | 0.25 | 459 | 461 | +0.5% | +0.2% | 0.0 | 385–530 | 460 ✓ |
 
-**Apogee.** The error averages −4.5% with a standard deviation of 9.2%. With the drag
-curves the teams supplied, it averages −6.2% with a standard deviation of 6.2%. Juno III
+**Apogee.** The signed error averages −4.5% with a standard deviation of 9.2%.
+The mean absolute percentage error is 8.3%, with 7 of 11 flights within ±10%.
+On the ten flights with team drag data, the mean absolute percentage error is
+8.5% with `transonic_v1` and 6.4% with team drag. See the
+[v0.7.1 assessment in Korean](SIMULATION_ASSESSMENT_KO.md) for the time step check. Juno III
 uses a student-built motor, and its error stays at −13.7% with the team's drag, so drag
 alone does not explain it. The notebook results of the seven EuRoC teams are reproduced within 12 m.
 
@@ -43,11 +46,12 @@ is a 3 mm rounded fin with production paint, fixed before the first run. A strea
 section with smooth paint gives +5.7% on average, a 4 mm square section with rough
 paint −17.1%. Enter the real section: it matters more than any other input here.
 
-**Uncertainty.** Sixty Monte Carlo trials used standard deviations of 15% drag, 5%
-thrust, 1% mass, 1° rail angle and 2 m/s for each wind component. The measured height
-falls inside the 5–95% range for 10 of 11 rockets, where 9.9 are expected. These values
-follow from earlier Cd comparisons and ordinary motor scatter, but they were chosen
-after the errors above were known, and 11 flights cannot confirm them precisely.
+**Uncertainty.** Sixty Monte Carlo trials per rocket used standard deviations of
+15% drag, 5% thrust, 1% mass, 1° rail angle and 2 m/s for each wind component.
+The audit converts each altimeter record to a height estimate by multiplying it
+by the nominal flight's ratio of geometric to barometric apogee. Ten of eleven
+estimates fall within the 5th–95th percentile range. The spreads were chosen
+after seeing the errors above. Coverage on new flights remains untested.
 
 **Apogee time.** Counted from the moment the rocket passes 1% of its apogee, UARC
 reaches apogee 3.1 s early to 1.0 s late, 0.9 s early on average. Do not use a predicted
@@ -268,10 +272,11 @@ converged all **85/85** live 3D RANS-SA runs across `Mach 0.05–3.00` and saved
   (`−2.30%` at `M = 0.60`, `−6.74%` at `M = 1.05`, `±2.80%` at `M = 1.50–2.00`),
   with `standard` (`40,471` cells) vs `fine` (`89,040` cells) grid differences of
   `+1.00%` (`M = 1.05`), `+1.54%` (`M = 1.50`), and `+2.96%` (`M = 2.50`).
-- **NACA RM A53D02 1:1 free-flight fin-stabilized rocket (`D = 6.35 mm`,
+- **[NACA RM A53D02](https://ntrs.nasa.gov/citations/19930087740) free-flight model (`D = 6.35 mm`,
   `L/D = 10`, tangent-ogive nose, 4 cruciform 4%-thick fins, `Mach 0.60–2.91`):**
-  end-to-end STEP import automatically detected `hexagonal` vs `square` fins;
-  transonic/supersonic `Cd0` matched free-flight measurements within `−1.63%`
+  the STEP models use [approximate fin sections](AERODYNAMICS.md#transonic-and-supersonic-validation-audit-2026-12-25).
+  Import automatically detected `hexagonal` vs `square` fins.
+  Transonic/supersonic `Cd0` differed from the free-flight measurements by `−1.63%`
   (`M = 1.06`), `−7.39%` (`M = 1.32`), `−4.07%` (`M = 1.58`), `−11.14%`
   (`M = 2.30`), and `−9.33%` (`M = 2.91`), while reproducing Fig. 17's blunt
   vs beveled fin leading-edge wave-drag increment (`+0.0272` vs `+0.035` at
