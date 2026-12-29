@@ -1041,6 +1041,7 @@ export type RecoveryReport = {
   same_height_error_m: number | null;
   latest_landing_xy_m: [number, number] | null;
   latest_uses_post_open_drift?: boolean;
+  outside_terrain?: boolean;
   apogee_error_xy_m: number | null;
   gaps: number;
   rejected_fixes: number;

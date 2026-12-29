@@ -5,7 +5,8 @@ climb into a forecast. The update sees a prefix of the track and the nominal
 simulation. The independent scorer may query any *later* height on that path.
 """
 
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, replace
 from math import ceil, floor, hypot
 
 import numpy as np
@@ -28,6 +29,8 @@ MAX_GAP_S = 3.0
 WINDOW_S = 15.0
 # Swinging under a drogue moves real readings by up to 40 m. Spikes are larger.
 SPIKE_M = 50.0
+# How far below the simulated landing point a path may be continued over terrain.
+BELOW_M = 500.0
 
 
 def _at(rows: np.ndarray, x: float) -> np.ndarray | None:
@@ -71,6 +74,31 @@ def _steady(heights: np.ndarray) -> np.ndarray:
     return heights[kept]
 
 
+def _settled(heights: np.ndarray) -> np.ndarray:
+    """Drop smaller spikes for sink speeds, using readings on both sides.
+
+    Never use this for a forecast. The limit follows the noise of each flight, so
+    a rocket swinging under its drogue keeps its readings.
+    """
+    if len(heights) < 11:
+        return heights
+    windows = np.lib.stride_tricks.sliding_window_view
+    times, values = (
+        windows(np.pad(column, 5, mode="reflect", reflect_type="odd"), 11)
+        for column in heights.T
+    )
+    slope = np.median(np.diff(values, axis=1) / np.diff(times, axis=1), axis=1)
+    trend = values - slope[:, None] * (times - heights[:, :1])
+    offset = np.abs(heights[:, 1] - np.median(trend, axis=1))
+    near = min(25, len(offset) - 1)
+    noise = np.median(windows(np.pad(offset, near, mode="reflect"), 2 * near + 1), 1)
+    return heights[offset <= np.maximum(10, 8 * noise)]
+
+
+class OutsideTerrainError(Exception):
+    """A forecast left the terrain data, so its landing point is unknown."""
+
+
 @dataclass(frozen=True)
 class Stage:
     name: str
@@ -86,10 +114,49 @@ class Descent:
     stages: tuple[Stage, ...]
     mass: float
     landed: bool
-    terrain: bool = False
+    # Terrain height at (east, north) in the path's height frame. None is flat.
+    ground: Callable[[float, float], float] | None = None
 
     def stage(self, time: float) -> int:
         return sum(event.opened <= time for event in self.stages) - 1
+
+    def continued(self) -> "Descent":
+        """Follow the last steady descent below the simulated landing point.
+
+        A shifted path can reach lower ground than the nominal one did.
+        """
+        if self.ground is None or not self.landed:
+            return self
+        end = self.path[0]
+        opened = self.stages[-1].opened + 5 if self.stages else -np.inf
+        steady = np.flatnonzero(
+            (self.path[:, 0] <= end[0] + 100) & (self.path[:, 1] >= opened)
+        )
+        above = self.path[max(1, steady[-1] if len(steady) else 1)]
+        slope = (end - above) / (above[0] - end[0])
+        return replace(self, path=np.vstack([end + BELOW_M * slope, self.path]))
+
+    def land(self, path: np.ndarray) -> np.ndarray | None:
+        """Cut a path (height, east, north) at the first terrain contact."""
+        if self.ground is None:
+            return path
+        # A step of 2 m keeps the check finer than the terrain grid.
+        steps = max(2, ceil((path[-1, 0] - path[0, 0]) / 2) + 1)
+        above = None
+        for z in np.linspace(path[-1, 0], path[0, 0], steps):
+            x, y = _at(path, z)
+            try:
+                gap = z - self.ground(x, y)
+            except ValueError as error:
+                raise OutsideTerrainError(str(error)) from error
+            if gap <= 0:
+                if above is not None:
+                    # Terrain is close to linear within one step.
+                    z += (above[0] - z) * -gap / (above[1] - gap)
+                    x, y = _at(path, z)
+                return np.vstack([[z, x, y], path[path[:, 0] > z]])
+            above = z, gap
+        return None if self.landed else path
 
 
 def simulated_descent(flight, reference: str) -> Descent | None:
@@ -125,8 +192,24 @@ def simulated_descent(flight, reference: str) -> Descent | None:
         events,
         float(flight.rocket.dry_mass),
         len(flight.impact_state) > 1,
-        hasattr(flight, "ground"),
+        _terrain(flight, reference),
     )
+
+
+def _terrain(flight, reference: str) -> Callable[[float, float], float] | None:
+    """Express surveyed terrain in the logger's height frame."""
+    if not hasattr(flight, "ground"):
+        return None
+    env = flight.env
+    pad = float(env.pressure(env.elevation))
+
+    def height(east: float, north: float) -> float:
+        ground = flight.ground.at(float(east), float(north))
+        if reference == "geometric":
+            return ground - env.elevation
+        return altimeter_height(float(env.pressure(ground)), pad)
+
+    return height
 
 
 def _clean(
@@ -173,22 +256,17 @@ def _position(fixes: np.ndarray, time: float) -> np.ndarray | None:
 
 
 def observed_ground(flight, record: RecoveryRecord) -> float | None:
-    """Express surveyed terrain at the last fix in the logger's height frame."""
-    if not hasattr(flight, "ground"):
+    """Terrain height at the last fix, in the logger's height frame."""
+    ground = _terrain(flight, record.reference)
+    if ground is None:
         return 0.0
     if not record.fixes:
         return None
-    env = flight.env
     try:
-        ground = flight.ground.at(*record.fixes[-1][1:])
+        return ground(*record.fixes[-1][1:])
     except ValueError:
         # A log can extend beyond the terrain grid even when the model fits.
         return None
-    if record.reference == "geometric":
-        return ground - env.elevation
-    return altimeter_height(
-        float(env.pressure(ground)), float(env.pressure(env.elevation))
-    )
 
 
 def _contact(fixes: np.ndarray, peak: float, ground_m: float) -> np.ndarray | None:
@@ -324,6 +402,8 @@ class Prediction:
     path: np.ndarray
     time_factor: float
     residual: tuple[float, float]
+    # The simulated motion moved to the current location, without any update.
+    anchored_path: np.ndarray
     # Counterfactual with the usual return to model drift at the next opening.
     reset_path: np.ndarray | None = None
 
@@ -413,11 +493,12 @@ def update_descent(model: Descent, prefix: np.ndarray) -> Prediction | None:
     """Re-anchor, update the active canopy, and check drift across the next opening.
 
     Input columns are time, pad-relative altitude, east, north. No observation
-    after the update is passed to this function. A shifted path cannot be used
-    for terrain intersection, so terrain runs retain only the nominal score.
+    after the update is passed to this function. Over terrain each path ends at
+    its own ground contact, or OutsideTerrainError is raised.
     """
-    if not len(prefix) or model.terrain:
+    if not len(prefix):
         return None
+    model = model.continued()
     now, height, x, y = prefix[-1]
     start = _at(model.path, height)
     if start is None or height <= model.path[0, 0]:
@@ -465,7 +546,7 @@ def update_descent(model: Descent, prefix: np.ndarray) -> Prediction | None:
 
     def path(steps):
         pos = np.vstack([[x, y], [x, y] + np.cumsum(steps, axis=0)])
-        return np.column_stack([levels, pos])[::-1]
+        return model.land(np.column_stack([levels, pos])[::-1])
 
     reset_path = None
     correction = _post_open_drift(model, prefix, stage)
@@ -476,7 +557,14 @@ def update_descent(model: Descent, prefix: np.ndarray) -> Prediction | None:
         # time. Memory fades from the fix, without restarting at opening.
         after = states[:-1, 0] >= opening - 1e-6
         increments[after] = (dt[after] * decay[after])[:, None] * drift
-    return Prediction(path(increments), factor, tuple(residual), reset_path)
+    updated = path(increments)
+    below = model.path[model.path[:, 0] < height]
+    anchored = np.vstack([below, [height, *start]])[:, [0, 2, 3]]
+    anchored[:, 1:] += np.array([x, y]) - start[1:]
+    anchored = model.land(anchored)
+    if updated is None or anchored is None:
+        return None
+    return Prediction(updated, factor, tuple(residual), anchored, reset_path)
 
 
 def score_updates(
@@ -487,7 +575,15 @@ def score_updates(
     height: float,
     *,
     gates: tuple[float, ...] = UPDATE_GATES_M,
+    landed: bool = False,
 ) -> list[RecoveryUpdate]:
+    """Compare forecasts at ``height``, or at their own contact if ``landed``."""
+
+    def position(path):
+        found = None if landed else _at(path, height)
+        # A forecast that already met the terrain stays where it landed.
+        return path[0, 1:] if found is None else found
+
     result = []
     base = _at(model.path, height)
     if base is None:
@@ -503,11 +599,10 @@ def score_updates(
         prediction = update_descent(model, fixes[: i + 1])
         if prediction is None:
             continue
-        start = _at(model.path, h)
-        forecast = _at(prediction.path, height)
+        forecast = position(prediction.path)
         reset_error = None
         if prediction.reset_path is not None:
-            reset = _at(prediction.reset_path, height)
+            reset = position(prediction.reset_path)
             if not np.array_equal(reset, forecast):
                 reset_error = hypot(*(target - reset))
         result.append(
@@ -522,7 +617,9 @@ def score_updates(
                 target_height_m=height,
                 lead_s=fixes[-1, 0] - time,
                 baseline_error_m=hypot(*(target - base[1:])),
-                position_only_error_m=hypot(*(target - base[1:] - [x, y] + start[1:])),
+                position_only_error_m=hypot(
+                    *(target - position(prediction.anchored_path))
+                ),
                 stage_reset_error_m=reset_error,
                 updated_error_m=hypot(*(target - forecast)),
             )
@@ -534,7 +631,7 @@ def assess_recovery(
     record: RecoveryRecord, model: Descent, *, ground_m: float | None = 0.0
 ) -> RecoveryReport:
     heights = _steady(np.asarray(record.heights))
-    obs = _monotone(heights)
+    obs = _monotone(_settled(heights))
     peak = obs[-1, 1]
     fixes, gaps, rejected = _clean(record, heights, peak)
     peak_xy = _position(fixes, peak)
@@ -543,13 +640,17 @@ def assess_recovery(
     status = "no_fix"
     last = height = prediction = target = landing = matched = latest = None
     updates = []
-    latest_drift = False
+    latest_drift = outside = False
     if len(fixes) and fixes[-1, 0] > peak:
         last, height = fixes[-1, :2]
         contact = _contact(fixes, peak, ground_m) if ground_m is not None else None
         status = "touchdown_inferred" if contact is not None else "partial"
-        if contact is None and model.landed and height > 25:
-            live = update_descent(model, fixes)
+        if contact is None and model.landed and height - (ground_m or 0) > 25:
+            live = None
+            try:
+                live = update_descent(model, fixes)
+            except OutsideTerrainError:
+                outside = True
             if live is not None:
                 latest = tuple(live.path[0, 1:])
                 latest_drift = live.reset_path is not None
@@ -562,7 +663,19 @@ def assess_recovery(
                 landing = hypot(*(prediction - target))
             else:
                 matched = hypot(*(prediction - target))
-            updates = score_updates(model, fixes, peak, target, z)
+            for gate in UPDATE_GATES_M:
+                try:
+                    updates += score_updates(
+                        model,
+                        fixes,
+                        peak,
+                        target,
+                        z,
+                        gates=(gate,),
+                        landed=contact is not None,
+                    )
+                except OutsideTerrainError:
+                    outside = True
     return RecoveryReport(
         reference=record.reference,
         status=status,
@@ -574,6 +687,7 @@ def assess_recovery(
         same_height_error_m=matched,
         latest_landing_xy_m=latest,
         latest_uses_post_open_drift=latest_drift,
+        outside_terrain=outside,
         apogee_error_xy_m=None
         if peak_xy is None
         else hypot(*(peak_xy - model.path[-1, 2:])),

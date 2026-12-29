@@ -189,6 +189,7 @@
       "same_height_error_m": null,
       "latest_landing_xy_m": null,
       "latest_uses_post_open_drift": false,
+      "outside_terrain": false,
       "apogee_error_xy_m": null,
       "gaps": 5,
       "rejected_fixes": 36,
@@ -338,24 +339,18 @@
         {
           "upper_m": 900.0,
           "lower_m": 800.0,
-          "observed_s": 2.9888,
+          "observed_s": 3.7231,
           "predicted_s": 4.2977,
-          "position_error_m": 147.0532,
-          "drift_residual_m_s": [
-            -0.8599,
-            -4.4526
-          ]
+          "position_error_m": null,
+          "drift_residual_m_s": null
         },
         {
           "upper_m": 800.0,
           "lower_m": 700.0,
-          "observed_s": 8.5906,
+          "observed_s": 7.8563,
           "predicted_s": 8.1115,
           "position_error_m": 146.8585,
-          "drift_residual_m_s": [
-            0.0122,
-            1.6268
-          ]
+          "drift_residual_m_s": null
         },
         {
           "upper_m": 700.0,
@@ -654,6 +649,7 @@
       "same_height_error_m": null,
       "latest_landing_xy_m": null,
       "latest_uses_post_open_drift": false,
+      "outside_terrain": false,
       "apogee_error_xy_m": 1343.7322,
       "gaps": 0,
       "rejected_fixes": 0,
@@ -1305,6 +1301,7 @@
         5073.7929
       ],
       "latest_uses_post_open_drift": false,
+      "outside_terrain": false,
       "apogee_error_xy_m": 665.9289,
       "gaps": 1,
       "rejected_fixes": 0,
@@ -1698,6 +1695,7 @@
         216.2017
       ],
       "latest_uses_post_open_drift": false,
+      "outside_terrain": false,
       "apogee_error_xy_m": 780.1544,
       "gaps": 0,
       "rejected_fixes": 0,

@@ -135,6 +135,57 @@ class RecoveryTests(unittest.TestCase):
             self.assertEqual(report.stages, clean.stages)
             self.assertEqual(report.updates, clean.updates)
 
+        # Smaller ones pass the forecast's check but not the sink speed's.
+        record = observations()
+        record.heights = [
+            (t, h - 45 * (t in (12, 26, 41, 55, 80, 101))) for t, h in record.heights
+        ]
+        for stage, area in zip(
+            assess_recovery(record, nominal()).stages, (1, 4), strict=True
+        ):
+            self.assertAlmostEqual(stage.estimated_cd_s_m2, area, delta=0.02 * area)
+
+    def test_updates_end_at_the_terrain_contact(self):
+        flat = assess_recovery(observations(), nominal())
+        level = replace(nominal(), ground=lambda east, north: 0.0)
+        for a, b in zip(
+            assess_recovery(observations(), level).updates, flat.updates, strict=True
+        ):
+            np.testing.assert_allclose(a.predicted_xy_m, b.predicted_xy_m, atol=0.01)
+            self.assertAlmostEqual(
+                a.position_only_error_m, b.position_only_error_m, places=2
+            )
+
+        # 10 m/s sink and 2 m/s east. The fix at t = 60 s is 50 m east of the
+        # simulation: (170, 0) at 600 m. Hand-computed contacts for each ground.
+        fixes = np.column_stack(
+            [np.arange(61.0), 1200 - 10 * np.arange(61.0), 50 + 2 * np.arange(61.0)]
+        )
+        fixes = np.column_stack([fixes, 0 * fixes[:, 0]])
+        for ground, height in (
+            (lambda x, y: 100.0, 100.0),
+            (lambda x, y: -200.0, -200.0),
+            (lambda x, y: 0.5 * x, 0.5 * 290 / 1.1),
+            (lambda x, y: -0.5 * x, -0.5 * 290 / 0.9),
+        ):
+            path = update_descent(replace(nominal(), ground=ground), fixes).path
+            self.assertAlmostEqual(path[0, 0], height, places=6)
+            self.assertAlmostEqual(path[0, 1], 170 + (600 - height) / 5, places=6)
+
+    def test_forecast_outside_the_terrain_data_is_reported(self):
+        def ground(east, north):
+            if east > 200:
+                raise ValueError("outside")
+            return 0.0
+
+        report = assess_recovery(
+            observations(60.0), replace(nominal(), ground=ground), ground_m=0.0
+        )
+        self.assertTrue(report.outside_terrain)
+        self.assertIsNone(report.latest_landing_xy_m)
+        self.assertFalse(report.updates)
+        self.assertFalse(assess_recovery(observations(), nominal()).outside_terrain)
+
     def test_noise_outages_and_fast_falls_are_not_spikes(self):
         t = np.arange(0, 60, 0.2)
         # Free fall towards 180 m/s with the swing seen in real drogue descents.
@@ -167,9 +218,6 @@ class RecoveryTests(unittest.TestCase):
         for a, b in zip(first.updates, shifted.updates, strict=True):
             self.assertEqual(a.predicted_xy_m, b.predicted_xy_m)
             self.assertGreater(b.updated_error_m, a.updated_error_m + 9)
-        self.assertFalse(
-            assess_recovery(observations(), replace(nominal(), terrain=True)).updates
-        )
 
     def test_canopy_time_and_mass_are_separate_from_drift(self):
         record = observations(end=244.0, rate=5.0)

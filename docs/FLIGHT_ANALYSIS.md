@@ -166,8 +166,10 @@ weight decays with time and height loss, and the new canopy keeps its own
 sink rate. When this changes a score, the table also shows the error from
 resetting drift at deployment. Check both values for regressions.
 
-Terrain runs can compare against observed ground elevation but skip translated
-recovery paths, which would require a new terrain intersection. See the
+Over terrain each updated path ends where it first meets the ground. It can
+continue up to 500 m below the simulated landing point at the last steady sink
+and drift. An update is left out, with a note, when its path leaves the terrain
+data. See the
 [benchmark and quality limits](RECOVERY_VALIDATION_KO.md).
 
 Optional `environment.pad_wind` corrects the two profile components to

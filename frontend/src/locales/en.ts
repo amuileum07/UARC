@@ -62,8 +62,8 @@ export const en: Record<string, string> = {
   "연속된 두 구간에서 계산과 GPS 이동이 크게 달라 낙하산 전개 후에도 GPS 이동을 반영했습니다. 시간과 하강 거리에 따라 반영 비율을 줄입니다.":
     "The model disagreed with GPS drift in two consecutive intervals. The forecast keeps part of the GPS drift across canopy deployment, gradually reducing its weight with time and altitude loss.",
   "갱신 좌표 (동, 북)": "Updated position (east, north)",
-  "지형을 적용한 실행에서는 하강 중 위치 갱신을 계산하지 않습니다. 갱신 결과를 보려면 발사장에서 지면 모델을 ‘발사 고도 평면’으로 바꾸고 다시 실행하세요. 이때 착륙 지점의 표고 차이는 반영되지 않습니다.":
-    "Runs with terrain do not calculate position updates during descent. To see them, set the ground model to the flat launch elevation under Launch site and run again. Elevation differences at the landing point are then ignored.",
+  "예상 경로가 지형 자료 밖으로 나가 일부 갱신을 계산하지 못했습니다. 발사장에서 지형 조회 반경을 넓히고 다시 실행하세요.":
+    "A predicted path left the terrain data, so some updates are missing. Increase the terrain radius under Launch site and run again.",
   "각 고도까지의 기록만 사용한 사후 재생입니다. 발사 전 예측과 구분하세요.":
     "Replay uses observations only through each update. Assess preflight predictions separately.",
   "낙하산별 하강 속도와 유효 항력 면적":

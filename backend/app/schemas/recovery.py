@@ -93,6 +93,8 @@ class RecoveryReport(EngineConfig):
     same_height_error_m: NonNegative | None
     latest_landing_xy_m: Position | None
     latest_uses_post_open_drift: bool = False
+    # A forecast left the terrain data, so at least one update is missing.
+    outside_terrain: bool = False
     apogee_error_xy_m: NonNegative | None
     gaps: int
     rejected_fixes: int
