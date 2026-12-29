@@ -1,7 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { desktopApi } from "../../lib/bridge";
 import { currentLanguage, t, translateMessage } from "../../lib/i18n";
-import { isMcuBoard, MCU_BOARDS, newMcu, schematicMcus } from "../../lib/mcu";
+import {
+  chooseBoard,
+  isMcuBoard,
+  MCU_BOARDS,
+  newMcu,
+  schematicMcus,
+} from "../../lib/mcu";
 import type { Site } from "../../lib/mcu";
 import type { FirmwareInventory, Mcu, McuSettings } from "../../lib/types";
 import { useWorkspace } from "../../workspace";
@@ -240,7 +246,7 @@ export function McuFirmware() {
               disabled={busy}
               onChange={(e) => {
                 if (isMcuBoard(e.target.value))
-                  void save({ ...settings, board: e.target.value });
+                  void save(chooseBoard(settings, e.target.value));
               }}
             >
               {Object.entries(MCU_BOARDS).map(([key, label]) => (

@@ -62,8 +62,8 @@ PyPI; it updates after publication without editing this README.
 - Select from [14 sensor presets](./docs/FLIGHT_ANALYSIS.md#manufacturer-presets)
   with manufacturer references or enter custom noise settings.
 - [Test the code of each flight computer](./docs/MCU_FIRMWARE_KO.md) in the app,
-  with dual deployment, power cuts and FreeRTOS tasks, and its radio link to the
-  code of a ground station
+  with dual deployment, power cuts, FreeRTOS tasks, web pages and Bluetooth, and
+  its radio link to the code of a ground station
   (guide in Korean). List the rocket's Teensy, ESP32 and RP2040 boards, choose an
   Arduino or PlatformIO folder for each, and see when that code releases the
   parachute in the current rocket's flight. This needs a C++ compiler on the PC.

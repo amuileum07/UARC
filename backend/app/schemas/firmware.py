@@ -19,7 +19,20 @@ SerialPort = Annotated[int, Field(ge=1, le=8)]
 ADC_VOLTS = 3.3
 McuId = Annotated[str, Field(pattern=r"^[0-9a-f]{32}$")]
 RadioModel = Literal[
-    "e220", "e22", "e32", "hc12", "sik", "xbee3", "xbee3pro", "rylr998"
+    "e220",
+    "e22",
+    "e32",
+    "hc12",
+    "sik",
+    "xbee3",
+    "xbee3pro",
+    "xbee3zb",
+    "xbee3prozb",
+    "rylr998",
+    "sx1276",
+    "sx1262",
+    "nrf24",
+    "nrf24pa",
 ]
 SerialRate = Literal[1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200]
 
@@ -50,23 +63,39 @@ RADIO_LIMITS: dict[str, RadioLimits] = {
     ),
     "xbee3": XBEE,
     "xbee3pro": XBEE,
+    # Zigbee firmware. The coordinator chooses the channel and the 16-bit addresses.
+    "xbee3zb": RadioLimits(None, (0, 0xFFFF), key=True),
+    "xbee3prozb": RadioLimits(None, (0, 0xFFFF), key=True),
     # The channel is the carrier frequency in kHz.
     "rylr998": RadioLimits((820000, 960000), (0, 18), key=True, address=True),
+    # Chips on the SPI bus keep nothing. The code writes every value at each start.
+    "sx1276": RadioLimits(),
+    "sx1262": RadioLimits(),
+    "nrf24": RadioLimits(),
+    "nrf24pa": RadioLimits(),
 }  # fmt: skip
+SPI_RADIOS = ("sx1276", "sx1262", "nrf24", "nrf24pa")
 
 
 class McuRadio(EngineConfig):
-    """One radio on a serial port, as it leaves the user's own setup tool.
+    """One radio, as it leaves the user's own setup tool.
 
     The code may still change these values through the module's commands.
     """
 
-    serial: SerialPort
+    # None for a chip on the SPI bus.
+    serial: SerialPort | None = None
     model: RadioModel = "e220"
     baud: SerialRate = 9600
     m0_pin: Pin | None = None
     m1_pin: Pin | None = None
     aux_pin: Pin | None = None
+    cs_pin: Pin | None = None
+    irq_pin: Pin | None = None  # DIO0 of an SX1276, DIO1 of an SX1262
+    irq2_pin: Pin | None = None  # DIO1 of an SX1276
+    reset_pin: Pin | None = None
+    busy_pin: Pin | None = None
+    ce_pin: Pin | None = None
     # None keeps the value that the module ships with.
     channel: Annotated[int, Field(ge=0, le=960000)] | None = None
     network: Annotated[int, Field(ge=0, le=0xFFFF)] | None = None
@@ -80,16 +109,28 @@ class McuRadio(EngineConfig):
     destination: Annotated[str, Field(pattern=r"^[0-9A-F]{16}$")] = "0" * 16
     api: Literal[0, 1, 2] = 0
     output: Literal[0, 2] = 2
+    # Zigbee: this module forms the network that the others join.
+    coordinator: bool = False
 
     @property
     def pins(self) -> list[int]:
         # One pin may switch M0 and M1 together.
-        pins = [*{self.m0_pin, self.m1_pin}, self.aux_pin]
+        pins = [*{self.m0_pin, self.m1_pin}, self.aux_pin, self.cs_pin, self.ce_pin]
+        pins += [self.irq_pin, self.irq2_pin, self.reset_pin, self.busy_pin]
         return [pin for pin in pins if pin is not None]
 
     @model_validator(mode="after")
     def known_to_the_module(self):
         limits = RADIO_LIMITS[self.model]
+        if self.model in SPI_RADIOS:
+            if self.serial is not None:
+                raise ValueError("이 무선 칩은 시리얼 포트가 아니라 SPI로 연결합니다.")
+            if self.cs_pin is None:
+                raise ValueError("무선 칩의 칩 선택(CS) 핀을 입력하세요.")
+            if self.model.startswith("nrf24") and self.ce_pin is None:
+                raise ValueError("nRF24L01+의 CE 핀을 입력하세요.")
+        elif self.serial is None:
+            raise ValueError("무선 모듈을 연결한 시리얼 포트를 고르세요.")
         for value, span, name in (
             (self.channel, limits.channels, "채널"),
             (self.network, limits.networks, "네트워크 ID"),
@@ -145,6 +186,15 @@ class McuSettings(EngineConfig):
     )
     # Commands that the EBIMU already keeps in its own memory, as in "<sor10><soa1>".
     imu_setup: Annotated[str, Field(max_length=200)] = ""
+    # Chip selects of sensors on the SPI bus. None leaves them on the I2C bus.
+    imu_cs_pin: Pin | None = None
+    gyro_cs_pin: Pin | None = None  # The BMI088 has two chips in one case.
+    baro_cs_pin: Pin | None = None
+    flash_cs_pin: Pin | None = None
+    # A phone beside the launch pad that uses the ESP32's web page or Bluetooth.
+    phone: Literal["none", "web", "ble", "spp"] = "none"
+    phone_path: Annotated[str, Field(pattern=r"^/[!-~]{0,127}$")] = "/"
+    phone_text: Annotated[str, Field(max_length=100)] = ""
     fram_address: Annotated[int, Field(ge=0x50, le=0x57)] | None = None
     battery_pins: list[Pin] = Field(default_factory=list, max_length=4)
     battery_v: Annotated[Number, Field(ge=0, le=60)] = 7.4
@@ -157,6 +207,7 @@ class McuSettings(EngineConfig):
     def pins(self) -> list[int]:
         pins = [*self.deploy_pins, *self.main_pins, self.arm_pin, self.launch_pin]
         pins += [*self.battery_pins, *(p for r in self.radios for p in r.pins)]
+        pins += [self.imu_cs_pin, self.gyro_cs_pin, self.baro_cs_pin, self.flash_cs_pin]
         return [pin for pin in pins if pin is not None]
 
     @property
@@ -204,6 +255,10 @@ class McuSettings(EngineConfig):
             raise ValueError(
                 f"배터리 측정 핀에 {volts:.2f} V가 걸립니다. 3.3 V를 넘으면 보드가 손상되므로 분압비를 확인하세요."
             )
+        if self.phone != "none" and not self.board.startswith("esp32"):
+            raise ValueError("이 보드에는 WiFi와 블루투스가 없습니다.")
+        if self.phone == "spp" and self.board != "esp32":
+            raise ValueError("ESP32-S3에는 BLE만 있고 블루투스 시리얼이 없습니다.")
         if self.earliest_s > self.latest_s:
             raise ValueError("허용 시각의 앞뒤가 바뀌었습니다.")
         if not self.name.strip():

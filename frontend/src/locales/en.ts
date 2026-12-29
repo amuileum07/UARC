@@ -1506,6 +1506,7 @@ export const en: Record<string, string> = {
   "무선 모듈 모델": "Radio model",
   "무선 모듈 속도 (baud)": "Radio speed (baud)",
   "무선 모듈 M0 핀": "Radio M0 pin",
+  "무선 모듈 SET 핀": "Radio SET pin",
   "무선 모듈 M1 핀": "Radio M1 pin",
   "무선 모듈 AUX 핀": "Radio AUX pin",
   "EBIMU 포트": "EBIMU port",
@@ -1645,4 +1646,31 @@ export const en: Record<string, string> = {
   "주소는 모듈 뒷면이나 XCTU에서 확인하세요. DH+DL에 상대 모듈의 SH+SL을 넣거나, 모두에게 보내려면 FFFF를 넣으세요. MY가 FFFE이면 받는 쪽에 SH+SL이, 아니면 MY가 보낸 주소로 보입니다.":
     "Read the address on the back of the module or in XCTU. Set DH+DL to the SH+SL of the other module, or to FFFF for all of them. With MY at FFFE the receiver sees SH+SL as the sender, otherwise MY.",
   "무선 모듈 연결 삭제": "Disconnect this radio",
+  "SPI 플래시 CS 핀": "SPI flash CS pin",
+  "SPI로 연결한 센서": "Sensors on SPI",
+  "IMU CS 핀": "IMU CS pin",
+  "BMI088 자이로 CS 핀": "BMI088 gyroscope CS pin",
+  "기압계 CS 핀": "Barometer CS pin",
+  "비워 두면 I²C로 연결합니다. 센서 모델은 센서 설정에서 고르세요.":
+    "Empty means I²C. Choose the sensor models in the sensor settings.",
+  "WiFi로 웹페이지 열기": "Open a web page over WiFi",
+  "BLE로 연결": "Connect over BLE",
+  "블루투스 시리얼로 연결": "Connect over Bluetooth serial",
+  "가상 휴대폰": "Virtual phone",
+  "열 웹페이지 주소": "Page to open",
+  "/data처럼 /로 시작하는 주소를 입력하세요.":
+    "Enter an address that starts with /, such as /data.",
+  "연결한 뒤 보낼 글자": "Text to send once connected",
+  "보내지 않음": "Nothing",
+  "보드 옆 100 m 안에 있는 휴대폰이 코드의 웹페이지나 블루투스에 접속합니다. 주고받은 내용은 시리얼 출력에 [UARC] phone으로 표시됩니다.":
+    "A phone within 100 m of the board uses the web page or Bluetooth of the code. The serial output shows what they exchange after [UARC] phone.",
+  "무선 모듈 · SPI": "Radio · SPI",
+  "무선 칩 {0} 핀": "Radio chip {0} pin",
+  "네트워크 역할 CE": "Network role CE",
+  "0 · 참여": "0 · Join",
+  "1 · 코디네이터 (네트워크 생성)": "1 · Coordinator (form the network)",
+  "코드에 적은 핀 번호를 넣으세요. 주파수, 확산 계수 같은 설정은 코드가 켜질 때마다 칩에 직접 쓰므로 여기에 넣지 않습니다.":
+    "Enter the pin numbers of your code. Settings such as the frequency and spreading factor are not here, because the code writes them to the chip at every start.",
+  "한쪽 모듈만 코디네이터로 두고 PAN ID와 암호 키를 같게 맞추세요. PAN ID 0은 아무 네트워크에나 참여합니다. DH+DL이 0이면 코디네이터에게 보냅니다.":
+    "Make one module the coordinator and give both the same PAN ID and key. PAN ID 0 joins any network. DH+DL of 0 sends to the coordinator.",
 };

@@ -54,7 +54,7 @@ class Print {
  public:
   virtual ~Print() = default;
   virtual size_t write(uint8_t b) = 0;
-  size_t write(const uint8_t *buf, size_t n) {
+  virtual size_t write(const uint8_t *buf, size_t n) {
     size_t i = 0;
     while (i < n && write(buf[i])) ++i;
     return i;
@@ -67,7 +67,12 @@ class Print {
   template <class... Args> size_t printf(const char *format, Args... args) {
     char buf[256];
     const int n = std::snprintf(buf, sizeof(buf), format, args...);
-    if (n < 0 || size_t(n) >= sizeof(buf)) return 0;
+    if (n < 0) return 0;
+    if (size_t(n) >= sizeof(buf)) { // Such as a web page
+      std::string text(size_t(n) + 1, 0);
+      std::snprintf(&text[0], text.size(), format, args...);
+      return write(reinterpret_cast<const byte *>(text.data()), size_t(n));
+    }
     return write(reinterpret_cast<const byte *>(buf), size_t(n));
   }
   template <class T> size_t print(T value, int format = std::is_floating_point_v<T> ? 2 : DEC) {

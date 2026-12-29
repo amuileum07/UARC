@@ -4,6 +4,8 @@
 #include "SPI.h"
 #include "Wire.h"
 #include "FlightRig.h"
+#include "SpiFlash.h"
+#include "SpiRadios.h"
 #include <cstdlib>
 #ifdef _WIN32
 #include <fcntl.h>
@@ -27,11 +29,12 @@ struct Reply {
   uint32_t magic, seq, active, fired, activations, first_us, main_us, restart, tasks, stalled,
       loops, bus_reads, bus_nacks, nack_address, gps_baud, gps_sent, gps_read, gps_lost, gps_ubx,
       imu_baud, imu_speed, imu_sent, imu_read, imu_total, imu_lost, imu_zeroed, imu_quaternions,
-      imu_offsets, imu_rejected, fram_written, fram_read, battery_reads, radios,
+      imu_offsets, imu_rejected, fram_written, fram_read, battery_reads,
+      flash_written, flash_read, flash_unerased, flash_ignored, radios,
       extra; // Bytes of radio counters and frames that follow
   uint32_t crc;
 };
-static_assert(sizeof(Request) == 88 && sizeof(Reply) == 140, "Unexpected sketch ABI");
+static_assert(sizeof(Request) == 88 && sizeof(Reply) == 156, "Unexpected sketch ABI");
 constexpr uint32_t PERIOD_US = 5000, NO_IMU = 4, NO_BARO = 8, NO_FIX = 16, SAVE = 32;
 constexpr size_t LOG_LIMIT = 256 * 1024;
 
@@ -102,6 +105,12 @@ void receive(const uarc::Packet &packet) {
     return;
   }
 #endif
+#ifdef ESP32
+  if (packet.frame.family == uarc::BLE) {
+    uarc::bluetooth.inbox.push_back(packet);
+    return;
+  }
+#endif
   bool known = false;
   for (auto *radio : uarc::radios) known = known || radio->speaks(packet.frame.family);
   for (auto *radio : uarc::radios)
@@ -142,17 +151,24 @@ struct FramId : uarc::Registers {
   }
 } framId;
 
+uarc::SpiFlash flash;
 uarc::FlightSensors selection(Wire);
 uarc::FlightRig rig(selection);
 void attachSensors() {
 #include "sensor_selection.inc"
+  const int imu = number("UARC_IMU_CS", -1), baro = number("UARC_BARO_CS", -1), chip = number("UARC_FLASH_CS", -1);
+  if (imu >= 0) rig.attachMotion(SPI, byte(imu), number("UARC_GYRO_CS", -1));
+  if (baro >= 0) rig.attachPressure(SPI, byte(baro));
+  if (chip >= 0) SPI.attach(byte(chip), flash);
   // Boards strap these parts to either address, so both answer. All buses of a
   // sketch share the same devices, whichever Wire object it uses.
-  rig.attach(Wire);
-  selection.imuAddress ^= 1;
-  selection.baroAddress ^= 1;
-  selection.gyroAddress ^= 1;
-  rig.attach(Wire);
+  for (int i = 0; i < 2; ++i) {
+    if (imu < 0) rig.attachMotion(Wire);
+    if (baro < 0) rig.attachPressure(Wire);
+    selection.imuAddress ^= 1;
+    selection.baroAddress ^= 1;
+    selection.gyroAddress ^= 1;
+  }
 }
 } // namespace
 
@@ -161,6 +177,7 @@ void uarc::waitForSample() { pass(nullptr); }
 void uarc::afterSample() {
 #ifdef ESP32
   wifi.tick();
+  bluetooth.tick();
 #endif
 }
 
@@ -194,12 +211,12 @@ int main() {
     const char *text = std::getenv(("UARC_RADIO" + std::to_string(i)).c_str());
     if (!text || !*text) break;
     const uarc::Settings from = uarc::readSettings(text);
-    uarc::AirModule *radio = uarc::makeRadio(from.at("model"));
+    uarc::AirModule *radio = uarc::makeSpiRadio(from.at("model"));
     radio->configure(from);
     radio->m0 = int(uarc::setting(from, "m0", -1));
     radio->m1 = int(uarc::setting(from, "m1", -1));
     radio->aux = int(uarc::setting(from, "aux", -1));
-    uarc::wired.at(size_t(uarc::setting(from, "port", 0))) = radio;
+    if (const auto port = uarc::setting(from, "port", 0)) uarc::wired.at(size_t(port)) = radio;
     uarc::radios.push_back(radio);
   }
   const int imuPort = number("UARC_IMU", 0);
@@ -222,6 +239,7 @@ int main() {
              [](const std::string &data) {
                std::copy_n(data.begin(), min(data.size(), fram.cells.size()), fram.cells.begin());
              });
+  uarc::keep("flash", [] { return flash.save(); }, [](const std::string &data) { flash.load(data); });
   const char *storePath = std::getenv("UARC_STORE");
   if (const int reboot = number("UARC_REBOOT", 0)) {
     uarc::rebooted = true;
@@ -233,6 +251,13 @@ int main() {
   }
 #ifdef ESP32
   if (const char *mac = std::getenv("UARC_MAC")) uarc::baseMac = std::strtoull(mac, nullptr, 16);
+  if (const char *kind = std::getenv("UARC_PHONE")) {
+    using uarc::Phone;
+    uarc::phone.kind = !std::strcmp(kind, "web") ? Phone::WEB : !std::strcmp(kind, "ble") ? Phone::BLE_APP
+                       : !std::strcmp(kind, "spp") ? Phone::SPP_APP : Phone::NONE;
+  }
+  if (const char *path = std::getenv("UARC_PHONE_PATH")) uarc::phone.path = path;
+  if (const char *text = std::getenv("UARC_PHONE_TEXT")) uarc::phone.text = text;
 #endif
 
   std::fputs("UARC-SKETCH/2 5000 " UARC_SOURCE_ID "\n", stdout);
@@ -293,6 +318,12 @@ int main() {
     gps.north = in.north;
     gps.fixed = !(in.flags & NO_FIX);
     if (gpsWired) gps.tick();
+#ifdef ESP32
+    static const Request pad = in; // The phone stays where the board first started.
+    const double north = (in.latitude - pad.latitude) * 0.0111195,
+                 east = (in.longitude - pad.longitude) * 0.0111195 * std::cos(pad.latitude * 1.745329e-9);
+    uarc::phone.distance = std::sqrt(north * north + east * east + std::pow(in.altitude - pad.altitude, 2.0));
+#endif
     for (auto *radio : uarc::radios) radio->update();
     for (size_t at = 0; at + sizeof(uarc::AirFrame) <= air.size();) {
       uarc::Packet packet;
@@ -329,6 +360,11 @@ int main() {
 #ifdef ESP32
     uarc::wifi.stats.baud = uarc::wifi.started;
     add(uarc::wifi.stats);
+    uarc::bluetooth.stats.baud = uarc::bluetooth.started;
+    add(uarc::bluetooth.stats);
+    add(uarc::phone.stats);
+    if (serialLog) std::fputs(uarc::phone.notes.c_str(), serialLog);
+    uarc::phone.notes.clear();
     stalled = uarc::watchdog.reported;
 #endif
     for (const auto &packet : uarc::airOut) {
@@ -338,12 +374,13 @@ int main() {
     uarc::airOut.clear();
     const auto &o = uarc::outputs;
     Reply out{0x31534255,     in.seq,       o.active,        o.fired,         o.activations,
-              o.firstUs[0],   o.firstUs[1], uarc::restartReason, uint32_t(uarc::tasks.size()), stalled,
+              o.firstUs[0],   o.firstUs[1], uarc::restartReason, uarc::taskCount(), stalled,
               loops,          uarc::busReads, uarc::busNacks, uarc::nackAddress,
               gps.hostBaud,   gps.sent,     gps.read,        gps.lost,        gps.ubx,
               imu.hostBaud,   imu.speed(),  imu.sent,        imu.read,
               imu.total,      imu.lost,     imu.zeroed,      imu.quaternions, imu.offsets,
-              imu.rejected,   fram.written, fram.taken,      uarc::batteryReads, count,
+              imu.rejected,   fram.written, fram.taken,      uarc::batteryReads,
+              flash.written, flash.taken,   flash.unerased,  flash.ignored, count,
               uint32_t(extra.size()), 0};
     out.crc = crc32(&out, offsetof(Reply, crc));
     if (std::fwrite(&out, 1, sizeof(out), stdout) != sizeof(out) ||

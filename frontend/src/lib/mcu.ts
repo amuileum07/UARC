@@ -36,6 +36,10 @@ export type RadioInfo = {
   baud: Rate;
   /** M0, M1 and AUX. */
   pins?: true;
+  /** A SET pin that opens the command mode. It is kept as M0. */
+  set?: true;
+  /** Pins of a chip on the SPI bus, which has no serial port. */
+  spi?: { [K in SpiPin]?: string };
   channel?: Range;
   network?: Range;
   airRates?: number[];
@@ -45,7 +49,16 @@ export type RadioInfo = {
   fixed?: true;
   /** 64-bit addresses and API frames. Its numbers are written in base 16. */
   xbee?: true;
+  /** One module forms the network, and the others join it. */
+  zigbee?: true;
 };
+export type SpiPin =
+  | "cs_pin"
+  | "irq_pin"
+  | "irq2_pin"
+  | "reset_pin"
+  | "busy_pin"
+  | "ce_pin";
 const EBYTE_RATES = [300, 1200, 2400, 4800, 9600, 19200, 38400, 62500];
 const XBEE = {
   baud: 9600,
@@ -54,6 +67,17 @@ const XBEE = {
   key: true,
   address: true,
   xbee: true,
+} as const;
+const ZIGBEE = {
+  baud: 9600,
+  network: { min: 0, max: 0xffff, ships: 0 },
+  key: true,
+  xbee: true,
+  zigbee: true,
+} as const;
+const NRF24 = {
+  baud: 9600,
+  spi: { cs_pin: "CSN", ce_pin: "CE", irq_pin: "IRQ" },
 } as const;
 export const MCU_RADIOS: Record<RadioModel, RadioInfo> = {
   e220: {
@@ -92,6 +116,7 @@ export const MCU_RADIOS: Record<RadioModel, RadioInfo> = {
   hc12: {
     name: "HC-12",
     baud: 9600,
+    set: true,
     channel: { min: 1, max: 100, ships: 1 },
   },
   sik: {
@@ -106,6 +131,8 @@ export const MCU_RADIOS: Record<RadioModel, RadioInfo> = {
   },
   xbee3: { name: "XBee 3", ...XBEE },
   xbee3pro: { name: "XBee 3 PRO", ...XBEE },
+  xbee3zb: { name: "XBee 3 (Zigbee)", ...ZIGBEE },
+  xbee3prozb: { name: "XBee 3 PRO (Zigbee)", ...ZIGBEE },
   rylr998: {
     name: "RYLR998",
     baud: 115200,
@@ -114,8 +141,38 @@ export const MCU_RADIOS: Record<RadioModel, RadioInfo> = {
     key: true,
     address: true,
   },
+  sx1276: {
+    name: "RFM95W / SX1276 (SPI)",
+    baud: 9600,
+    spi: {
+      cs_pin: "NSS",
+      irq_pin: "DIO0",
+      irq2_pin: "DIO1",
+      reset_pin: "RST",
+    },
+  },
+  sx1262: {
+    name: "SX1262 (SPI)",
+    baud: 9600,
+    spi: {
+      cs_pin: "NSS",
+      irq_pin: "DIO1",
+      busy_pin: "BUSY",
+      reset_pin: "RST",
+    },
+  },
+  nrf24: { name: "nRF24L01+ (SPI)", ...NRF24 },
+  nrf24pa: { name: "nRF24L01+ PA+LNA (SPI)", ...NRF24 },
 };
 export const MAX_RADIOS = 3;
+/** Pins that sketches of each board mostly select a chip with. */
+const USUAL_PINS: Record<McuSettings["board"], number[]> = {
+  teensy41: [10, 9, 37, 36],
+  teensy40: [10, 9, 6, 5],
+  esp32s3: [10, 9, 14, 21],
+  esp32: [5, 4, 15, 27],
+  pico: [17, 20, 21, 22],
+};
 
 /** The WiFi address that the backend gives a board without one of its own. */
 export function baseMac({ id, mac }: Pick<McuSettings, "id" | "mac">) {
@@ -158,18 +215,66 @@ export function chooseGps(settings: McuSettings, model: string): McuSettings {
   const gps_model = model as GpsModel;
   return { ...settings, gps_model, gps_baud: MCU_GPS[gps_model].baud };
 }
-/** Another module on the same port. Its settings start as they ship. */
-export function chooseMcuRadio(radio: McuRadio, model: string): McuRadio {
+/** Every pin that a module or signal of this board already uses. */
+function usedPins(settings: McuSettings, except?: McuRadio) {
+  const { deploy_pins, main_pins, battery_pins, radios, ...rest } = settings;
+  const single = Object.entries({ ...rest }).filter(([k]) =>
+    k.endsWith("_pin"),
+  );
+  return [
+    ...(deploy_pins ?? []),
+    ...(main_pins ?? []),
+    ...(battery_pins ?? []),
+    ...single.map(([, pin]) => pin),
+    ...(radios ?? [])
+      .filter((r) => r !== except)
+      .flatMap((r) => Object.entries(r))
+      .flatMap(([k, pin]) => (k.endsWith("_pin") ? [pin] : [])),
+  ];
+}
+/** Another module in the same place. Its settings start as they ship. */
+export function chooseMcuRadio(
+  settings: McuSettings,
+  radio: McuRadio,
+  model: string,
+): McuRadio {
   if (!Object.hasOwn(MCU_RADIOS, model)) return radio;
   const next = model as RadioModel;
-  const { baud, pins } = MCU_RADIOS[next];
-  const { serial, m0_pin, m1_pin, aux_pin } = radio;
+  const { baud, pins, spi } = MCU_RADIOS[next];
+  if (spi) {
+    // The chip needs these pins to work at all, so start with the usual ones.
+    const used = usedPins(settings, radio);
+    const free = USUAL_PINS[settings.board].filter((p) => !used.includes(p));
+    const cs_pin = radio.cs_pin ?? free.shift() ?? null;
+    const kept = Object.keys(spi).map((k) => [k, radio[k as SpiPin] ?? null]);
+    return {
+      ...Object.fromEntries(kept),
+      model: next,
+      baud,
+      cs_pin,
+      ...("ce_pin" in spi && {
+        ce_pin: radio.ce_pin ?? free.find((p) => p !== cs_pin) ?? null,
+      }),
+    };
+  }
+  const serial = radio.serial ?? freePort(settings);
+  if (serial === null) return radio;
+  const { m0_pin, m1_pin, aux_pin } = radio;
   return {
     serial,
     model: next,
     baud,
     ...(pins && { m0_pin, m1_pin, aux_pin }),
   };
+}
+/** One more radio, on the SPI bus when every serial port is in use. */
+export function addMcuRadio(settings: McuSettings): McuSettings {
+  const port = freePort(settings);
+  const radio =
+    port === null
+      ? chooseMcuRadio(settings, {}, "sx1276")
+      : { serial: port, model: "e220" as const, baud: 9600 as const };
+  return { ...settings, radios: [...(settings.radios ?? []), radio] };
 }
 
 /** The first serial port that no module uses yet. */
@@ -182,6 +287,17 @@ export function freePort(settings: McuSettings): number | null {
   for (let port = 1; port <= MCU_SERIAL_PORTS[settings.board]; port++)
     if (!used.includes(port)) return port;
   return null;
+}
+
+/** Another board. Only an ESP32 can meet a phone, and only the first has Bluetooth serial. */
+export function chooseBoard(
+  settings: McuSettings,
+  board: McuSettings["board"],
+): McuSettings {
+  const { phone = "none" } = settings;
+  const meets =
+    phone === "spp" ? board === "esp32" : MCU_BOARDS[board].startsWith("ESP32");
+  return { ...settings, board, ...(!meets && { phone: "none" as const }) };
 }
 
 export function isMcuBoard(value: string): value is McuSettings["board"] {
@@ -230,13 +346,45 @@ function keyOf<K extends string>(
 function radioModel(circuit: Circuit | null | undefined, part: CircuitPart) {
   if (part.model.startsWith("E220")) return "e220";
   const kinds = circuit?.radios.map((r) => r.kind) ?? [];
-  // Only the 802.15.4 firmware is simulated. The name does not tell a PRO.
+  // The name does not tell a PRO.
   if (part.model === "XBee")
-    return kinds.includes("xbee3-zigbee") ? undefined : "xbee3";
+    return kinds.includes("xbee3-zigbee") ? "xbee3zb" : "xbee3";
   if (part.model !== "LoRa") return keyOf(MCU_RADIOS, part.model);
   return (["e220", "e22", "e32"] as const).find((key) =>
     kinds.includes(`lora-${key}`),
   );
+}
+
+/** The radio chip of a part whose select pin the pin map names. */
+function spiRadio(
+  part: CircuitPart,
+  pinOf: (part: CircuitPart, role: string) => number | null,
+): McuRadio[] {
+  const model = (
+    {
+      RFM95W: "sx1276",
+      SX1276: "sx1276",
+      SX1262: "sx1262",
+      "nRF24L01+": "nrf24",
+    } as const
+  )[part.model];
+  const cs_pin = pinOf(part, "cs");
+  const ce_pin = pinOf(part, "ce");
+  if (!model || cs_pin === null || (model === "nrf24" && ce_pin === null))
+    return [];
+  const irq2_pin = pinOf(part, "irq2");
+  const irq_pin = pinOf(part, "irq") ?? (model === "sx1262" ? irq2_pin : null);
+  return [
+    {
+      model,
+      cs_pin,
+      irq_pin,
+      reset_pin: model === "nrf24" ? null : pinOf(part, "reset"),
+      ...(model === "sx1276" && { irq2_pin }),
+      ...(model === "sx1262" && { busy_pin: pinOf(part, "busy") }),
+      ...(model === "nrf24" && { ce_pin }),
+    },
+  ];
 }
 
 /** Boards of the schematic that the list does not hold yet. */
@@ -262,16 +410,35 @@ export function schematicMcus(
       boards.length === 1
         ? circuit.parts.find((p) => match(p) && serialPort(board, p) !== null)
         : undefined;
+    const pinOf = (p: CircuitPart, role: string, nth = 0) =>
+      pins.filter(
+        (pin) => pin.role === role && pin.part === p.reference && pin.pin <= 54,
+      )[nth]?.pin ?? null;
+    // A sensor may also have a select pin that only sets its I2C address.
+    const selected = (p: CircuitPart | undefined, nth = 0) =>
+      p?.signals.some((s) => /^(MOSI|MISO|SCK)\d*$/.test(s))
+        ? pinOf(p, "cs", nth)
+        : null;
+    const only = (match: (p: CircuitPart) => boolean) => {
+      const found = boards.length === 1 ? circuit.parts.filter(match) : [];
+      return found.length === 1 ? found[0] : undefined;
+    };
+    const imu = only((p) => p.role === "imu");
     const gps = wired((p) => p.role === "gps");
     const radios: McuRadio[] = (boards.length === 1 ? circuit.parts : [])
-      .flatMap((p) => {
+      .flatMap((p): McuRadio[] => {
+        const chip = spiRadio(p, pinOf);
+        if (chip.length) return chip;
         const serial = serialPort(board, p);
         const model =
           radioModel(circuit, p) ?? (p.model === "LoRa" ? "e220" : undefined);
-        if (serial === null || !model) return [];
+        if (serial === null || !model || MCU_RADIOS[model].spi) return [];
         return [{ serial, model, baud: MCU_RADIOS[model].baud }];
       })
-      .filter((r, i, all) => all.findIndex((o) => o.serial === r.serial) === i)
+      .filter(
+        (r, i, all) =>
+          r.serial == null || all.findIndex((o) => o.serial === r.serial) === i,
+      )
       .slice(0, MAX_RADIOS);
     const attitude = wired((p) => p.model === "EBIMU");
     const memory =
@@ -299,6 +466,10 @@ export function schematicMcus(
         radios,
         imu_serial: serialPort(board, attitude),
         fram_address: memory ? 0x50 : null,
+        imu_cs_pin: selected(imu),
+        gyro_cs_pin: imu?.model === "BMI088" ? selected(imu, 1) : null,
+        baro_cs_pin: selected(only((p) => p.role === "barometer")),
+        flash_cs_pin: selected(only((p) => p.model === "W25Q128")),
         battery_pins: of("battery").slice(0, 4),
       },
     ];

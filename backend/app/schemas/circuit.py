@@ -20,11 +20,26 @@ class CircuitPart(EngineConfig):
 
 
 class BoardPin(EngineConfig):
-    """A board pin whose signal name shows what the flight code uses it for."""
+    """A board pin whose signal name shows what the flight code uses it for.
+
+    The control pins of a chip on the SPI bus also name that chip.
+    """
 
     signal: Label
     pin: Annotated[int, Field(ge=0, le=99)]
-    role: Literal["deploy", "arm", "launch", "battery"]
+    role: Literal[
+        "deploy",
+        "arm",
+        "launch",
+        "battery",
+        "cs",
+        "ce",
+        "irq",
+        "irq2",
+        "reset",
+        "busy",
+    ]
+    part: Label | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class Circuit(EngineConfig):

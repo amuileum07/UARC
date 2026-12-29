@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  addMcuRadio,
   baseMac,
   chooseGps,
   chooseMcuRadio,
@@ -110,10 +111,10 @@ test("takes over the model and speed of the serial modules", () => {
   assert.deepEqual([offer.gps_model, offer.gps_baud], ["m8n", 9600]);
   assert.deepEqual(offer.radios, [{ serial: 2, model: "sik", baud: 57600 }]);
   const pins = { m0_pin: 1, m1_pin: 2, aux_pin: 3 };
-  const e22 = chooseMcuRadio({ ...offer.radios[0], ...pins }, "e22");
+  const e22 = chooseMcuRadio(offer, { ...offer.radios[0], ...pins }, "e22");
   assert.deepEqual([e22.baud, e22.aux_pin], [9600, 3]);
   // An address of one module means nothing to another.
-  assert.deepEqual(chooseMcuRadio({ ...e22, network: 4 }, "hc12"), {
+  assert.deepEqual(chooseMcuRadio(offer, { ...e22, network: 4 }, "hc12"), {
     serial: 2,
     model: "hc12",
     baud: 9600,
@@ -184,4 +185,75 @@ test("connects a radio to the numbered port of an ESP32", () => {
     { serial: 2, model: "xbee3", baud: 9600 },
   ]);
   assert.deepEqual(wired("RP2040").radios, []);
+});
+
+test("gives a radio on the SPI bus pins instead of a port", () => {
+  const board = { board: "esp32", deploy_pins: [5], gps_serial: 1 };
+  const first = addMcuRadio(board);
+  assert.deepEqual(first.radios, [{ serial: 2, model: "e220", baud: 9600 }]);
+  const second = addMcuRadio(first);
+  assert.equal(second.radios[1].model, "sx1276");
+  assert.equal(second.radios[1].cs_pin, 4);
+  assert.equal(second.radios[1].serial, undefined);
+  const nrf = chooseMcuRadio(second, second.radios[1], "nrf24");
+  assert.deepEqual([nrf.cs_pin, nrf.ce_pin], [4, 15]);
+  assert.equal("reset_pin" in nrf, false);
+  // No serial port is free, so the chip stays.
+  assert.equal(
+    chooseMcuRadio(second, second.radios[1], "hc12").model,
+    "sx1276",
+  );
+  assert.equal(chooseMcuRadio(first, first.radios[0], "sx1262").cs_pin, 4);
+});
+
+test("reads the control pins of SPI chips from a pin map", () => {
+  const spi = (reference, model, role) => ({
+    ...part(reference, model, role),
+    signals: ["MISO", "MOSI", "SCK"],
+  });
+  const pin = (n, role, of) => ({ signal: role, pin: n, role, part: of });
+  const [offer] = schematicMcus(
+    circuit(
+      [
+        part("Board", "Teensy 4.1"),
+        spi("r", "RFM95W", "radio"),
+        spi("n", "nRF24L01+", "other"),
+        spi("s", "SX1262", "radio"),
+        spi("i", "BMI088", "imu"),
+        { ...part("b", "BMP390", "barometer"), signals: ["SCL", "SDA"] },
+        spi("f", "W25Q128", "other"),
+      ],
+      [
+        pin(10, "cs", "r"),
+        pin(2, "irq", "r"),
+        pin(3, "irq2", "r"),
+        pin(4, "reset", "r"),
+        pin(36, "cs", "n"),
+        pin(5, "cs", "i"),
+        pin(6, "cs", "i"),
+        pin(7, "cs", "b"),
+        pin(8, "cs", "f"),
+      ],
+    ),
+    [],
+  );
+  assert.deepEqual(offer.radios, [
+    { model: "sx1276", cs_pin: 10, irq_pin: 2, reset_pin: 4, irq2_pin: 3 },
+  ]);
+  assert.deepEqual(
+    [
+      offer.imu_cs_pin,
+      offer.gyro_cs_pin,
+      offer.baro_cs_pin,
+      offer.flash_cs_pin,
+    ],
+    [5, 6, null, 8],
+  );
+});
+
+test("takes over an XBee with Zigbee firmware", () => {
+  const xbee = { ...part("x", "XBee", "radio"), signals: ["RX7", "TX7"] };
+  const source = circuit([part("Board", "Teensy 4.1"), xbee]);
+  source.radios = [{ kind: "xbee3-zigbee" }];
+  assert.equal(schematicMcus(source, [])[0].radios[0].model, "xbee3zb");
 });

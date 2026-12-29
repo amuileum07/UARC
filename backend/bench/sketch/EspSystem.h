@@ -23,6 +23,12 @@ inline const char *esp_err_to_name(esp_err_t code) { return code == ESP_OK ? "ES
 #define ESP_ARDUINO_VERSION_PATCH 7
 #define ESP_ARDUINO_VERSION ESP_ARDUINO_VERSION_VAL(3, 0, 7)
 #define ARDUINO_ISR_ATTR
+#define CONFIG_BT_ENABLED 1
+#define CONFIG_BLUEDROID_ENABLED 1
+#define CONFIG_BT_BLE_ENABLED 1
+#ifdef CONFIG_IDF_TARGET_ESP32
+#define CONFIG_BT_SPP_ENABLED 1
+#endif
 #define RTC_NOINIT_ATTR
 #define ARDUINO_RUNNING_CORE 1
 #define CONFIG_ARDUINO_RUNNING_CORE 1
@@ -135,7 +141,7 @@ inline const char *pcTaskGetName(TaskHandle_t task) {
 }
 // A fixed stand-in. The PC cannot measure the stack of the board.
 inline UBaseType_t uxTaskGetStackHighWaterMark(TaskHandle_t) { return 2048; }
-inline UBaseType_t uxTaskGetNumberOfTasks() { return UBaseType_t(uarc::tasks.size()); }
+inline UBaseType_t uxTaskGetNumberOfTasks() { return uarc::taskCount(); }
 inline BaseType_t xPortGetCoreID() { return 1; }
 inline BaseType_t xPortInIsrContext() { return uarc::inInterrupt; }
 enum eTaskState { eRunning, eReady, eBlocked, eSuspended, eDeleted, eInvalid };
@@ -684,4 +690,5 @@ inline uint32_t pinRegister = 0;
 #define portInputRegister(port) (&uarc::pinRegister)
 inline void neopixelWrite(uint8_t, uint8_t, uint8_t, uint8_t) { uarc::spend(30); }
 inline void rgbLedWrite(uint8_t, uint8_t, uint8_t, uint8_t) { uarc::spend(30); }
+#include "BluetoothRadio.h"
 #include "WifiRadio.h"

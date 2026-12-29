@@ -35,6 +35,15 @@ PIN_ROLES = {
     "launch": re.compile(r"LAUNCH|LIFT_?OFF", re.I),
     "battery": re.compile(r"BATT|VBAT", re.I),
 }
+# Control pins of chips on the SPI bus, from the signal name or the chip's own pin.
+CHIP_PINS = {
+    "cs": re.compile(r"(?<![A-Z])(?:N?CS[NB]?\d?|N?SS)(?![A-Z])", re.I),
+    "ce": re.compile(r"(?<![A-Z])CE(?![A-Z])", re.I),
+    "irq": re.compile(r"DIO0|(?<![A-Z])(?:IRQ|INT\d?)(?![A-Z])", re.I),
+    "irq2": re.compile(r"DIO1", re.I),
+    "reset": re.compile(r"(?<![A-Z])N?(?:RST|RESET)(?![A-Z])", re.I),
+    "busy": re.compile(r"BUSY", re.I),
+}
 # Radio models, their link profile and the text that names them. The patterns see
 # capital letters and digits only.
 RADIOS = {
@@ -251,8 +260,20 @@ def _pins(text: str) -> Netlist:
         number = re.match(r"\s*(?:D|GPIO|GP|IO)(\d{1,2})\b", row[0] if row else "")
         signal = row[1].strip() if len(row) > 1 else ""
         role = next((k for k, name in PIN_ROLES.items() if name.search(signal)), None)
+        part = row[2].strip() if len(row) > 2 else ""
+        if part in ("", "-") or len(part) > 128:
+            part = None
+        if part and signal and not role:
+            words = " ".join((signal, *row[3:4]))
+            role = next(
+                (k for k, name in CHIP_PINS.items() if name.search(words)), None
+            )
+        else:
+            part = None
         if number and role and len(signal) <= 128 and len(parsed.pins) < 32:
-            parsed.pins.append(BoardPin(signal=signal, pin=int(number[1]), role=role))
+            parsed.pins.append(
+                BoardPin(signal=signal, pin=int(number[1]), role=role, part=part)
+            )
         if len(row) >= 3 and row[1].strip() and row[2].strip() not in ("", "-"):
             label = row[2].strip()
             parsed.add(label, label)
@@ -368,7 +389,7 @@ def read_circuit(path: Path) -> Circuit:
             s.startswith(("MOSI", "MISO", "SCK")) for s in choices[0].signals
         ):
             notes.append(
-                f"{choices[0].model}의 SPI 배선을 확인하세요. 비행용 어댑터는 I²C 전용입니다."
+                f"{choices[0].model}의 SPI 배선을 확인하세요. 스케치 시험은 MCU 설정에 CS 핀을 넣으면 SPI로 읽고, 비행용 어댑터는 I²C 전용입니다."
             )
     return Circuit(
         filename=path.name,

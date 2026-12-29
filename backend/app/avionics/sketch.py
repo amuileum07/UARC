@@ -81,7 +81,7 @@ ADC_PINS = {
     "pico": {*range(26, 30)},
 }
 REQUEST = struct.Struct("<3I7f2i8fI")
-REPLY = struct.Struct("<34I")
+REPLY = struct.Struct("<38I")
 MODULES = (
     "gps_baud",
     "gps_sent",
@@ -101,6 +101,10 @@ MODULES = (
     "fram_written",
     "fram_read",
     "battery_reads",
+    "flash_written",
+    "flash_read",
+    "flash_unerased",
+    "flash_ignored",
 )
 NO_FIX, SAVE = 16, 32
 # Operational limits in u-blox's MAX-M10S data sheet, and its hot start time.
@@ -134,11 +138,7 @@ ESP_HEADERS = {
         "rom/rtc.h",
     ),
     "EspNetwork.h": (
-        "DNSServer.h",
-        "ESPmDNS.h",
-        "HTTPClient.h",
         "IPAddress.h",
-        "WebServer.h",
         "WiFi.h",
         "WiFiAP.h",
         "WiFiClient.h",
@@ -150,6 +150,41 @@ ESP_HEADERS = {
         "esp_wifi.h",
         "esp_wifi_types.h",
     ),
+    "EspWeb.h": (
+        "ArduinoOTA.h",
+        "DNSServer.h",
+        "ESPmDNS.h",
+        "HTTPClient.h",
+        "WebServer.h",
+        "WiFiClientSecure.h",
+        "WiFiMulti.h",
+    ),
+    "EspAsyncWeb.h": ("AsyncTCP.h", "ESPAsyncWebServer.h"),
+    "EspBluetooth.h": (
+        "BLE2901.h",
+        "BLE2902.h",
+        "BLE2904.h",
+        "BLEAddress.h",
+        "BLEAdvertisedDevice.h",
+        "BLEAdvertising.h",
+        "BLECharacteristic.h",
+        "BLEClient.h",
+        "BLEDevice.h",
+        "BLERemoteCharacteristic.h",
+        "BLEScan.h",
+        "BLESecurity.h",
+        "BLEServer.h",
+        "BLEService.h",
+        "BLEUUID.h",
+        "BLEUtils.h",
+        "esp32-hal-bt.h",
+        "esp_bt.h",
+        "esp_bt_device.h",
+        "esp_bt_main.h",
+        "esp_gap_ble_api.h",
+    ),
+    "EspNimble.h": ("NimBLEDevice.h",),
+    "EspBtSerial.h": ("BluetoothSerial.h",),
 }
 ESP_DEFINES = ("-DESP32=1", "-DARDUINO_ARCH_ESP32=1", "-DCONFIG_IDF_TARGET_{0}=1")
 EXECUTABLE = "uarc-sketch.exe" if sys.platform == "win32" else "uarc-sketch"
@@ -398,7 +433,7 @@ def build_sketch(
         place.mkdir(parents=True)
     for path in (BENCH / "sketch").iterdir():
         shutil.copyfile(path, (host if path.suffix == ".cpp" else shim) / path.name)
-    for name in ("Arduino.h", "SPI.h", "Wire.h"):
+    for name in ("Arduino.h", "LoRaDevices.h", "SPI.h", "Wire.h"):
         shutil.copyfile(BENCH / "virtual" / name, shim / name)
     esp = board.startswith("esp32")
     for name, headers in ESP_HEADERS.items():
@@ -406,7 +441,14 @@ def build_sketch(
             (shim / header).parent.mkdir(exist_ok=True)
             (shim / header).write_text(f'#include "{name}"\n', encoding="ascii")
     if not esp:  # Another board has no such header, so the compiler must say so.
-        for name in ("EspNetwork.h", "EspSystem.h", "Ticker.h", "WifiRadio.h"):
+        for name in (
+            *ESP_HEADERS,
+            "BluetoothRadio.h",
+            "Phone.h",
+            "Pipes.h",
+            "Ticker.h",
+            "WifiRadio.h",
+        ):
             (shim / name).unlink()
     for name in ("Devices.h", "FlightRig.h", "SensorProfiles.h"):
         shutil.copyfile(BENCH / "virtual" / name, host / name)
@@ -518,11 +560,18 @@ def explain(output: str, missing: list[str]) -> str:
     return "PC용으로 컴파일하지 못했습니다." + "\n" + detail
 
 
-def _radio_settings(mcu: McuSettings, index: int) -> str:
+def _radio_settings(mcu: McuSettings, index: int, linked: bool = False) -> str:
     """The stored setup of one radio for the virtual board."""
     radio = mcu.radios[index]
     values: dict[str, object] = {
         "port": radio.serial,
+        "cs": radio.cs_pin,
+        "irq": radio.irq_pin,
+        "irq2": radio.irq2_pin,
+        "reset": radio.reset_pin,
+        "busy": radio.busy_pin,
+        "ce": radio.ce_pin,
+        "pa": int(radio.model == "nrf24pa"),
         "model": radio.model,
         "baud": radio.baud,
         "m0": radio.m0_pin,
@@ -541,7 +590,10 @@ def _radio_settings(mcu: McuSettings, index: int) -> str:
             "to": "0x" + radio.destination,
             "api": radio.api,
             "output": radio.output,
-            "pro": int(radio.model == "xbee3pro"),
+            "pro": int(radio.model.startswith("xbee3pro")),
+            "zigbee": int(radio.model.endswith("zb")),
+            "coordinator": int(radio.coordinator),
+            "linked": int(linked),
         }
     return ";".join(f"{k}={v}" for k, v in values.items() if v is not None)
 
@@ -557,6 +609,7 @@ def connect_sketch(
     store: Path | None = None,
     cause: int = 0,
     elapsed_s: int = 0,
+    linked: bool = False,
 ) -> Iterator[Bench]:
     exe = folder / EXECUTABLE
     hello = f"UARC-SKETCH/2 {PERIOD_US} {source_id}\n".encode("ascii")
@@ -580,7 +633,17 @@ def connect_sketch(
         "UARC_GPS_MODEL": mcu.gps_model,
         "UARC_GPS_BAUD": str(mcu.gps_baud),
         "UARC_GPS_TIME": str(int(launch.timestamp()) - WARMUP // RATE + elapsed_s),
-        **{f"UARC_RADIO{i}": _radio_settings(mcu, i) for i in range(len(mcu.radios))},
+        **{
+            f"UARC_RADIO{i}": _radio_settings(mcu, i, linked)
+            for i in range(len(mcu.radios))
+        },
+        "UARC_IMU_CS": pin(mcu.imu_cs_pin),
+        "UARC_GYRO_CS": pin(mcu.gyro_cs_pin),
+        "UARC_BARO_CS": pin(mcu.baro_cs_pin),
+        "UARC_FLASH_CS": pin(mcu.flash_cs_pin),
+        "UARC_PHONE": mcu.phone,
+        "UARC_PHONE_PATH": mcu.phone_path,
+        "UARC_PHONE_TEXT": mcu.phone_text,
         "UARC_MAC": mcu.base_mac.replace(":", ""),
         "UARC_IMU": pin(mcu.imu_serial),
         "UARC_IMU_BAUD": str(mcu.imu_baud),
@@ -625,9 +688,9 @@ class Reply:
 class Board:
     """One simulated board. A reboot ends its process and starts a new one."""
 
-    def __init__(self, folder, source_id, mcu, log, launch, name="코드"):
+    def __init__(self, folder, source_id, mcu, log, launch, name="코드", linked=False):
         self.arguments = folder, source_id, mcu, log, launch
-        self.name = name
+        self.name, self.linked = name, linked
         self.store = folder / f"{uuid4().hex}.store"
         self.restarts = self.pause = self.cause = 0
         self.bench = Bench(source_id, bytes, "native", offline=True)
@@ -647,6 +710,7 @@ class Board:
             store=self.store,
             cause=self.cause,
             elapsed_s=seq // RATE,
+            linked=self.linked,
         )
         self.bench = self._session.__enter__()
 
@@ -707,6 +771,8 @@ class Board:
             )
             for i in range(count)
         ]
+        esp = self.arguments[2].board.startswith("esp32")
+        modules["phone"] = modules["radios"].pop() if esp else {}
         _, _, active, fired, commands, first, main, *rest = values[:head]
         reply = Reply(
             active,
@@ -758,7 +824,7 @@ class SketchLoop(ControlLoop):
         self.reboot_when = None
         self.rebooted_s = None
         self.tasks = self.stalled = 0
-        self.modules = {**dict.fromkeys(MODULES, 0), "radios": []}
+        self.modules = {**dict.fromkeys(MODULES, 0), "radios": [], "phone": {}}
         self.incoming: list[Frame] = []
 
     def released(self, index):
@@ -911,6 +977,7 @@ REFUSED = {
     "address": "주소가 다름",
     "deaf": "수신 상태가 아님",
     "busy": "송신하는 중이었음",
+    "format": "패킷 형식이 다름",
 }
 RADIO_NAMES = {
     "e220": "E220",
@@ -920,7 +987,13 @@ RADIO_NAMES = {
     "sik": "SiK",
     "xbee3": "XBee 3",
     "xbee3pro": "XBee 3 PRO",
+    "xbee3zb": "XBee 3 Zigbee",
+    "xbee3prozb": "XBee 3 PRO Zigbee",
     "rylr998": "RYLR998",
+    "sx1276": "SX1276 LoRa",
+    "sx1262": "SX1262 LoRa",
+    "nrf24": "nRF24L01+",
+    "nrf24pa": "nRF24L01+ PA+LNA",
 }
 
 
@@ -1024,8 +1097,8 @@ def run_case(name, armed, fault, build, source_id, config, mcu, log):
 def run_link(rocket, ground, station, config, launch):
     """Fly once with both boards. Each is (build, source ID, settings, log)."""
     with (
-        Board(*rocket, launch, name="로켓 코드") as board,
-        Board(*ground, launch, name="지상국 코드") as other,
+        Board(*rocket, launch, name="로켓 코드", linked=True) as board,
+        Board(*ground, launch, name="지상국 코드", linked=True) as other,
     ):
         _, environment = build_simulation(config)
         air = Air(station, environment)
@@ -1053,8 +1126,19 @@ def judge_link(result: dict) -> list[str]:
     down, back = result["air"].down, result["air"].back
     here, there = result["ground"], result["modules"]
     issues = []
+    refused = max(
+        REFUSALS, key=lambda reason: _total(here, reason) + _total(there, reason)
+    )
     if not down.sent:
-        issues.append("link_rocket_silent")
+        # A Zigbee module that the other one turns away never sends any data.
+        known = _total(here, refused) + _total(there, refused)
+        issues.append(
+            f"link_{refused}"
+            if known
+            else "link_rocket_asleep"
+            if _total(there, "asleep")
+            else "link_rocket_silent"
+        )
     elif not down.reached:
         issues.append("link_out_of_range")
     elif not _total(here, "heard"):
@@ -1133,7 +1217,38 @@ def judge_modules(modules: dict, mcu: McuSettings) -> list[str]:
             if modules["imu_baud"] != modules["imu_speed"]
             else "ebimu_not_read"
         )
-    return issues
+    if modules["flash_unerased"]:
+        issues.append("flash_unerased")
+    if modules["flash_ignored"]:
+        issues.append("flash_ignored")
+    return issues + judge_phone(modules, mcu)
+
+
+def judge_phone(modules: dict, mcu: McuSettings) -> list[str]:
+    phone = modules["phone"]
+    if mcu.phone == "none" or not phone or phone["heard"]:
+        return []
+    if not phone["baud"]:
+        return ["phone_not_joined"]
+    return ["phone_refused" if phone["format"] else "phone_silent"]
+
+
+def describe_phone(modules: dict, mcu: McuSettings) -> list[str]:
+    phone = modules["phone"]
+    if mcu.phone == "none" or not phone:
+        return []
+    if mcu.phone != "web":
+        return [
+            f"가상 휴대폰: 블루투스로 {phone['heard']}번, {phone['heard_bytes']}바이트를 받음"
+        ]
+    lines = [
+        f"가상 휴대폰: 웹페이지를 {phone['packets']}번 요청해 {phone['heard']}번, {phone['heard_bytes']}바이트를 받음"
+    ]
+    if phone["format"]:
+        lines.append(
+            f"가상 휴대폰: 코드가 제공하지 않는 웹페이지 요청 {phone['format']}번"
+        )
+    return lines
 
 
 def describe_modules(modules: dict, mcu: McuSettings) -> list[str]:
@@ -1152,7 +1267,12 @@ def describe_modules(modules: dict, mcu: McuSettings) -> list[str]:
         wired = index < len(mcu.radios)
         if not wired and not radio["packets"]:
             continue  # The ESP32's own radio, unused.
-        name = RADIO_NAMES[mcu.radios[index].model] if wired else "ESP32 WiFi"
+        own = ("ESP32 WiFi", "ESP32 블루투스")
+        name = (
+            RADIO_NAMES[mcu.radios[index].model]
+            if wired
+            else own[index - len(mcu.radios)]
+        )
         lines.append(
             f"{name}: {radio['bytes']}바이트를 {radio['packets']}번에 나눠 보냄"
         )
@@ -1180,6 +1300,11 @@ def describe_modules(modules: dict, mcu: McuSettings) -> list[str]:
         lines.append(
             f"FRAM에 {modules['fram_written']}바이트를 쓰고 {modules['fram_read']}바이트를 읽음"
         )
+    if mcu.flash_cs_pin is not None:
+        lines.append(
+            f"SPI 플래시에 {modules['flash_written']}바이트를 쓰고 {modules['flash_read']}바이트를 읽음"
+        )
+    lines += describe_phone(modules, mcu)
     if mcu.battery_pins:
         lines.append(
             f"배터리 측정 핀에 {mcu.battery_v / mcu.battery_divider:.2f} V를 넣음. 코드가 {modules['battery_reads']}번 읽음"

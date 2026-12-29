@@ -175,7 +175,7 @@ def _test_sketch(
         run_case,
     )
 
-    _check_pins(mcu)
+    _check_pins(mcu, design)
     config, _ = compile_design(design)
     height = main_height(config, mcu)
     output.mkdir(parents=True)
@@ -222,7 +222,8 @@ def _test_sketch(
     )
 
 
-def _check_pins(mcu: McuSettings) -> None:
+def _check_pins(mcu: McuSettings, design: RocketDesign) -> None:
+    from .firmware_sensors import SensorPair
     from .sketch import ADC_PINS
 
     if not mcu.deploy_pins:
@@ -230,6 +231,11 @@ def _check_pins(mcu: McuSettings) -> None:
     for pin in mcu.battery_pins:
         if pin not in ADC_PINS[mcu.board]:
             raise ValueError(f"이 보드의 {pin}번 핀은 전압을 읽을 수 없습니다.")
+    imu = SensorPair.from_suite(design.flight.sensors).motion
+    if mcu.imu_cs_pin is not None and imu == "mpu-6050":
+        raise ValueError("MPU6050은 SPI로 연결할 수 없습니다. I²C로 바꾸세요.")
+    if mcu.imu_cs_pin is not None and imu == "bmi088" and mcu.gyro_cs_pin is None:
+        raise ValueError("BMI088은 자이로의 칩 선택(CS) 핀도 입력해야 합니다.")
 
 
 def run_link_test(
@@ -248,7 +254,9 @@ def run_link_test(
     from .sketch import (
         build_sketch,
         describe_link,
+        describe_phone,
         judge_link,
+        judge_phone,
         launch_time,
         run_link,
     )
@@ -261,7 +269,7 @@ def run_link_test(
         raise ValueError("지상국 위치를 먼저 정하세요.")
     if partner.folder is None:
         raise ValueError("로켓 MCU의 코드 폴더를 먼저 선택하세요.")
-    _check_pins(partner.settings)
+    _check_pins(partner.settings, design)
     design = prepare_design(design)
     config, _ = compile_design(design)
     main_height(config, partner.settings)
@@ -302,8 +310,9 @@ def run_link_test(
         writer.writerow(("time_s", "distance_m", "signal_dbm", "margin_db"))
         for sample in result["air"].down.track:
             writer.writerow(f"{value:.2f}" for value in sample)
-    case = _case("link", judge_link(result), None)
-    lines = describe_link(result)
+    issues = judge_link(result) + judge_phone(result["ground"], mcu)
+    case = _case("link", issues, None)
+    lines = describe_link(result) + describe_phone(result["ground"], mcu)
     (output / "index.html").write_text(
         render_link_report(mcu, partner.settings, station, case, lines, result, rows),
         encoding="utf-8",

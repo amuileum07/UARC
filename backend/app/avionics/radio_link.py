@@ -34,13 +34,25 @@ STATS = (
     "failed",
     "wrong_speed",
     "taken",
+    "format",
 )
 STATS_FORMAT = struct.Struct(f"<{len(STATS)}I")
 # Reasons that a radio refuses a frame, most basic first.
-REFUSALS = ("family", "channel", "rate", "network", "key", "address", "deaf", "busy")
-E220, E22, E32, HC12, SIK, XBEE, WIFI, RYLR998 = range(1, 9)
-ACK, BEACON, JOIN = 2, 4, 16
-HC12_LIMITS = {5000: -116, 15000: -111, 58000: -106, 236000: -100}
+REFUSALS = (
+    "family",
+    "channel",
+    "rate",
+    "network",
+    "key",
+    "address",
+    "format",
+    "deaf",
+    "busy",
+)
+E220, E22, E32, HC12, SIK, XBEE, WIFI, RYLR998, LORA, NRF24, ZIGBEE, BLE = range(1, 13)
+ACK, BEACON, JOIN, NOTICE = 2, 4, 16, 32
+HC12_LIMITS = {500: -124, 5000: -116, 15000: -111, 58000: -106}
+NRF24_LIMITS = {250000: -94, 1000000: -85, 2000000: -82}
 ROCKET_ANTENNA_M = 1.0  # Height of the rocket's antenna while it stands on the ground.
 
 
@@ -65,7 +77,7 @@ class Frame:
 
     @property
     def carries_data(self) -> bool:
-        return not self.flags & (ACK | BEACON | JOIN)
+        return not self.flags & (ACK | BEACON | JOIN | NOTICE)
 
     @property
     def megahertz(self) -> float:
@@ -76,6 +88,8 @@ class Frame:
             HC12: 433.4 + 0.4 * (self.channel - 1),
             SIK: 915.0,
             RYLR998: self.channel / 1000,
+            LORA: self.channel / 1e6,
+            NRF24: 2400.0 + self.channel,
         }.get(self.family, 2440.0)
 
     @property
@@ -91,9 +105,15 @@ class Frame:
             return HC12_LIMITS.get(self.rate, -100)
         if self.family == SIK:
             return -121 + 10 * log10(self.rate / 4000)
-        if self.family == RYLR998:
-            spread, kilohertz = divmod(self.rate, 1000)
-            return -174 + 10 * log10(kilohertz * 1000) + 6 + 10 - 2.5 * spread
+        if self.family in (RYLR998, LORA):
+            unit = 1000 if self.family == RYLR998 else 1000000
+            spread, width = divmod(self.rate, unit)
+            width *= 1000000 // unit
+            return -174 + 10 * log10(width) + 6 + 10 - 2.5 * spread
+        if self.family == NRF24:
+            return NRF24_LIMITS.get(self.rate, -82)
+        if self.family == BLE:
+            return -94
         if self.family == WIFI:
             return -98 if self.rate >= 1000000 else -105
         return -103

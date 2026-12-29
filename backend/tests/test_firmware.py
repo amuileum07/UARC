@@ -222,6 +222,30 @@ class ListTests(Folder):
         with self.assertRaisesRegex(ValueError, "코드 폴더"):
             self.tests.run("a" * 32, example())
 
+    def test_a_pin_map_names_the_control_pins_of_spi_chips(self):
+        path = self.write(
+            "spi.csv",
+            "Teensy 4.1,Net,Module,Module pin\n"
+            "D10,LORA_CS,RFM95W,NSS (Pin 5)\n"
+            "D2,G0,RFM95W,DIO0\n"
+            "D3,LORA_RST,RFM95W,-\n"
+            "D36,RADIO_CE,nRF24L01+,CE\n"
+            "D37,FLASH_SEL,W25Q128,CS\n"
+            "D38,SCS_TEST,-,-\n"
+            "D11,MOSI,RFM95W,MOSI\n",
+        )
+        pins = read_circuit(path).board_pins
+        self.assertEqual(
+            [(p.pin, p.role, p.part) for p in pins],
+            [
+                (10, "cs", "RFM95W"),
+                (2, "irq", "RFM95W"),
+                (3, "reset", "RFM95W"),
+                (36, "ce", "nRF24L01+"),
+                (37, "cs", "W25Q128"),
+            ],
+        )
+
     def test_a_pin_map_names_the_recovery_pins(self):
         path = self.write(
             "pins.csv",

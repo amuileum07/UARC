@@ -1,6 +1,6 @@
 #pragma once
-// WiFi, UDP and ESP-NOW between the two simulated boards. There is no internet, no
-// browser and no TCP: a web server starts, but no request ever reaches it.
+// WiFi, TCP, UDP and ESP-NOW between the two simulated boards and the phone. There is
+// no internet.
 #include "Arduino.h"
 #include "EspSystem.h"
 
@@ -102,6 +102,20 @@ inline esp_err_t esp_wifi_get_mac(wifi_interface_t which, uint8_t *mac) {
   return ESP_OK;
 }
 
+enum arduino_event_id_t {
+  ARDUINO_EVENT_WIFI_READY, ARDUINO_EVENT_WIFI_SCAN_DONE, ARDUINO_EVENT_WIFI_STA_START, ARDUINO_EVENT_WIFI_STA_STOP,
+  ARDUINO_EVENT_WIFI_STA_CONNECTED, ARDUINO_EVENT_WIFI_STA_DISCONNECTED, ARDUINO_EVENT_WIFI_STA_AUTHMODE_CHANGE,
+  ARDUINO_EVENT_WIFI_STA_GOT_IP, ARDUINO_EVENT_WIFI_STA_GOT_IP6, ARDUINO_EVENT_WIFI_STA_LOST_IP,
+  ARDUINO_EVENT_WIFI_AP_START, ARDUINO_EVENT_WIFI_AP_STOP, ARDUINO_EVENT_WIFI_AP_STACONNECTED,
+  ARDUINO_EVENT_WIFI_AP_STADISCONNECTED, ARDUINO_EVENT_WIFI_AP_STAIPASSIGNED, ARDUINO_EVENT_MAX = 64
+};
+struct arduino_event_info_t {
+  struct {
+    uint8_t reason = 0;
+  } wifi_sta_disconnected;
+};
+using WiFiEvent_t = arduino_event_id_t;
+using WiFiEventInfo_t = arduino_event_info_t;
 class WiFiClass {
   static String text(uint64_t mac) {
     uint8_t b[6];
@@ -124,6 +138,7 @@ class WiFiClass {
   bool setSleep(wifi_ps_type_t) { return true; }
   bool setAutoReconnect(bool) { return true; }
   bool setHostname(const char *) { return true; }
+  const char *getHostname() { return "esp32"; }
   bool softAPsetHostname(const char *) { return true; }
   bool setTxPower(wifi_power_t power) {
     uarc::wifi.power = int(power) / 4;
@@ -159,7 +174,7 @@ class WiFiClass {
     if (off) uarc::wifi.mode &= ~int(WIFI_AP);
     return true;
   }
-  uint8_t softAPgetStationNum() { return uint8_t(uarc::wifi.guests.size()); }
+  uint8_t softAPgetStationNum() { return uint8_t(uarc::wifi.guestCount()); }
   String softAPSSID() { return String(uarc::wifi.apName); }
   String softAPmacAddress() { return text(uarc::wifi.accessPoint()); }
   uint8_t *softAPmacAddress(uint8_t *mac) {
@@ -177,7 +192,10 @@ class WiFiClass {
     return status();
   }
   wl_status_t begin(const String &name, const String &secret = "") { return begin(name.c_str(), secret.c_str()); }
-  bool config(IPAddress, IPAddress, IPAddress, IPAddress = {}, IPAddress = {}) { return true; }
+  bool config(IPAddress ip, IPAddress, IPAddress, IPAddress = {}, IPAddress = {}) {
+    uarc::wifi.fixedIp = ip.number();
+    return true;
+  }
   wl_status_t status() {
     uarc::spend(1);
     return uarc::wifi.joined ? WL_CONNECTED : uarc::wifi.stationName.empty() ? WL_DISCONNECTED : WL_NO_SSID_AVAIL;
@@ -204,7 +222,22 @@ class WiFiClass {
     return mac;
   }
   int16_t scanNetworks() { return 0; }
-  template <class... Args> int onEvent(Args...) { return 0; }
+  // The callback runs with the next sample. It may take the event alone or its details.
+  template <class F> int onEvent(F call, arduino_event_id_t only = ARDUINO_EVENT_MAX) {
+    uarc::wifi.watchers.push_back([call, only](int id) {
+      if (only != ARDUINO_EVENT_MAX && id != only) return;
+      if constexpr (std::is_invocable_v<F, arduino_event_id_t>)
+        call(arduino_event_id_t(id));
+      else
+        call(arduino_event_id_t(id), arduino_event_info_t{});
+    });
+    return int(uarc::wifi.watchers.size());
+  }
+  int hostByName(const char *name, IPAddress &out) {
+    if (out.fromString(name)) return 1;
+    out = IPAddress::of(uarc::wifi.resolve(name));
+    return out != IPAddress();
+  }
 };
 inline WiFiClass WiFi;
 
@@ -223,9 +256,6 @@ class WiFiUDP : public Stream {
   std::string out;
   uint32_t to = 0;
   uint16_t toPort = 0;
-  static uint32_t own() {
-    return uarc::wifi.isAccessPoint() ? uarc::wifi.apIp : uarc::wifi.joined ? uarc::wifi.stationIp : 0;
-  }
 
  public:
   using Print::write;
@@ -237,7 +267,7 @@ class WiFiUDP : public Stream {
       uint32_t head[3];
       if (packet.data.size() < 12) return;
       std::memcpy(head, packet.data.data(), 12);
-      if (head[1] != own() && (head[1] & 0xff) != 0xff) return;
+      if (head[1] != uarc::wifi.ownIp(head[0]) && (head[1] & 0xff) != 0xff) return;
       const auto found = open.find(uint16_t(head[2]));
       if (found == open.end()) return;
       auto &list = found->second->waiting;
@@ -257,25 +287,17 @@ class WiFiUDP : public Stream {
   }
   int beginPacket(const char *text, uint16_t remote) {
     IPAddress ip;
-    return ip.fromString(text) ? beginPacket(ip, remote) : 0;
+    if (!ip.fromString(text)) ip = IPAddress::of(uarc::wifi.resolve(text));
+    return ip != IPAddress() && beginPacket(ip, remote);
   }
   size_t write(uint8_t b) override {
     out += char(b);
     return 1;
   }
   int endPacket() {
-    auto &w = uarc::wifi;
-    if (!own() || out.size() > 1460) return 0;
+    if (out.size() > 1460) return 0;
     uarc::spend(50);
-    const uint32_t head[3] = {own(), to, uint32_t(port) << 16 | toPort};
-    const std::string data = std::string(reinterpret_cast<const char *>(head), 12) + out;
-    uarc::AirFrame frame;
-    frame.flags = uarc::UDP;
-    frame.from = w.isAccessPoint() ? w.accessPoint() : w.station();
-    frame.to = w.isAccessPoint() ? (w.guests.empty() || (to & 0xff) == 0xff ? uarc::WIFI_EVERYONE : w.guests.begin()->first)
-                                 : w.joined;
-    w.send(frame, data);
-    return 1;
+    return uarc::wifi.sendIp(to, uint32_t(port) << 16 | toPort, out, uarc::UDP);
   }
   int parsePacket() {
     uarc::spend(5);
@@ -300,100 +322,142 @@ class WiFiUDP : public Stream {
   uint16_t remotePort() { return now.port; }
 };
 
-// TCP never connects, so that code around it still builds and runs.
+// One end of a TCP stream. Copies share it, and the last one closes it.
 class WiFiClient : public Stream {
+  std::shared_ptr<uarc::Socket> socket;
+  static uarc::Pipes &tcp() { return uarc::wifi.tcp; }
+  uarc::Pipe *pipe() const { return socket ? socket->pipe.get() : nullptr; }
+
  public:
-  using Print::write;
-  size_t write(uint8_t) override { return 0; }
-  int available() override { return 0; }
-  int read() override { return -1; }
-  int peek() override { return -1; }
-  template <class Host> int connect(Host, uint16_t, int = 0) {
-    delay(1);
+  WiFiClient() = default;
+  explicit WiFiClient(uarc::PipePtr p) {
+    if (p) socket = std::make_shared<uarc::Socket>(tcp(), p);
+  }
+  int connect(IPAddress ip, uint16_t port, int32_t timeout = 3000) {
+    socket = nullptr;
+    uarc::spend(200);
+    if (!uarc::wifi.ownIp(ip.number())) return 0;
+    auto p = tcp().connect(ip.number(), port);
+    uarc::waitFor(p.get(), uint32_t(timeout), [&] { return p->state != uarc::Pipe::OPENING; });
+    if (p->state != uarc::Pipe::OPEN) {
+      p->state = uarc::Pipe::CLOSED;
+      return 0;
+    }
+    socket = std::make_shared<uarc::Socket>(tcp(), p);
+    return 1;
+  }
+  int connect(const char *host, uint16_t port, int32_t timeout = 3000) {
+    IPAddress ip;
+    if (ip.fromString(host)) return connect(ip, port, timeout);
+    if (const uint32_t found = uarc::wifi.resolve(host)) return connect(IPAddress::of(found), port, timeout);
+    delay(100); // The name is unknown, since there is no internet.
     return 0;
   }
-  uint8_t connected() { return 0; }
-  void stop() {}
-  explicit operator bool() const { return false; }
+  int connect(const String &host, uint16_t port, int32_t timeout = 3000) { return connect(host.c_str(), port, timeout); }
+  using Print::write;
+  size_t write(uint8_t b) override { return write(&b, 1); }
+  // Blocks while the send buffer is full, as the ESP32 does.
+  size_t write(const uint8_t *data, size_t n) override {
+    uarc::spend(20);
+    size_t done = 0;
+    while (done < n) {
+      auto *p = pipe();
+      if (!p || p->state != uarc::Pipe::OPEN || p->ending) break;
+      const size_t room = uarc::Pipes::WINDOW - min(uarc::Pipes::WINDOW, p->out.size());
+      const size_t part = min(room, n - done);
+      p->out.append(reinterpret_cast<const char *>(data) + done, part);
+      done += part;
+      tcp().push(*p);
+      if (done < n && !part &&
+          !uarc::waitFor(p, 10000, [&] { return p->state != uarc::Pipe::OPEN || p->out.size() < uarc::Pipes::WINDOW; })) {
+        stop(); // Nobody took anything for 10 s.
+        break;
+      }
+    }
+    return done;
+  }
+  size_t write_P(const char *data, size_t n) { return write(reinterpret_cast<const uint8_t *>(data), n); }
+  template <class Source> size_t write(Source &from, std::enable_if_t<std::is_base_of_v<Stream, Source>> * = nullptr) {
+    size_t n = 0;
+    for (int c; (c = from.read()) >= 0;) n += write(uint8_t(c));
+    return n;
+  }
+  int available() override {
+    uarc::spend(2);
+    return pipe() ? int(pipe()->in.size()) : 0;
+  }
+  int peek() override { return pipe() && !pipe()->in.empty() ? byte(pipe()->in[0]) : -1; }
+  int read(uint8_t *out, size_t n) {
+    uarc::spend(2);
+    if (!pipe() || pipe()->in.empty()) return pipe() ? 0 : -1;
+    const std::string data = tcp().read(*pipe(), n);
+    std::memcpy(out, data.data(), data.size());
+    if (uarc::launched) uarc::wifi.stats.taken += uint32_t(data.size());
+    return int(data.size());
+  }
+  int read(char *out, size_t n) { return read(reinterpret_cast<uint8_t *>(out), n); }
+  int read() override {
+    uint8_t b;
+    return read(&b, 1) == 1 ? b : -1;
+  }
+  int timedRead() override {
+    if (auto *p = pipe())
+      uarc::waitFor(p, waitMs, [&] { return !p->in.empty() || p->ended || p->state != uarc::Pipe::OPEN; });
+    return read();
+  }
+  void clear() {
+    if (pipe()) tcp().read(*pipe(), pipe()->in.size());
+  }
+  // Still true while unread bytes wait, even after the other side has closed.
+  uint8_t connected() {
+    uarc::spend(5);
+    const auto *p = pipe();
+    return p && (!p->in.empty() || (p->state == uarc::Pipe::OPEN && !p->ended && !p->ending));
+  }
+  explicit operator bool() { return connected(); }
+  void stop() {
+    if (pipe()) tcp().finish(*pipe());
+    socket = nullptr;
+  }
+  int setNoDelay(bool) { return 0; }
+  int setSocketOption(int, char *, size_t) { return 0; }
+  int fd() const { return pipe() ? pipe()->port : -1; }
+  IPAddress remoteIP() const { return IPAddress::of(pipe() ? uint32_t(pipe()->peer) : 0); }
+  uint16_t remotePort() const { return pipe() ? pipe()->remote : 0; }
+  IPAddress localIP() const { return IPAddress::of(pipe() ? uarc::wifi.ownIp(uint32_t(pipe()->peer)) : 0); }
+  uint16_t localPort() const { return pipe() ? pipe()->port : 0; }
+  bool operator==(const WiFiClient &o) const { return socket == o.socket; }
+  bool operator!=(const WiFiClient &o) const { return socket != o.socket; }
 };
+using NetworkClient = WiFiClient;
 class WiFiServer {
+  uint16_t port;
+
  public:
-  explicit WiFiServer(uint16_t = 80, uint8_t = 4) {}
-  void begin(uint16_t = 0) {}
-  WiFiClient available() { return {}; }
-  WiFiClient accept() { return {}; }
-  bool hasClient() { return false; }
+  explicit WiFiServer(uint16_t at = 80, uint8_t = 4) : port(at) {}
+  WiFiServer(const IPAddress &, uint16_t at = 80, uint8_t = 4) : port(at) {}
+  void begin(uint16_t at = 0) {
+    if (at) port = at;
+    uarc::wifi.tcp.doors[port];
+  }
+  WiFiClient accept() {
+    uarc::spend(10);
+    return WiFiClient(uarc::wifi.tcp.accept(port));
+  }
+  WiFiClient available() { return accept(); }
+  bool hasClient() {
+    uarc::spend(5);
+    const auto door = uarc::wifi.tcp.doors.find(port);
+    return door != uarc::wifi.tcp.doors.end() && !door->second.empty();
+  }
   void setNoDelay(bool) {}
-  void stop() {}
+  void setTimeout(uint32_t) {}
+  void end() { uarc::wifi.tcp.doors.erase(port); }
+  void stop() { end(); }
+  void close() { end(); }
+  explicit operator bool() const { return uarc::wifi.tcp.doors.count(port) != 0; }
 };
-
-enum HTTPMethod { HTTP_ANY, HTTP_GET, HTTP_POST, HTTP_PUT, HTTP_DELETE, HTTP_OPTIONS, HTTP_HEAD, HTTP_PATCH };
-enum HTTPUploadStatus { UPLOAD_FILE_START, UPLOAD_FILE_WRITE, UPLOAD_FILE_END, UPLOAD_FILE_ABORTED };
-constexpr size_t CONTENT_LENGTH_UNKNOWN = size_t(-1);
-struct HTTPUpload {
-  HTTPUploadStatus status = UPLOAD_FILE_END;
-  String filename, name, type;
-  size_t totalSize = 0, currentSize = 0;
-  uint8_t buf[1436] = {};
-};
-class WebServer {
-  HTTPUpload none;
-
- public:
-  using THandlerFunction = std::function<void()>;
-  explicit WebServer(int = 80) {}
-  void on(const String &, THandlerFunction) {}
-  void on(const String &, HTTPMethod, THandlerFunction, THandlerFunction = {}) {}
-  void onNotFound(THandlerFunction) {}
-  template <class... Args> void serveStatic(Args &&...) {}
-  void begin(uint16_t = 0) {}
-  void stop() {}
-  void close() {}
-  void handleClient() { uarc::spend(20); }
-  void enableCORS(bool = true) {}
-  String uri() { return ""; }
-  HTTPMethod method() { return HTTP_GET; }
-  template <class T> String arg(T) { return ""; }
-  String argName(int) { return ""; }
-  int args() { return 0; }
-  bool hasArg(const String &) { return false; }
-  String header(const String &) { return ""; }
-  bool hasHeader(const String &) { return false; }
-  String hostHeader() { return ""; }
-  template <class... Args> void collectHeaders(Args &&...) {}
-  bool authenticate(const char *, const char *) { return false; }
-  void requestAuthentication() {}
-  template <class... Args> void send(Args &&...) {}
-  template <class... Args> void send_P(Args &&...) {}
-  template <class... Args> void sendHeader(Args &&...) {}
-  template <class... Args> void sendContent(Args &&...) {}
-  template <class... Args> void sendContent_P(Args &&...) {}
-  void setContentLength(size_t) {}
-  template <class... Args> size_t streamFile(Args &&...) { return 0; }
-  HTTPUpload &upload() { return none; }
-  WiFiClient client() { return {}; }
-};
-class DNSServer {
- public:
-  template <class... Args> bool start(Args &&...) { return true; }
-  void stop() {}
-  void processNextRequest() {}
-};
-struct MDNSResponder {
-  bool begin(const char *) { return true; }
-  template <class... Args> bool addService(Args &&...) { return true; }
-};
-inline MDNSResponder MDNS;
-class HTTPClient {
- public:
-  template <class... Args> bool begin(Args &&...) { return true; }
-  template <class... Args> void addHeader(Args &&...) {}
-  int GET() { return -1; }
-  template <class... Args> int POST(Args &&...) { return -1; }
-  String getString() { return ""; }
-  void setTimeout(int) {}
-  void end() {}
-};
+using NetworkServer = WiFiServer;
 
 // ESP-NOW
 constexpr int ESP_NOW_ETH_ALEN = 6, ESP_NOW_KEY_LEN = 16, ESP_NOW_MAX_DATA_LEN = 250,

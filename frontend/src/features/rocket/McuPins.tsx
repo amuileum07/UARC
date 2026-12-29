@@ -1,16 +1,16 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { t } from "../../lib/i18n";
 import {
+  addMcuRadio,
   chooseGps,
   EBIMU_BAUDS,
-  freePort,
   MAX_RADIOS,
   MCU_GPS,
   MCU_SERIAL_PORTS,
   parsePins,
 } from "../../lib/mcu";
 import type { McuSettings } from "../../lib/types";
-import { MacField, RadioFields } from "./RadioFields";
+import { MacField, PhoneFields, RadioFields } from "./RadioFields";
 
 const FRAM_ADDRESSES = [0x50, 0x51, 0x52, 0x53, 0x54, 0x55, 0x56, 0x57];
 const NOSE_AXES = ["+z", "-z", "+y", "-y", "+x", "-x"] as const;
@@ -149,7 +149,6 @@ export function PinSettings({
   const gpsBaud = settings.gps_baud ?? 115200;
   const radios = settings.radios ?? [];
   const rocket = settings.site !== "ground";
-  const open = freePort(settings);
   return (
     <>
       {rocket && (
@@ -271,6 +270,11 @@ export function PinSettings({
           </select>
         </label>
         {pinField(
+          t("SPI 플래시 CS 핀"),
+          settings.flash_cs_pin == null ? [] : [settings.flash_cs_pin],
+          1,
+        )(([pin]) => ({ flash_cs_pin: pin ?? null }))}
+        {pinField(
           t("배터리 측정 핀"),
           settings.battery_pins ?? [],
           4,
@@ -284,7 +288,10 @@ export function PinSettings({
       </div>
       {error && <p role="alert">{error}</p>}
       {settings.board.startsWith("esp32") && (
-        <MacField settings={settings} save={save} />
+        <>
+          <MacField settings={settings} save={save} />
+          <PhoneFields settings={settings} save={save} />
+        </>
       )}
       {radios.map((radio, index) => (
         <RadioFields
@@ -304,18 +311,40 @@ export function PinSettings({
           }
         />
       ))}
-      {radios.length < MAX_RADIOS && open !== null && (
-        <button
-          type="button"
-          onClick={() =>
-            save({
-              ...settings,
-              radios: [...radios, { serial: open, model: "e220", baud: 9600 }],
-            })
-          }
-        >
+      {radios.length < MAX_RADIOS && (
+        <button type="button" onClick={() => save(addMcuRadio(settings))}>
           {t("무선 모듈 연결 추가")}
         </button>
+      )}
+      {rocket && (
+        <details>
+          <summary>{t("SPI로 연결한 센서")}</summary>
+          <div className="mcu-pins">
+            {(
+              [
+                [t("IMU CS 핀"), "imu_cs_pin"],
+                [t("BMI088 자이로 CS 핀"), "gyro_cs_pin"],
+                [t("기압계 CS 핀"), "baro_cs_pin"],
+              ] as const
+            ).map(([label, field]) => {
+              const pin = settings[field];
+              return (
+                <Fragment key={field}>
+                  {pinField(
+                    label,
+                    pin == null ? [] : [pin],
+                    1,
+                  )(([next]) => ({ [field]: next ?? null }))}
+                </Fragment>
+              );
+            })}
+          </div>
+          <p className="muted">
+            {t(
+              "비워 두면 I²C로 연결합니다. 센서 모델은 센서 설정에서 고르세요.",
+            )}
+          </p>
+        </details>
       )}
       {rocket && (
         <details>

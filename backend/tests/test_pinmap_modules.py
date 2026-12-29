@@ -331,7 +331,7 @@ class PinMapModuleTests(unittest.TestCase):
             modules = self.runs[name][0]
             self.assertEqual(judge_modules(modules, self.cases[name][0]), expected)
             self.assertLessEqual(set(expected), set(ISSUES))
-        idle = {**dict.fromkeys(MODULES, 0), "radios": []}
+        idle = {**dict.fromkeys(MODULES, 0), "radios": [], "phone": {}}
         self.assertEqual(judge_modules(idle, wiring()), ["ebimu_not_started"])
         self.assertEqual(
             judge_modules({**idle, "imu_baud": 9600, "imu_speed": 9600}, wiring()),

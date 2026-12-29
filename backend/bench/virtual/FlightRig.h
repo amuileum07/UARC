@@ -14,12 +14,17 @@ struct FlightRig {
   Bmp3 bmp388{false}, bmp390;
   Lps22hh lps;
   Ms5611 ms;
+  Ms5611Spi msSpi{ms};
   FlightSensors &driver;
   bool imuOnline = true, baroOnline = true;
   explicit FlightRig(FlightSensors &selection) : driver(selection) {}
 
   void attach(TwoWire &bus) {
-    const byte a = driver.imuAddress, p = driver.baroAddress;
+    attachMotion(bus);
+    attachPressure(bus);
+  }
+  void attachMotion(TwoWire &bus) {
+    const byte a = driver.imuAddress;
     switch (driver.motion) {
     case Motion::Mpu9250:
       bus.attach(a, original.imu);
@@ -44,6 +49,9 @@ struct FlightRig {
       bmi.attach(bus, a, driver.gyroAddress);
       break;
     }
+  }
+  void attachPressure(TwoWire &bus) {
+    const byte p = driver.baroAddress;
     switch (driver.barometer) {
     case Pressure::Bmp581:
       bus.attach(p, original.baro);
@@ -66,6 +74,45 @@ struct FlightRig {
     case Pressure::Ms5611:
       bus.attach(p, ms);
       break;
+    }
+  }
+
+  // Some chips send one byte before the data. The BMI088 has two chip selects.
+  void attachMotion(SPIClass &bus, byte cs, int gyroCs) {
+    switch (driver.motion) {
+    case Motion::Mpu9250:
+      return bus.attach(cs, original.imu); // Its compass has no SPI of its own.
+    case Motion::Mpu6050:
+      return; // I2C only
+    case Motion::Mpu6500:
+      return bus.attach(cs, mpu6500);
+    case Motion::Lsm6dso32:
+      return bus.attach(cs, dso32);
+    case Motion::Lsm6dsox:
+      return bus.attach(cs, lsm);
+    case Motion::Icm42688:
+      return bus.attach(cs, icm);
+    case Motion::Bmi088:
+      bus.attach(cs, bmi.acc, 1);
+      if (gyroCs >= 0) bus.attach(byte(gyroCs), bmi.gyro);
+    }
+  }
+  void attachPressure(SPIClass &bus, byte cs) {
+    switch (driver.barometer) {
+    case Pressure::Bmp581:
+      return bus.attach(cs, original.baro);
+    case Pressure::Bmp280:
+      return bus.attach(cs, bmp280, 0, 0x80);
+    case Pressure::Bme280:
+      return bus.attach(cs, bme280, 0, 0x80);
+    case Pressure::Bmp388:
+      return bus.attach(cs, bmp388, 1);
+    case Pressure::Bmp390:
+      return bus.attach(cs, bmp390, 1);
+    case Pressure::Lps22hh:
+      return bus.attach(cs, lps);
+    case Pressure::Ms5611:
+      return bus.attach(cs, msSpi);
     }
   }
 

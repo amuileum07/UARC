@@ -16,6 +16,8 @@ struct Printable {
 using word = uint16_t;
 
 #define PROGMEM
+#define PGM_P const char *
+#define PGM_VOID_P const void *
 #define FASTRUN
 #define FLASHMEM
 #define DMAMEM

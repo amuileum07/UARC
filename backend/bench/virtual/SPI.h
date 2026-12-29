@@ -19,28 +19,36 @@ struct SpiPeripheral {
   virtual byte exchange(byte out) = 0;
   virtual void finish() = 0;
 };
+struct SpiSlot {
+  Registers *device = nullptr;
+  byte dummy = 0;
+  SpiPeripheral *peripheral = nullptr;
+  byte page = 0; // Bosch's older barometers drop the top bit of an address.
+};
 } // namespace uarc
+
+// A sketch may create bus objects of its own. All of them reach the same devices.
+#ifdef UARC_SKETCH
+#define UARC_BUS static inline
+#else
+#define UARC_BUS
+#endif
 
 // One active-low chip select per device. Command devices process a complete
 // transaction, including any status bytes, rather than assuming an address bit.
 class SPIClass {
-  struct Slot {
-    uarc::Registers *device = nullptr;
-    byte dummy = 0;
-    uarc::SpiPeripheral *peripheral = nullptr;
-  };
-  std::array<Slot, 256> slots{};
-  int selected = -1;
-  bool command = true, reading = false;
-  byte skip = 0;
+  UARC_BUS std::array<uarc::SpiSlot, 256> slots{};
+  UARC_BUS int selected = -1;
+  UARC_BUS bool command = true, reading = false;
+  UARC_BUS byte skip = 0;
 
  public:
   SPISettings settings;
   size_t unavailable = 0;
-  void attach(byte pin, uarc::Registers &d, byte dummy = 0) {
+  void attach(byte pin, uarc::Registers &d, byte dummy = 0, byte page = 0) {
     if (slots[pin].peripheral || (slots[pin].device && slots[pin].device != &d))
       throw std::invalid_argument("Duplicate SPI chip select");
-    slots[pin] = {&d, dummy};
+    slots[pin] = {&d, dummy, nullptr, page};
   }
   void attach(byte pin, uarc::SpiPeripheral &d) {
     if (slots[pin].device || (slots[pin].peripheral && slots[pin].peripheral != &d))
@@ -66,25 +74,59 @@ class SPIClass {
     }
   }
   void writeBytes(const byte *out, uint32_t n) { transferBytes(out, nullptr, n); }
+  uint16_t transfer16(uint16_t value) {
+    const byte high = transfer(byte(value >> 8));
+    return uint16_t(high << 8 | transfer(byte(value)));
+  }
+  uint32_t transfer32(uint32_t value) {
+    const uint32_t high = transfer16(uint16_t(value >> 16));
+    return high << 16 | transfer16(uint16_t(value));
+  }
+  void write(byte value) { transfer(value); }
+  void write16(uint16_t value) { transfer16(value); }
+  void write32(uint32_t value) { transfer32(value); }
+  void transfer(const void *out, void *in, size_t n) {
+    transferBytes(static_cast<const byte *>(out), static_cast<byte *>(in), uint32_t(n));
+  }
+  void setDataMode(int) {}
+  void setBitOrder(int) {}
+  void setClockDivider(uint32_t) {}
+  void usingInterrupt(int) {}
+  // The chip select belongs to the sketch, so the end of a transaction leaves it alone.
+  void end() {}
+  void beginTransaction(SPISettings s) { settings = s; }
+  void endTransaction() {}
 #else
   void begin() {}
-#endif
   void end() { endTransaction(); }
   void beginTransaction(SPISettings s) { settings = s; }
   void endTransaction() {
     if (selected >= 0) select(selected, true);
   }
+#endif
   void select(byte pin, bool high) {
     const auto &slot = slots[pin];
     if (!slot.device && !slot.peripheral) return;
     if (!high && selected != pin) {
+#ifndef UARC_SKETCH // Two chips may be on two buses there. The last one selected answers.
       if (selected != -1) throw std::logic_error("Overlapping SPI chip selects");
+#endif
       selected = pin;
       command = true;
+#ifdef UARC_SKETCH
+      uarc::busHeld = true;
+#endif
       if (slot.peripheral) slot.peripheral->start();
     } else if (high && selected == pin) {
       selected = -1;
+#ifdef UARC_SKETCH
+      if (slot.device && !command && reading) uarc::busReads += slot.device->sensor;
       if (slot.peripheral) slot.peripheral->finish();
+      uarc::busHeld = false;
+      uarc::checkRadioEdges(); // An interrupt never cuts a transfer in two.
+#else
+      if (slot.peripheral) slot.peripheral->finish();
+#endif
     }
   }
   byte transfer(byte value) {
@@ -100,7 +142,7 @@ class SPIClass {
     }
     if (command) {
       reading = (value & 0x80) != 0;
-      d->cursor = value & 0x7f;
+      d->cursor = byte((value & 0x7f) | slots[selected].page);
       skip = reading ? slots[selected].dummy : 0;
       command = false;
     } else if (skip)
@@ -117,6 +159,9 @@ class SPIClass {
   }
 };
 inline SPIClass SPI;
+#if defined(UARC_SKETCH) && !defined(ESP32)
+inline SPIClass SPI1, SPI2;
+#endif
 inline const bool virtualSpiPins = [] {
   uarc::onPin = [](byte pin, bool high) { SPI.select(pin, high); };
   return true;

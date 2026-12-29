@@ -1,12 +1,14 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { t } from "../../lib/i18n";
 import {
   baseMac,
   chooseMcuRadio,
+  freePort,
   MCU_RADIOS,
   parseHex,
   parseMac,
   parsePins,
+  type SpiPin,
   xbeeSerial,
 } from "../../lib/mcu";
 import type { McuRadio, McuSettings } from "../../lib/types";
@@ -21,6 +23,7 @@ function TextField({
   parse,
   complain,
   wide = false,
+  maxLength = 40,
   save,
 }: {
   label: string;
@@ -31,6 +34,7 @@ function TextField({
   complain: string;
   /** Take the whole row, for a long address. */
   wide?: boolean;
+  maxLength?: number;
   save: (value: string) => void;
 }) {
   const [error, setError] = useState("");
@@ -41,7 +45,7 @@ function TextField({
         key={value}
         defaultValue={value}
         placeholder={placeholder}
-        maxLength={40}
+        maxLength={maxLength}
         spellCheck={false}
         aria-invalid={!!error}
         onBlur={(e) => {
@@ -82,6 +86,80 @@ export function MacField({
           baseMac({ ...settings, mac: null }),
         )}
       </p>
+    </>
+  );
+}
+
+/** A phone beside the board that uses its web page or Bluetooth. */
+export function PhoneFields({
+  settings,
+  save,
+}: {
+  settings: McuSettings;
+  save: (next: McuSettings) => void;
+}) {
+  const phone = settings.phone ?? "none";
+  const KINDS = {
+    none: t("사용 안 함"),
+    web: t("WiFi로 웹페이지 열기"),
+    ble: t("BLE로 연결"),
+    ...(settings.board === "esp32" && { spp: t("블루투스 시리얼로 연결") }),
+  };
+  return (
+    <>
+      <div className="mcu-pins">
+        <label className="wide">
+          {t("가상 휴대폰")}
+          <select
+            value={phone}
+            onChange={(e) => {
+              const next = (["none", "web", "ble", "spp"] as const).find(
+                (kind) => kind === e.target.value,
+              );
+              if (next) save({ ...settings, phone: next });
+            }}
+          >
+            {Object.entries(KINDS).map(([kind, name]) => (
+              <option key={kind} value={kind}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </label>
+        {phone === "web" && (
+          <TextField
+            wide
+            label={t("열 웹페이지 주소")}
+            value={settings.phone_path ?? "/"}
+            placeholder="/"
+            maxLength={128}
+            parse={(text) =>
+              /^\/[!-~]{0,127}$/.test(text || "/") ? text || "/" : undefined
+            }
+            complain={t("/data처럼 /로 시작하는 주소를 입력하세요.")}
+            save={(phone_path) => save({ ...settings, phone_path })}
+          />
+        )}
+        {(phone === "ble" || phone === "spp") && (
+          <TextField
+            wide
+            label={t("연결한 뒤 보낼 글자")}
+            value={settings.phone_text ?? ""}
+            placeholder={t("보내지 않음")}
+            maxLength={100}
+            parse={(text) => text}
+            complain=""
+            save={(phone_text) => save({ ...settings, phone_text })}
+          />
+        )}
+      </div>
+      {phone !== "none" && (
+        <p className="muted">
+          {t(
+            "보드 옆 100 m 안에 있는 휴대폰이 코드의 웹페이지나 블루투스에 접속합니다. 주고받은 내용은 시리얼 출력에 [UARC] phone으로 표시됩니다.",
+          )}
+        </p>
+      )}
     </>
   );
 }
@@ -137,7 +215,7 @@ export function RadioFields({
       />
     );
   }
-  function pin(label: string, field: "m0_pin" | "m1_pin" | "aux_pin") {
+  function pin(label: string, field: "m0_pin" | "m1_pin" | "aux_pin" | SpiPin) {
     const value = radio[field];
     return (
       <TextField
@@ -177,52 +255,72 @@ export function RadioFields({
     );
   }
   const wide = { min: 0, max: 0xffff, ships: 0 };
+  const noPort = radio.serial == null && freePort(mcu) === null;
   return (
     <fieldset>
-      <legend>{t("무선 모듈 · Serial{0}", radio.serial)}</legend>
+      <legend>
+        {info.spi
+          ? t("무선 모듈 · SPI")
+          : t("무선 모듈 · Serial{0}", radio.serial ?? "")}
+      </legend>
       <div className="mcu-pins">
         <label>
           {t("무선 모듈 모델")}
           <select
             value={radio.model ?? "e220"}
-            onChange={(e) => save(chooseMcuRadio(radio, e.target.value))}
+            onChange={(e) => save(chooseMcuRadio(mcu, radio, e.target.value))}
           >
-            {Object.entries(MCU_RADIOS).map(([key, { name }]) => (
-              <option key={key} value={key}>
+            {Object.entries(MCU_RADIOS).map(([key, { name, spi }]) => (
+              <option key={key} value={key} disabled={noPort && !spi}>
                 {name}
               </option>
             ))}
           </select>
         </label>
-        <label>
-          {t("무선 모듈 포트")}
-          <select
-            value={radio.serial}
-            onChange={(e) => save({ ...radio, serial: Number(e.target.value) })}
-          >
-            {ports.map((n) => (
-              <option key={n} value={n}>
-                Serial{n}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          {t("무선 모듈 속도 (baud)")}
-          <select
-            value={radio.baud ?? 9600}
-            onChange={(e) => {
-              const baud = BAUDS.find((b) => b === Number(e.target.value));
-              if (baud) save({ ...radio, baud });
-            }}
-          >
-            {BAUDS.map((b) => (
-              <option key={b} value={b}>
-                {b}
-              </option>
-            ))}
-          </select>
-        </label>
+        {info.spi &&
+          (Object.entries(info.spi) as [SpiPin, string][]).map(
+            ([field, name]) => (
+              <Fragment key={field}>
+                {pin(t("무선 칩 {0} 핀", name), field)}
+              </Fragment>
+            ),
+          )}
+        {!info.spi && (
+          <>
+            <label>
+              {t("무선 모듈 포트")}
+              <select
+                value={radio.serial ?? ""}
+                onChange={(e) =>
+                  save({ ...radio, serial: Number(e.target.value) })
+                }
+              >
+                {ports.map((n) => (
+                  <option key={n} value={n}>
+                    Serial{n}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              {t("무선 모듈 속도 (baud)")}
+              <select
+                value={radio.baud ?? 9600}
+                onChange={(e) => {
+                  const baud = BAUDS.find((b) => b === Number(e.target.value));
+                  if (baud) save({ ...radio, baud });
+                }}
+              >
+                {BAUDS.map((b) => (
+                  <option key={b} value={b}>
+                    {b}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </>
+        )}
+        {info.set && pin(t("무선 모듈 SET 핀"), "m0_pin")}
         {info.pins && (
           <>
             {pin(t("무선 모듈 M0 핀"), "m0_pin")}
@@ -288,6 +386,22 @@ export function RadioFields({
               xbeeSerial(mcu.id, index),
             )}
             {address64(t("보낼 주소 DH+DL"), "destination", "0".repeat(16))}
+            {info.zigbee && (
+              <label className="wide">
+                {t("네트워크 역할 CE")}
+                <select
+                  value={radio.coordinator ? 1 : 0}
+                  onChange={(e) =>
+                    save({ ...radio, coordinator: e.target.value === "1" })
+                  }
+                >
+                  <option value={0}>{t("0 · 참여")}</option>
+                  <option value={1}>
+                    {t("1 · 코디네이터 (네트워크 생성)")}
+                  </option>
+                </select>
+              </label>
+            )}
             <label className="wide">
               {t("동작 방식 AP")}
               <select
@@ -321,7 +435,21 @@ export function RadioFields({
           </>
         )}
       </div>
-      {info.xbee && (
+      {info.spi && (
+        <p className="muted">
+          {t(
+            "코드에 적은 핀 번호를 넣으세요. 주파수, 확산 계수 같은 설정은 코드가 켜질 때마다 칩에 직접 쓰므로 여기에 넣지 않습니다.",
+          )}
+        </p>
+      )}
+      {info.zigbee && (
+        <p className="muted">
+          {t(
+            "한쪽 모듈만 코디네이터로 두고 PAN ID와 암호 키를 같게 맞추세요. PAN ID 0은 아무 네트워크에나 참여합니다. DH+DL이 0이면 코디네이터에게 보냅니다.",
+          )}
+        </p>
+      )}
+      {info.xbee && !info.zigbee && (
         <p className="muted">
           {t(
             "주소는 모듈 뒷면이나 XCTU에서 확인하세요. DH+DL에 상대 모듈의 SH+SL을 넣거나, 모두에게 보내려면 FFFF를 넣으세요. MY가 FFFE이면 받는 쪽에 SH+SL이, 아니면 MY가 보낸 주소로 보입니다.",

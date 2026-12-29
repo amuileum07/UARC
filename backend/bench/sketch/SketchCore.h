@@ -40,6 +40,7 @@ struct Task {
   uint64_t wake = 0, turn = 0;
   const void *object = nullptr; // What the task waits for.
   bool done = false, suspended = false, noticed = false;
+  bool hidden = false; // One of the system, which the report leaves out.
   uint32_t notice = 0;
   std::condition_variable ready;
 };
@@ -49,6 +50,7 @@ enum Restart : uint32_t { RUNNING, SOFTWARE, WATCHDOG };
 inline SketchSetup sketch;
 inline Outputs outputs;
 inline bool running = false, armed = false, launched = false, inInterrupt = false;
+inline bool busHeld = false; // A chip on the SPI bus is selected.
 inline uint32_t tickEnd = 0, busReads = 0, busNacks = 0, nackAddress = 0;
 inline std::array<Edge, 256> edges{};
 inline std::vector<Timer *> timers;
@@ -104,7 +106,7 @@ inline int inputLevel(uint8_t pin) {
   if (pin == sketch.arm) return armed ? sketch.armLevel : !sketch.armLevel;
   if (pin == sketch.launch) return launched ? sketch.launchLevel : !sketch.launchLevel;
   for (AirModule *radio : radios)
-    if (int(pin) == radio->aux) return radio->ready();
+    if (const int level = radio->levelOn(pin); level >= 0) return level;
   if (modes[pin] == OUTPUT || modes[pin] == OUTPUT_OPENDRAIN) return levels[pin];
   return modes[pin] == INPUT_PULLUP;
 }
@@ -139,10 +141,15 @@ inline void checkEdge(int pin) {
   edge.level = level;
   if (edge.mode == CHANGE || edge.mode == (level ? RISING : FALLING)) interrupt(edge.call);
 }
+inline void checkRadioEdges() {
+  if (busHeld) return;
+  for (AirModule *radio : radios)
+    for (int pin : radio->outputs()) checkEdge(pin);
+}
 inline void checkEdges() {
   checkEdge(sketch.arm);
   checkEdge(sketch.launch);
-  for (AirModule *radio : radios) checkEdge(radio->aux);
+  checkRadioEdges();
 }
 
 // Hands the only turn to another thread and waits until it comes back.
@@ -190,6 +197,7 @@ inline void schedule() {
         interrupt(call);
         called = true;
       }
+    if (called) checkRadioEdges(); // A packet may have left just now.
     if (nowUs >= tickEnd) {
       waitForSample();
       checkEdges();
@@ -277,6 +285,9 @@ inline Task *startTask(const std::string &name, int priority, std::function<void
   }).detach();
   return task;
 }
+inline uint32_t taskCount() {
+  return uint32_t(std::count_if(tasks.begin(), tasks.end(), [](const auto &t) { return !t->hidden; }));
+}
 inline void busTime(int address, size_t bytes, uint32_t hz, bool found, bool sensor) {
   if (found) busReads += sensor;
   else {
@@ -304,8 +315,7 @@ inline void pinMode(uint8_t pin, int mode) {
 inline void digitalWrite(uint8_t pin, int level) {
   uarc::levels[pin] = level != 0;
   if (uarc::onPin) uarc::onPin(pin, level != 0);
-  for (auto *radio : uarc::radios)
-    if (pin == radio->m0 || pin == radio->m1) radio->update();
+  for (auto *radio : uarc::radios) radio->onPin(pin, level != 0);
   uarc::checkOutput(pin);
 }
 inline int digitalRead(uint8_t pin) {
@@ -351,6 +361,13 @@ class String {
   explicit String(float v, int digits = 2) : s(number(v, digits)) {}
   explicit String(double v, int digits = 2) : s(number(v, digits)) {}
   const char *c_str() const { return s.c_str(); }
+  // Teensy has no iterators for String, so code that needs them fails there too.
+#if !defined(ARDUINO_TEENSY41) && !defined(ARDUINO_TEENSY40)
+  char *begin() { return s.data(); }
+  char *end() { return s.data() + s.size(); }
+  const char *begin() const { return s.data(); }
+  const char *end() const { return s.data() + s.size(); }
+#endif
   unsigned length() const { return unsigned(s.size()); }
   bool isEmpty() const { return s.empty(); }
   bool reserve(unsigned) { return true; }

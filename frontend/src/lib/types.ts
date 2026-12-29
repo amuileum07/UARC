@@ -27,7 +27,18 @@ export type AutomaticDrag = {
 export type BoardPin = {
   signal: string;
   pin: number;
-  role: "deploy" | "arm" | "launch" | "battery";
+  role:
+    | "deploy"
+    | "arm"
+    | "launch"
+    | "battery"
+    | "cs"
+    | "ce"
+    | "irq"
+    | "irq2"
+    | "reset"
+    | "busy";
+  part?: string | null;
 };
 
 export type BodySolution = {
@@ -747,7 +758,7 @@ export type Mcu = {
 };
 
 export type McuRadio = {
-  serial: number;
+  serial?: number | null;
   model?:
     | "e220"
     | "e22"
@@ -756,11 +767,23 @@ export type McuRadio = {
     | "sik"
     | "xbee3"
     | "xbee3pro"
-    | "rylr998";
+    | "xbee3zb"
+    | "xbee3prozb"
+    | "rylr998"
+    | "sx1276"
+    | "sx1262"
+    | "nrf24"
+    | "nrf24pa";
   baud?: 1200 | 2400 | 4800 | 9600 | 19200 | 38400 | 57600 | 115200;
   m0_pin?: number | null;
   m1_pin?: number | null;
   aux_pin?: number | null;
+  cs_pin?: number | null;
+  irq_pin?: number | null;
+  irq2_pin?: number | null;
+  reset_pin?: number | null;
+  busy_pin?: number | null;
+  ce_pin?: number | null;
   channel?: number | null;
   network?: number | null;
   air_rate?: number | null;
@@ -771,6 +794,7 @@ export type McuRadio = {
   destination?: string;
   api?: 0 | 1 | 2;
   output?: 0 | 2;
+  coordinator?: boolean;
 };
 
 export type McuSettings = {
@@ -796,6 +820,13 @@ export type McuSettings = {
   imu_serial?: number | null;
   imu_baud?: 9600 | 19200 | 38400 | 57600 | 115200 | 230400 | 460800 | 921600;
   imu_setup?: string;
+  imu_cs_pin?: number | null;
+  gyro_cs_pin?: number | null;
+  baro_cs_pin?: number | null;
+  flash_cs_pin?: number | null;
+  phone?: "none" | "web" | "ble" | "spp";
+  phone_path?: string;
+  phone_text?: string;
   fram_address?: number | null;
   battery_pins?: Array<number>;
   battery_v?: number;
