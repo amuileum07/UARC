@@ -7,8 +7,9 @@ struct SPISettings {
   uint32_t hz;
   BitOrder order;
   byte mode;
-  SPISettings(uint32_t freq = 1000000, BitOrder bits = MSBFIRST, byte m = 0)
-      : hz(freq), order(bits), mode(m) {}
+  // Boards disagree on the type of the bit order, so any number will do.
+  SPISettings(uint32_t freq = 1000000, int bits = MSBFIRST, byte m = 0)
+      : hz(freq), order(BitOrder(bits)), mode(m) {}
 };
 
 namespace uarc {
@@ -50,7 +51,24 @@ class SPIClass {
     select(pin, true);
     slots[pin] = {};
   }
+#ifdef UARC_SKETCH
+  explicit SPIClass(int = 0) {}
+  template <class... Pins> void begin(Pins...) {}
+  template <class Pin> void setMOSI(Pin) {}
+  template <class Pin> void setMISO(Pin) {}
+  template <class Pin> void setSCK(Pin) {}
+  void setFrequency(uint32_t) {}
+  void setHwCs(bool) {}
+  void transferBytes(const byte *out, byte *in, uint32_t n) {
+    for (uint32_t i = 0; i < n; ++i) {
+      const byte b = transfer(out ? out[i] : byte(0xff));
+      if (in) in[i] = b;
+    }
+  }
+  void writeBytes(const byte *out, uint32_t n) { transferBytes(out, nullptr, n); }
+#else
   void begin() {}
+#endif
   void end() { endTransaction(); }
   void beginTransaction(SPISettings s) { settings = s; }
   void endTransaction() {

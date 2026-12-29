@@ -14,10 +14,13 @@ import {
 import { useWorkspace } from "../../workspace";
 import { useDesignImport } from "./useDesignImport";
 
-export function CircuitImport() {
+/** The rocket's circuit, or that of the ground station. */
+export function CircuitImport({ ground = false }: { ground?: boolean }) {
   const { design, edit, change } = useWorkspace();
   const file = useDesignImport();
-  const circuit = design.circuit;
+  const circuit = ground ? design.ground_station?.circuit : design.circuit;
+  const path = ground ? ["ground_station", "circuit"] : ["circuit"];
+  const title = ground ? t("지상국 회로도") : t("회로도 연결");
   const [selected, setSelected] = useState(MODULES[0].model);
   const imported = circuit?.format !== "manual" ? circuit : null;
   const families = Object.keys(RADIO_CHOICES).filter((model) =>
@@ -25,17 +28,27 @@ export function CircuitImport() {
   );
 
   return (
-    <section className="library-panel" aria-label={t("회로도 연결")}>
+    <section className="library-panel" aria-label={title}>
       <div className="library-line">
-        <strong>{t("회로도 연결")}</strong>
+        <strong>{title}</strong>
         <button
           type="button"
           disabled={file.busy}
           onClick={() =>
             void file.open(
-              async () =>
-                (await desktopApi()).import_schematic(JSON.stringify(design)),
+              async () => {
+                const api = await desktopApi();
+                const input = JSON.stringify(design);
+                return ground
+                  ? api.import_ground_schematic(input)
+                  : api.import_schematic(input);
+              },
               (imported) => {
+                if (ground) {
+                  const { ground_station } = imported;
+                  change((old) => ({ ...old, ground_station }));
+                  return;
+                }
                 const { circuit, flight } = imported;
                 if (!circuit) return;
                 change((old) => ({
@@ -58,9 +71,13 @@ export function CircuitImport() {
         </button>
       </div>
       <p className="muted">
-        {t(
-          "KiCad 회로도·넷리스트, TEL, 핀맵 CSV를 읽습니다. 모델이 하나로 확인된 센서는 현재 로켓에 적용하고, 통신 설정은 PC 검증에 사용합니다.",
-        )}
+        {ground
+          ? t(
+              "지상국의 KiCad 회로도·넷리스트, TEL, 핀맵 CSV를 읽어 보드와 무선 모듈을 찾습니다.",
+            )
+          : t(
+              "KiCad 회로도·넷리스트, TEL, 핀맵 CSV를 읽습니다. 모델이 하나로 확인된 센서는 현재 로켓에 적용하고, 통신 설정은 PC 검증에 사용합니다.",
+            )}
       </p>
       {file.error && <p role="alert">{file.error}</p>}
       {circuit && (
@@ -96,7 +113,7 @@ export function CircuitImport() {
                     aria-label={t("{0} 삭제", p.reference)}
                     disabled={file.busy}
                     onClick={() =>
-                      edit(["circuit"], removeModule(circuit, p.reference))
+                      edit(path, removeModule(circuit, p.reference))
                     }
                   >
                     {t("삭제")}
@@ -122,7 +139,7 @@ export function CircuitImport() {
                 }
                 onChange={(event) =>
                   edit(
-                    ["circuit", "radios"],
+                    [...path, "radios"],
                     chooseRadio(circuit, model, event.target.value),
                   )
                 }
@@ -147,22 +164,26 @@ export function CircuitImport() {
               {translateMessage(note)}
             </p>
           ))}
-          <p className="muted">
-            {t(
-              "센서 설정에서 모델과 장착 위치를 조정할 수 있습니다. 보드 핀과 로켓 질량은 그대로 유지됩니다.",
-            )}
-          </p>
+          {!ground && (
+            <p className="muted">
+              {t(
+                "센서 설정에서 모델과 장착 위치를 조정할 수 있습니다. 보드 핀과 로켓 질량은 그대로 유지됩니다.",
+              )}
+            </p>
+          )}
           <button
             type="button"
             disabled={file.busy}
             onClick={() => {
-              edit(["circuit"], null);
+              edit(path, null);
               file.clearError();
             }}
           >
-            {imported
-              ? t("회로 연결 해제 · 센서 설정 유지")
-              : t("모듈 모두 삭제")}
+            {!imported
+              ? t("모듈 모두 삭제")
+              : ground
+                ? t("지상국 회로 연결 해제")
+                : t("회로 연결 해제 · 센서 설정 유지")}
           </button>
         </>
       )}
@@ -188,15 +209,17 @@ export function CircuitImport() {
           disabled={file.busy || (circuit?.parts.length ?? 0) >= 128}
           onClick={() => {
             const module = MODULES.find((m) => m.model === selected);
-            if (module) edit(["circuit"], addModule(circuit, module));
+            if (module) edit(path, addModule(circuit, module));
           }}
         >
           {t("모듈 추가")}
         </button>
       </div>
-      <p className="muted">
-        {t("기압계와 IMU는 비행 설정의 센서 설정에서 고릅니다.")}
-      </p>
+      {!ground && (
+        <p className="muted">
+          {t("기압계와 IMU는 비행 설정의 센서 설정에서 고릅니다.")}
+        </p>
+      )}
     </section>
   );
 }

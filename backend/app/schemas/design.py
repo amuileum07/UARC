@@ -361,6 +361,20 @@ class StepAirframe(EngineConfig):
     notes: list[str]
 
 
+class GroundStation(EngineConfig):
+    """Where the ground station stands and what it is made of. No code path."""
+
+    latitude: Annotated[Number, Field(ge=-90, le=90)]
+    longitude: Annotated[Number, Field(ge=-180, le=180)]
+    # None takes the elevation of the launch site.
+    elevation_m: Annotated[Number, Field(ge=-500, le=9000)] | None = None
+    antenna_height_m: Annotated[Number, Field(gt=0, le=100)] = 1.5
+    antenna_gain_dbi: Annotated[Number, Field(ge=-20, le=40)] = 2.0
+    # Antenna direction, polarization and body losses that nobody has measured.
+    loss_db: Annotated[Number, Field(ge=0, le=60)] = 10.0
+    circuit: Circuit | None = None
+
+
 class RocketDesign(EngineConfig):
     """SI units; body stations increase tail to nose, lateral axes are x and y."""
 
@@ -369,6 +383,9 @@ class RocketDesign(EngineConfig):
         default=None, exclude_if=lambda v: v is None
     )
     circuit: Circuit | None = Field(default=None, exclude_if=lambda v: v is None)
+    ground_station: GroundStation | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
     name: Annotated[str, Field(min_length=1, max_length=128)]
     materials: Annotated[dict[str, MaterialConfig], Field(max_length=64)] = Field(
         default_factory=dict

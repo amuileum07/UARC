@@ -1,11 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  baseMac,
   chooseGps,
   chooseMcuRadio,
+  freePort,
   newMcu,
+  parseHex,
+  parseMac,
   parsePins,
   schematicMcus,
+  xbeeSerial,
 } from "./mcu.ts";
 
 const part = (reference, model, role = "board") => ({
@@ -60,11 +65,37 @@ test("connects the GPS and LoRa ports that the pin map names", () => {
   ];
   const ports = (board) => {
     const [offer] = schematicMcus(circuit(parts(board)), []);
-    return [offer.gps_serial, offer.lora_serial];
+    return [
+      offer.gps_serial,
+      ...offer.radios.map((r) => `${r.model}@${r.serial}`),
+    ];
   };
-  assert.deepEqual(ports("Teensy 4.1"), [6, 8]);
-  assert.deepEqual(ports("Teensy 4.0"), [6, null]);
-  assert.deepEqual(ports("ESP32"), [null, null]);
+  assert.deepEqual(ports("Teensy 4.1"), [6, "xbee3@7", "e220@8"]);
+  assert.deepEqual(ports("Teensy 4.0"), [6, "xbee3@7"]);
+  assert.deepEqual(ports("ESP32"), [null]);
+});
+
+test("connects the EBIMU, FRAM and battery pins of a pin map", () => {
+  const parts = (...boards) => [
+    ...boards.map((board, i) => part(`U${i}`, board)),
+    { ...part("a", "EBIMU", "other"), signals: ["RX2", "TX2"] },
+    { ...part("b", "FRAM", "other"), signals: ["SCL1", "SDA1"] },
+  ];
+  const pins = [
+    { signal: "BATTPROBE2", pin: 14, role: "battery" },
+    { signal: "BATTPROBE1", pin: 15, role: "battery" },
+  ];
+  const wired = (...boards) =>
+    schematicMcus(circuit(parts(...boards), pins), []).map((offer) => [
+      offer.imu_serial,
+      offer.fram_address,
+      offer.battery_pins,
+    ]);
+  assert.deepEqual(wired("Teensy 4.1"), [[2, 0x50, [14, 15]]]);
+  assert.deepEqual(wired("Teensy 4.1", "ESP32"), [
+    [null, null, []],
+    [null, null, []],
+  ]);
 });
 
 test("takes over the model and speed of the serial modules", () => {
@@ -77,11 +108,17 @@ test("takes over the model and speed of the serial modules", () => {
     [],
   );
   assert.deepEqual([offer.gps_model, offer.gps_baud], ["m8n", 9600]);
-  assert.deepEqual([offer.lora_model, offer.lora_baud], ["sik", 57600]);
-  const pins = { lora_m0_pin: 1, lora_m1_pin: 2, lora_aux_pin: 3 };
-  const e22 = chooseMcuRadio({ ...offer, ...pins }, "e22");
-  assert.deepEqual([e22.lora_baud, e22.lora_aux_pin], [9600, 3]);
-  assert.equal(chooseMcuRadio(e22, "hc12").lora_aux_pin, null);
+  assert.deepEqual(offer.radios, [{ serial: 2, model: "sik", baud: 57600 }]);
+  const pins = { m0_pin: 1, m1_pin: 2, aux_pin: 3 };
+  const e22 = chooseMcuRadio({ ...offer.radios[0], ...pins }, "e22");
+  assert.deepEqual([e22.baud, e22.aux_pin], [9600, 3]);
+  // An address of one module means nothing to another.
+  assert.deepEqual(chooseMcuRadio({ ...e22, network: 4 }, "hc12"), {
+    serial: 2,
+    model: "hc12",
+    baud: 9600,
+  });
+  assert.equal(freePort({ ...offer, board: "teensy41" }), 3);
   assert.equal(chooseGps(offer, "m9n").gps_baud, 38400);
   assert.equal(chooseGps(offer, "constructor"), offer);
 });
@@ -110,4 +147,41 @@ test("numbers a second board of the same model", () => {
     newMcu("b", "esp32s3", [{ settings: first }]).name,
     "ESP32-S3 (2)",
   );
+});
+
+test("offers the ground station's board without the pins of a rocket", () => {
+  const source = circuit(
+    [part("Board", "ESP32")],
+    [{ signal: "DFIRE1", pin: 4, role: "deploy" }],
+  );
+  const listed = [
+    { settings: { id: "a", name: "R", board: "esp32", reference: "Board" } },
+  ];
+  assert.deepEqual(schematicMcus(source, listed), []);
+  const [offer] = schematicMcus(source, listed, "ground");
+  assert.deepEqual([offer.site, offer.deploy_pins], ["ground", []]);
+});
+
+test("reads radio addresses in their usual spellings", () => {
+  const id = `12ab34cd${"0".repeat(24)}`;
+  assert.equal(baseMac({ id }), "24:0A:C4:12:AB:34");
+  assert.equal(baseMac({ id, mac: "24:0A:C4:00:00:01" }), "24:0A:C4:00:00:01");
+  assert.equal(xbeeSerial(id, 1), "0013A2002AB34CD0");
+  assert.equal(parseMac("24-0a-c4-12-ab-34"), "24:0A:C4:12:AB:34");
+  // The lowest bit of the first byte marks a group, never one board.
+  assert.equal(parseMac("25:0A:C4:12:AB:34"), null);
+  assert.equal(parseMac("24:0A:C4:12"), null);
+  assert.equal(parseHex("0013A200 41A2B3C4", 16), "0013A20041A2B3C4");
+  assert.equal(parseHex("0xFFFF", 16), "000000000000FFFF");
+  assert.equal(parseHex("XBee", 16), null);
+});
+
+test("connects a radio to the numbered port of an ESP32", () => {
+  const xbee = { ...part("XBee", "XBee", "radio"), signals: ["RX2", "TX2"] };
+  const wired = (board) =>
+    schematicMcus(circuit([part("Board", board), xbee]), [], "ground")[0];
+  assert.deepEqual(wired("ESP32").radios, [
+    { serial: 2, model: "xbee3", baud: 9600 },
+  ]);
+  assert.deepEqual(wired("RP2040").radios, []);
 });

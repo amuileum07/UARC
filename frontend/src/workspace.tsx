@@ -422,6 +422,7 @@ export function WorkspaceProvider({
   const environment = useMemo(
     () => ({
       environment: design.environment,
+      groundStation: design.ground_station,
       act,
       edit,
       elevation,
@@ -446,6 +447,7 @@ export function WorkspaceProvider({
     }),
     [
       design.environment,
+      design.ground_station,
       act,
       edit,
       elevation,

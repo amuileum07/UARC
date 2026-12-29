@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from pydantic import TypeAdapter
+from pydantic import TypeAdapter, ValidationError
 
 from app.bridge_handlers._common import bridge_method
 from app.schemas import RocketDesign
@@ -13,14 +13,25 @@ from app.schemas.libraries import InstallRequest
 class AvionicsBridgeMixin:
     @bridge_method
     def import_schematic(self, payload_json: str) -> dict | None:
-        from app.avionics.schematic import apply_circuit, read_circuit
+        from app.avionics.schematic import apply_circuit
+
+        return self._import_circuit(payload_json, apply_circuit)
+
+    @bridge_method
+    def import_ground_schematic(self, payload_json: str) -> dict | None:
+        from app.avionics.schematic import apply_ground_circuit
+
+        return self._import_circuit(payload_json, apply_ground_circuit)
+
+    def _import_circuit(self, payload_json: str, apply) -> dict | None:
+        from app.avionics.schematic import read_circuit
 
         self._check_payload(payload_json)
         design = RocketDesign.model_validate_json(payload_json)
         path = self._choose_input("Circuit (*.tel;*.kicad_sch;*.net;*.xml;*.csv)")
         if not path:
             return None
-        updated = apply_circuit(design, read_circuit(path))
+        updated = apply(design, read_circuit(path))
         self._check_payload(updated.model_dump_json())
         return updated.model_dump(mode="json")
 
@@ -31,7 +42,15 @@ class AvionicsBridgeMixin:
     @bridge_method
     def save_mcu(self, payload_json: str) -> dict:
         self._check_payload(payload_json)
-        self._firmware().save(McuSettings.model_validate_json(payload_json))
+        try:
+            settings = McuSettings.model_validate_json(payload_json)
+        except ValidationError as error:
+            # Show our own sentence without the technical text around it.
+            cause = error.errors()[0].get("ctx", {}).get("error")
+            raise ValueError(
+                str(cause or "입력한 값이 허용 범위를 벗어났습니다.")
+            ) from error
+        self._firmware().save(settings)
         return self.firmware_inventory()
 
     @bridge_method

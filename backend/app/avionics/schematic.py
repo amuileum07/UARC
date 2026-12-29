@@ -33,6 +33,7 @@ PIN_ROLES = {
     "deploy": re.compile(r"FIRE|PYRO|DEPLOY|EJECT|CHUTE", re.I),
     "arm": re.compile(r"ARM", re.I),
     "launch": re.compile(r"LAUNCH|LIFT_?OFF", re.I),
+    "battery": re.compile(r"BATT|VBAT", re.I),
 }
 # Radio models, their link profile and the text that names them. The patterns see
 # capital letters and digits only.
@@ -243,7 +244,9 @@ def _pins(text: str) -> Netlist:
     if len(header) < 3 or not re.search(r"net|신호", header[1], re.I):
         raise ValueError("핀·신호명·모듈 열을 가진 핀맵 CSV가 필요합니다.")
     parsed = Netlist()
-    parsed.add("Board", header[0])
+    # Alone, "ESP32" is also the start of other chips' names, so say which it is.
+    plain = re.search(r"\bESP32\b(?![- ]?[SCHP]\d)", header[0], re.I)
+    parsed.add("Board", "ESP32-DEV" if plain else header[0])
     for row in rows:
         number = re.match(r"\s*(?:D|GPIO|GP|IO)(\d{1,2})\b", row[0] if row else "")
         signal = row[1].strip() if len(row) > 1 else ""
@@ -421,6 +424,16 @@ def apply_circuit(design: RocketDesign, circuit: Circuit) -> RocketDesign:
             )
     if values:
         updated.flight.sensors = SensorSuite.model_validate(values)
+    return updated
+
+
+def apply_ground_circuit(design: RocketDesign, circuit: Circuit) -> RocketDesign:
+    """Its sensors, if any, say nothing about the rocket."""
+    if design.ground_station is None:
+        raise ValueError("지상국을 먼저 추가하세요.")
+    updated = design.model_copy(deep=True)
+    station = updated.ground_station
+    station.circuit = keep_added(station.circuit, circuit)
     return updated
 
 

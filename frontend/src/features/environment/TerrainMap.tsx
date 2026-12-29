@@ -1,5 +1,5 @@
 import { t } from "../../lib/i18n";
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { desktopApi } from "../../lib/bridge";
 import { runStateLabels } from "../../lib/telemetry";
 import { useEnvironment, usePlayback, useSimulation } from "../../workspace";
@@ -12,21 +12,36 @@ export function TerrainMap() {
   const [imagery, setImagery] = useState<MapImagery>("none");
   const [vworldDraft, setVworldDraft] = useState(w.vworldKey);
   const [showGrid, setShowGrid] = useState(false);
+  const [pickingGround, setPickingGround] = useState(false);
+  const picking = w.pickingSite || pickingGround;
+  const { edit, groundStation } = w;
+  const placeGround = useCallback(
+    (latitude: number, longitude: number) => {
+      edit(["ground_station"], { ...groundStation, latitude, longitude });
+      setPickingGround(false);
+    },
+    [edit, groundStation],
+  );
+  // Choosing the launch point from another panel ends the other choice.
+  useEffect(() => {
+    if (w.pickingSite) setPickingGround(false);
+  }, [w.pickingSite]);
 
   const result = w.mapMode === "result" ? w.result : null;
   const waiting = w.mapMode === "result" && !result;
 
   const map = useCesiumMap({
     environment: w.environment,
+    groundStation: w.groundStation,
     result,
     mapMode: w.mapMode,
     resultView: w.resultView,
     terrainSource: w.terrainSource,
     vworldKey: w.vworldKey,
-    pickingSite: w.pickingSite,
+    pickingSite: picking,
     time: w.time,
-    placeSite: w.placeSite,
-    setPickingSite: w.setPickingSite,
+    placeSite: pickingGround ? placeGround : w.placeSite,
+    setPickingSite: pickingGround ? setPickingGround : w.setPickingSite,
     mode,
     setMode,
     imagery,
@@ -44,6 +59,7 @@ export function TerrainMap() {
             value={w.mapMode}
             onChange={(event) => {
               w.setPickingSite(false);
+              setPickingGround(false);
               w.setMapMode(
                 event.target.value === "result" ? "result" : "design",
               );
@@ -92,6 +108,17 @@ export function TerrainMap() {
           }}
         >
           {w.pickingSite ? t("선택 취소 · Esc") : t("발사점 선택")}
+        </button>
+        <button
+          type="button"
+          aria-pressed={pickingGround}
+          onClick={() => {
+            w.setMapMode("design");
+            w.setPickingSite(false);
+            setPickingGround(!pickingGround);
+          }}
+        >
+          {pickingGround ? t("선택 취소 · Esc") : t("지상국 위치 선택")}
         </button>
         <label>
           {t("배경 지도")}{" "}
@@ -160,6 +187,11 @@ export function TerrainMap() {
           )}
         </p>
       )}
+      {pickingGround && (
+        <p className="notice" role="status">
+          {t("지표면을 클릭하면 지상국 위치로 지정합니다. 취소: Esc.")}
+        </p>
+      )}
       {[
         map.renderError,
         map.imageryError,
@@ -202,7 +234,7 @@ export function TerrainMap() {
         ref={map.container}
         className="map-host"
         hidden={waiting}
-        data-picking={w.pickingSite}
+        data-picking={picking}
         role="img"
         aria-label={t("발사장 지형과 비행 궤적")}
       />

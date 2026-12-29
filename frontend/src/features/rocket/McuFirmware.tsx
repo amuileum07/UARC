@@ -1,30 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import { desktopApi } from "../../lib/bridge";
 import { currentLanguage, t, translateMessage } from "../../lib/i18n";
-import {
-  chooseGps,
-  chooseMcuRadio,
-  isMcuBoard,
-  MCU_BOARDS,
-  MCU_GPS,
-  MCU_RADIOS,
-  MCU_SERIAL_PORTS,
-  newMcu,
-  parsePins,
-  schematicMcus,
-} from "../../lib/mcu";
+import { isMcuBoard, MCU_BOARDS, newMcu, schematicMcus } from "../../lib/mcu";
+import type { Site } from "../../lib/mcu";
 import type { FirmwareInventory, Mcu, McuSettings } from "../../lib/types";
 import { useWorkspace } from "../../workspace";
+import { GroundPlace } from "./GroundPlace";
+import { PinSettings } from "./McuPins";
 
 const COMPILER_SETUP = {
   windows: "winget install BrechtSanders.WinLibs.POSIX.UCRT",
   macos: "xcode-select --install",
   linux: "sudo apt install g++",
 };
-const LORA_BAUDS = [
-  1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200,
-] as const;
-const NOSE_AXES = ["+z", "-z", "+y", "-y", "+x", "-x"] as const;
 
 /** Backend messages may add the compiler's own lines after the first one. */
 function translateFirst(message: string) {
@@ -34,250 +22,6 @@ function translateFirst(message: string) {
 
 function newId() {
   return crypto.randomUUID().replaceAll("-", "");
-}
-
-function PinSettings({
-  settings,
-  save,
-}: {
-  settings: McuSettings;
-  save: (next: McuSettings) => void;
-}) {
-  const [error, setError] = useState("");
-  function pinField(label: string, value: number[], max: number) {
-    return (apply: (pins: number[]) => Partial<McuSettings>) => (
-      <label>
-        {label}
-        <input
-          key={value.join()}
-          defaultValue={value.join(", ")}
-          placeholder={max > 1 ? "40, 39" : t("사용 안 함")}
-          maxLength={60}
-          onBlur={(e) => {
-            const pins = parsePins(e.target.value);
-            if (!pins || pins.length > max) {
-              setError(t("핀 번호를 숫자로 입력하세요. 예: 40, 39"));
-              return;
-            }
-            setError("");
-            if (pins.join() !== value.join())
-              save({ ...settings, ...apply(pins) });
-          }}
-        />
-      </label>
-    );
-  }
-  function level(
-    label: string,
-    field: "deploy_level" | "arm_level" | "launch_level",
-    fallback: "high" | "low",
-  ) {
-    return (
-      <label>
-        {label}
-        <select
-          value={settings[field] ?? fallback}
-          onChange={(e) =>
-            save({
-              ...settings,
-              [field]: e.target.value === "low" ? "low" : "high",
-            })
-          }
-        >
-          <option value="high">HIGH</option>
-          <option value="low">LOW</option>
-        </select>
-      </label>
-    );
-  }
-  function seconds(
-    label: string,
-    field: "earliest_s" | "latest_s",
-    fallback: number,
-  ) {
-    const value = settings[field] ?? fallback;
-    return (
-      <label>
-        {label}
-        <input
-          key={value}
-          type="number"
-          step="0.1"
-          defaultValue={value}
-          onBlur={(e) => {
-            const next = e.target.valueAsNumber;
-            if (Number.isFinite(next) && next !== value)
-              save({ ...settings, [field]: next });
-          }}
-        />
-      </label>
-    );
-  }
-  function port(label: string, field: "gps_serial" | "lora_serial") {
-    const ports = Array.from(
-      { length: MCU_SERIAL_PORTS[settings.board] },
-      (_, i) => i + 1,
-    );
-    return (
-      <label>
-        {label}
-        <select
-          value={settings[field] ?? ""}
-          onChange={(e) =>
-            save({ ...settings, [field]: Number(e.target.value) || null })
-          }
-        >
-          <option value="">{t("연결 안 함")}</option>
-          {ports.map((n) => (
-            <option key={n} value={n}>
-              Serial{n}
-            </option>
-          ))}
-        </select>
-      </label>
-    );
-  }
-  function onePin(
-    label: string,
-    field: "lora_m0_pin" | "lora_m1_pin" | "lora_aux_pin",
-  ) {
-    const value = settings[field];
-    return pinField(
-      label,
-      value == null ? [] : [value],
-      1,
-    )(([pin]) => ({ [field]: pin ?? null }));
-  }
-  function model(
-    label: string,
-    value: string,
-    table: Record<string, { name: string }>,
-    choose: (settings: McuSettings, model: string) => McuSettings,
-  ) {
-    return (
-      <label>
-        {label}
-        <select
-          value={value}
-          onChange={(e) => save(choose(settings, e.target.value))}
-        >
-          {Object.entries(table).map(([key, { name }]) => (
-            <option key={key} value={key}>
-              {name}
-            </option>
-          ))}
-        </select>
-      </label>
-    );
-  }
-  const gpsBaud = settings.gps_baud ?? 115200;
-  const radio = settings.lora_model ?? "e220";
-  return (
-    <>
-      <div className="mcu-pins">
-        {pinField(
-          t("사출 핀"),
-          settings.deploy_pins ?? [],
-          8,
-        )((deploy_pins) => ({ deploy_pins }))}
-        {level(t("사출할 때 전압"), "deploy_level", "high")}
-        {pinField(
-          t("무장 스위치 핀"),
-          settings.arm_pin == null ? [] : [settings.arm_pin],
-          1,
-        )(([pin]) => ({ arm_pin: pin ?? null }))}
-        {level(t("무장했을 때 전압"), "arm_level", "low")}
-        {pinField(
-          t("발사 감지선 핀"),
-          settings.launch_pin == null ? [] : [settings.launch_pin],
-          1,
-        )(([pin]) => ({ launch_pin: pin ?? null }))}
-        {level(t("발사 후 전압"), "launch_level", "high")}
-      </div>
-      <div className="mcu-pins">
-        {port(t("GPS 포트"), "gps_serial")}
-        {settings.gps_serial == null ? (
-          <span />
-        ) : (
-          model(t("GPS 모델"), settings.gps_model ?? "m10", MCU_GPS, chooseGps)
-        )}
-        {settings.gps_serial != null && (
-          <label>
-            {t("GPS 속도 (baud)")}
-            <input
-              key={gpsBaud}
-              type="number"
-              min={4800}
-              max={921600}
-              defaultValue={gpsBaud}
-              onBlur={(e) => {
-                const next = e.target.valueAsNumber;
-                if (Number.isInteger(next) && next !== gpsBaud)
-                  save({ ...settings, gps_baud: next });
-              }}
-            />
-          </label>
-        )}
-        {settings.gps_serial != null && <span />}
-        {port(t("무선 모듈 포트"), "lora_serial")}
-        {settings.lora_serial != null && (
-          <>
-            {model(t("무선 모듈 모델"), radio, MCU_RADIOS, chooseMcuRadio)}
-            <label>
-              {t("무선 모듈 속도 (baud)")}
-              <select
-                value={settings.lora_baud ?? 9600}
-                onChange={(e) => {
-                  const baud = LORA_BAUDS.find(
-                    (b) => b === Number(e.target.value),
-                  );
-                  if (baud) save({ ...settings, lora_baud: baud });
-                }}
-              >
-                {LORA_BAUDS.map((b) => (
-                  <option key={b} value={b}>
-                    {b}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {MCU_RADIOS[radio].pins && (
-              <>
-                {onePin(t("무선 모듈 M0 핀"), "lora_m0_pin")}
-                {onePin(t("무선 모듈 M1 핀"), "lora_m1_pin")}
-                {onePin(t("무선 모듈 AUX 핀"), "lora_aux_pin")}
-              </>
-            )}
-          </>
-        )}
-      </div>
-      {error && <p role="alert">{error}</p>}
-      <details>
-        <summary>{t("센서 방향 · 합격 기준")}</summary>
-        <div className="mcu-pins">
-          <label>
-            {t("로켓 앞쪽을 향한 IMU 축")}
-            <select
-              value={settings.nose_axis ?? "+z"}
-              onChange={(e) => {
-                const axis = NOSE_AXES.find((a) => a === e.target.value);
-                if (axis) save({ ...settings, nose_axis: axis });
-              }}
-            >
-              {NOSE_AXES.map((axis) => (
-                <option key={axis} value={axis}>
-                  {axis.toUpperCase()}
-                </option>
-              ))}
-            </select>
-          </label>
-          <span />
-          {seconds(t("최고점 기준 가장 이른 사출 (s)"), "earliest_s", -0.5)}
-          {seconds(t("최고점 기준 가장 늦은 사출 (s)"), "latest_s", 2)}
-        </div>
-      </details>
-    </>
-  );
 }
 
 function TestResult({ mcu, open }: { mcu: Mcu; open: () => void }) {
@@ -323,7 +67,11 @@ function TestResult({ mcu, open }: { mcu: Mcu; open: () => void }) {
       ))}
       {result.serial_text && (
         <details>
-          <summary>{t("기본 비행의 Serial 출력")}</summary>
+          <summary>
+            {mcu.settings.site === "ground"
+              ? t("지상국의 Serial 출력")
+              : t("기본 비행의 Serial 출력")}
+          </summary>
           <pre className="mcu-output">{result.serial_text}</pre>
         </details>
       )}
@@ -351,13 +99,21 @@ export function McuFirmware() {
   const [testing, setTesting] = useState("");
   const [progress, setProgress] = useState("");
   const [error, setError] = useState("");
-  const [board, setBoard] = useState<McuSettings["board"]>("teensy41");
+  const [rejected, setRejected] = useState(0);
+  const [boards, setBoards] = useState<Record<Site, McuSettings["board"]>>({
+    rocket: "teensy41",
+    ground: "esp32",
+  });
   const busy = working || !!testing;
   const active = useRef(false);
   const stopped = useRef(false);
   const mounted = useRef(true);
   const mcus = inventory?.mcus ?? [];
-  const offers = inventory ? schematicMcus(design.circuit, mcus) : [];
+  const station = design.ground_station;
+  const rockets = mcus.filter((m) => m.settings.site !== "ground");
+  const parachutes = design.components.filter(
+    (c) => c.component_type === "parachute",
+  ).length;
   const ready = mcus.filter((m) => m.folder);
 
   async function run(action: () => Promise<FirmwareInventory | null>) {
@@ -378,6 +134,7 @@ export function McuFirmware() {
         .then((api) => api.firmware_inventory())
         .then((next) => mounted.current && setInventory(next))
         .catch(() => {});
+      if (mounted.current) setRejected((n) => n + 1);
     } finally {
       active.current = false;
       if (mounted.current) setBusy(false);
@@ -455,6 +212,213 @@ export function McuFirmware() {
       : t("PC용으로 컴파일하는 중…");
   }
 
+  function card(mcu: Mcu) {
+    const { settings } = mcu;
+    const running = testing === settings.id;
+    return (
+      <fieldset key={settings.id}>
+        <legend>{settings.name}</legend>
+        <div className="mcu-pins">
+          <label>
+            {t("이름")}
+            <input
+              key={settings.name}
+              defaultValue={settings.name}
+              maxLength={64}
+              disabled={busy}
+              onBlur={(e) => {
+                const name = e.target.value.trim();
+                if (name && name !== settings.name)
+                  void save({ ...settings, name });
+              }}
+            />
+          </label>
+          <label>
+            {t("보드")}
+            <select
+              value={settings.board}
+              disabled={busy}
+              onChange={(e) => {
+                if (isMcuBoard(e.target.value))
+                  void save({ ...settings, board: e.target.value });
+              }}
+            >
+              {Object.entries(MCU_BOARDS).map(([key, label]) => (
+                <option key={key} value={key}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <div className="library-line">
+          <span title={mcu.folder ?? undefined}>
+            {mcu.folder
+              ? mcu.folder.split(/[\\/]/).filter(Boolean).at(-1)
+              : t("코드 폴더 없음")}
+            {mcu.code && (
+              <small>
+                {" "}
+                {mcu.code === "flight"
+                  ? t("클럽 비행 코드")
+                  : t("Arduino 스케치")}
+              </small>
+            )}
+          </span>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void choose(settings.id)}
+          >
+            {mcu.folder ? t("폴더 변경") : t("코드 폴더 선택")}
+          </button>
+        </div>
+        {settings.site === "ground" && rockets.length > 1 && (
+          <label className="field">
+            {t("통신할 로켓 MCU")}
+            <select
+              value={settings.partner ?? ""}
+              disabled={busy}
+              onChange={(e) =>
+                void save({ ...settings, partner: e.target.value || null })
+              }
+            >
+              <option value="">{t("선택하세요")}</option>
+              {rockets.map((m) => (
+                <option key={m.settings.id} value={m.settings.id}>
+                  {m.settings.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {mcu.code === "sketch" && (
+          <fieldset className="mcu-setup" disabled={busy}>
+            <legend>{t("핀 · 무선 연결")}</legend>
+            <PinSettings
+              key={rejected}
+              settings={settings}
+              parachutes={parachutes}
+              save={(next) => void save(next)}
+            />
+          </fieldset>
+        )}
+        {running ? (
+          <>
+            <p role="status">{progressText()}</p>
+            <button
+              type="button"
+              onClick={() => {
+                stopped.current = true;
+                void desktopApi().then((api) => api.cancel_firmware());
+              }}
+            >
+              {t("시험 취소")}
+            </button>
+          </>
+        ) : (
+          <TestResult
+            mcu={mcu}
+            open={() =>
+              void run(async () => {
+                await (await desktopApi()).open_firmware_report(settings.id);
+                return null;
+              })
+            }
+          />
+        )}
+        {!running && (
+          <div className="button-row">
+            <button
+              type="button"
+              className="primary"
+              disabled={
+                busy ||
+                !inventory?.compiler ||
+                !mcu.folder ||
+                (settings.site === "ground"
+                  ? !station || !rockets.length
+                  : mcu.code === "sketch" && !settings.deploy_pins?.length)
+              }
+              onClick={() => void test([mcu])}
+            >
+              {t("시험 실행")}
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() =>
+                void run(async () =>
+                  (await desktopApi()).remove_mcu(settings.id),
+                )
+              }
+            >
+              {t("목록에서 삭제")}
+            </button>
+          </div>
+        )}
+      </fieldset>
+    );
+  }
+
+  function boardList(site: Site, circuit: typeof design.circuit) {
+    const listed = mcus.filter((m) => (m.settings.site ?? "rocket") === site);
+    return (
+      <>
+        {listed.map(card)}
+        {(inventory ? schematicMcus(circuit, mcus, site) : []).map((offer) => (
+          <div className="library-line" key={offer.reference}>
+            <span>
+              {MCU_BOARDS[offer.board]}{" "}
+              <small>
+                {offer.reference === "Board"
+                  ? t("회로도")
+                  : t("회로도 {0}", offer.reference ?? "")}
+              </small>
+            </span>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                const id = newId();
+                void choose(id, { ...offer, id });
+              }}
+            >
+              {t("코드 폴더 선택")}
+            </button>
+          </div>
+        ))}
+        <div className="library-line">
+          <select
+            aria-label={
+              site === "ground" ? t("추가할 지상국 보드") : t("추가할 보드")
+            }
+            value={boards[site]}
+            disabled={busy}
+            onChange={(e) => {
+              const board = e.target.value;
+              if (isMcuBoard(board))
+                setBoards((old) => ({ ...old, [site]: board }));
+            }}
+          >
+            {Object.entries(MCU_BOARDS).map(([key, label]) => (
+              <option key={key} value={key}>
+                {label}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            disabled={busy || !inventory}
+            onClick={() => void save(newMcu(newId(), boards[site], mcus, site))}
+          >
+            {site === "ground" ? t("지상국 MCU 추가") : t("MCU 추가")}
+          </button>
+        </div>
+      </>
+    );
+  }
+
   return (
     <section className="library-panel" aria-label={t("MCU 펌웨어 시험")}>
       <div className="library-line">
@@ -495,178 +459,10 @@ export function McuFirmware() {
           {error}
         </p>
       )}
-      {mcus.map((mcu) => {
-        const { settings } = mcu;
-        const running = testing === settings.id;
-        return (
-          <fieldset key={settings.id}>
-            <legend>{settings.name}</legend>
-            <div className="mcu-pins">
-              <label>
-                {t("이름")}
-                <input
-                  key={settings.name}
-                  defaultValue={settings.name}
-                  maxLength={64}
-                  disabled={busy}
-                  onBlur={(e) => {
-                    const name = e.target.value.trim();
-                    if (name && name !== settings.name)
-                      void save({ ...settings, name });
-                  }}
-                />
-              </label>
-              <label>
-                {t("보드")}
-                <select
-                  value={settings.board}
-                  disabled={busy}
-                  onChange={(e) => {
-                    if (isMcuBoard(e.target.value))
-                      void save({ ...settings, board: e.target.value });
-                  }}
-                >
-                  {Object.entries(MCU_BOARDS).map(([key, label]) => (
-                    <option key={key} value={key}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-            <div className="library-line">
-              <span title={mcu.folder ?? undefined}>
-                {mcu.folder
-                  ? mcu.folder.split(/[\\/]/).filter(Boolean).at(-1)
-                  : t("코드 폴더 없음")}
-                {mcu.code && (
-                  <small>
-                    {" "}
-                    {mcu.code === "flight"
-                      ? t("클럽 비행 코드")
-                      : t("Arduino 스케치")}
-                  </small>
-                )}
-              </span>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void choose(settings.id)}
-              >
-                {mcu.folder ? t("폴더 변경") : t("코드 폴더 선택")}
-              </button>
-            </div>
-            {mcu.code === "sketch" && (
-              <fieldset className="mcu-setup" disabled={busy}>
-                <legend>{t("핀 연결")}</legend>
-                <PinSettings
-                  settings={settings}
-                  save={(next) => void save(next)}
-                />
-              </fieldset>
-            )}
-            {running ? (
-              <>
-                <p role="status">{progressText()}</p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    stopped.current = true;
-                    void desktopApi().then((api) => api.cancel_firmware());
-                  }}
-                >
-                  {t("시험 취소")}
-                </button>
-              </>
-            ) : (
-              <TestResult
-                mcu={mcu}
-                open={() =>
-                  void run(async () => {
-                    await (
-                      await desktopApi()
-                    ).open_firmware_report(settings.id);
-                    return null;
-                  })
-                }
-              />
-            )}
-            {!running && (
-              <div className="button-row">
-                <button
-                  type="button"
-                  className="primary"
-                  disabled={
-                    busy ||
-                    !inventory?.compiler ||
-                    !mcu.folder ||
-                    (mcu.code === "sketch" && !settings.deploy_pins?.length)
-                  }
-                  onClick={() => void test([mcu])}
-                >
-                  {t("시험 실행")}
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() =>
-                    void run(async () =>
-                      (await desktopApi()).remove_mcu(settings.id),
-                    )
-                  }
-                >
-                  {t("목록에서 삭제")}
-                </button>
-              </div>
-            )}
-          </fieldset>
-        );
-      })}
-      {offers.map((offer) => (
-        <div className="library-line" key={offer.reference}>
-          <span>
-            {MCU_BOARDS[offer.board]}{" "}
-            <small>
-              {offer.reference === "Board"
-                ? t("회로도")
-                : t("회로도 {0}", offer.reference ?? "")}
-            </small>
-          </span>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => {
-              const id = newId();
-              void choose(id, { ...offer, id });
-            }}
-          >
-            {t("코드 폴더 선택")}
-          </button>
-        </div>
-      ))}
-      <div className="library-line">
-        <select
-          aria-label={t("추가할 보드")}
-          value={board}
-          disabled={busy}
-          onChange={(e) => {
-            if (isMcuBoard(e.target.value)) setBoard(e.target.value);
-          }}
-        >
-          {Object.entries(MCU_BOARDS).map(([key, label]) => (
-            <option key={key} value={key}>
-              {label}
-            </option>
-          ))}
-        </select>
-        <button
-          type="button"
-          disabled={busy || !inventory}
-          onClick={() => void save(newMcu(newId(), board, mcus))}
-        >
-          {t("MCU 추가")}
-        </button>
-      </div>
+      {boardList("rocket", design.circuit)}
+      <GroundPlace />
+      {(station || mcus.length > rockets.length) &&
+        boardList("ground", station?.circuit)}
     </section>
   );
 }

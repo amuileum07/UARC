@@ -52,7 +52,7 @@ def _chart(rows, keys, unit, *, deadline=None):
             f'<path d="M66 {y(deadline)}H936" stroke="#b5382c" stroke-dasharray="6 4"/>'
         )
     else:
-        command = next((r for r in rows if r["commands"]), None)
+        command = next((r for r in rows if r.get("commands")), None)
         if command:
             cx = x(command["time_s"])
             parts.append(
@@ -171,17 +171,56 @@ svg{{width:100%}}a{{color:#126e80}}code{{overflow-wrap:anywhere}}</style>
 <small>펌웨어 소스 <code>{escape(result["source_id"])}</code></small></section></html>"""
 
 
+BOARD_NAMES = {
+    "teensy41": "Teensy 4.1",
+    "teensy40": "Teensy 4.0",
+    "esp32s3": "ESP32-S3",
+    "esp32": "ESP32",
+    "pico": "RP2040",
+}
+
+
+def render_link_report(mcu, rocket, station, case, lines, result, rows) -> str:
+    """The flight of a rocket and what its ground station heard of it."""
+    verdict, color = ("통과", "#126e80") if case.passed else ("미통과", "#b5382c")
+    air = result["air"]
+    track = [
+        {"seq": seq, "time_s": time, "distance_m": distance, "margin": margin}
+        for seq, (time, distance, _, margin) in enumerate(air.down.track)
+    ]
+    charts = ""
+    if len(track) > 1:
+        charts = f"""<section><h2>로켓과 지상국의 거리</h2>{_chart(track, ["distance_m"], "m")}</section>
+<section><h2>수신 한계까지 남은 신호</h2>{_chart(track, ["margin"], "dB")}
+<p>0 dB보다 낮으면 전파가 닿지 않은 것으로 계산합니다.</p></section>"""
+    items = "".join(f"<li>{escape(line)}</li>" for line in lines)
+    return f"""<!doctype html><html lang="ko"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>UARC · {escape(mcu.name)}</title>
+<style>
+*{{box-sizing:border-box}}body{{margin:0 auto;padding:32px 18px;max-width:1040px;
+font:15px/1.65 system-ui,sans-serif;color:#18313c;background:#f1f5f6}}
+h1,h2,p{{margin:0 0 10px}}h2{{font-size:18px}}h1 b{{color:{color}}}
+section{{margin:18px 0;padding:22px;background:white;border:1px solid #dce5e8;border-radius:12px}}
+small,p,text{{color:#49616e;fill:#49616e}}text{{font-size:13px}}svg{{width:100%}}a{{color:#126e80}}</style>
+<header><small>UARC / AVIONICS · 지상국 {BOARD_NAMES[mcu.board]} · 로켓 {BOARD_NAMES[rocket.board]}</small>
+<h1>{escape(mcu.name)} <b>{verdict}</b></h1>
+<p>{escape(rocket.name)}의 비행 {rows[-1]["time_s"]:.0f}초 동안 두 코드를 함께 실행했습니다.
+지상국은 발사대에서 동쪽 {air.east:.0f} m, 북쪽 {air.north:.0f} m에 있습니다.</p></header>
+<section><h2>통신 결과</h2><p>{escape(" · ".join(case.issues))}</p><ul>{items}</ul>
+<p><a href="radio.csv">전송별 거리와 신호 CSV</a> · <a href="link.serial.txt">지상국 Serial 출력</a>
+· <a href="rocket.serial.txt">로켓 Serial 출력</a> · <a href="link.csv">비행 주기별 CSV</a></p></section>
+{charts}
+<section><h2>실행 범위</h2>
+<p>신호 세기는 자유 공간 손실과 지면 반사 손실 중 큰 값에 지상국 안테나 이득 {station.antenna_gain_dbi:.0f} dBi와
+여유 손실 {station.loss_db:.0f} dB를 더해 계산했습니다. 지형과 건물에 가리는 경우, 로켓 자세에 따른 안테나 방향,
+다른 전파의 간섭은 계산하지 않았습니다. 실제 통신 거리는 현장에서 확인하세요.</p></section></html>"""
+
+
 def render_sketch_report(mcu, records, source_id, sensors) -> str:
     """One page for all cases of a sketch, with links to every sample."""
-    from .sketch import describe_modules
+    from .sketch import PAD_CASES, describe_modules
 
-    board = {
-        "teensy41": "Teensy 4.1",
-        "teensy40": "Teensy 4.0",
-        "esp32s3": "ESP32-S3",
-        "esp32": "ESP32",
-        "pico": "RP2040",
-    }[mcu.board]
+    board = BOARD_NAMES[mcu.board]
     passed = all(case.passed for case, _, _ in records)
     verdict, color = ("통과", "#126e80") if passed else ("미통과", "#b5382c")
     sections = ""
@@ -190,10 +229,18 @@ def render_sketch_report(mcu, records, source_id, sensors) -> str:
         facts = [f"사출 신호 {'없음' if fired is None else f'{fired:.3f} s'}"]
         if case.offset_s is not None:
             facts.append(f"최고점 대비 {case.offset_s:+.2f} s")
+        if case.main_height_m is not None:
+            facts.append(f"주 낙하산 신호 고도 {case.main_height_m:.0f} m")
+        if result["rebooted_s"] is not None:
+            facts.append(f"전원이 끊긴 시각 {result['rebooted_s']:.2f} s")
+        if result["restarts"]:
+            facts.append(f"스스로 다시 시작 {result['restarts']}번")
+        if result["tasks"] > 1:
+            facts.append(f"FreeRTOS 작업 {result['tasks']}개")
         if rows[-1]["fired_pins"]:
             pins = [
                 str(pin)
-                for index, pin in enumerate(mcu.deploy_pins)
+                for index, pin in enumerate([*mcu.deploy_pins, *mcu.main_pins])
                 if rows[-1]["fired_pins"] >> index & 1
             ]
             facts.append(f"작동한 핀 {', '.join(pins)}")
@@ -205,7 +252,7 @@ def render_sketch_report(mcu, records, source_id, sensors) -> str:
         facts.append(f"loop() {rows[-1]['loops']:,}회")
         if case.name == "nominal":
             facts += describe_modules(result["modules"], mcu)
-        chart = "" if case.name == "pad" else _chart(rows, ["height_agl_m"], "m")
+        chart = "" if case.name in PAD_CASES else _chart(rows, ["height_agl_m"], "m")
         state = "통과" if case.passed else "미통과"
         sections += f"""<section><h2>{escape(case.label)} <b class="{"ok" if case.passed else "bad"}">{state}</b></h2>
 <p>{escape(" · ".join(case.issues))}</p><p>{escape(" · ".join(facts))}</p>{chart}
@@ -228,7 +275,7 @@ svg{{width:100%}}a{{color:#126e80}}code{{overflow-wrap:anywhere}}</style>
 <p>사출 핀 {", ".join(map(str, mcu.deploy_pins))} · 허용 시각 최고점 대비 {mcu.earliest_s:+.1f} ~ {mcu.latest_s:+.1f} s</p></header>
 {sections}
 <section><h2>실행 범위</h2>
-<p>0 s가 발사 시점이고 그 전 10초는 발사대 대기입니다. 스케치를 PC용으로 컴파일해 가상 핀과 I²C 센서에 연결했습니다. 첫 사출 신호에서 낙하산을 펼쳤습니다.
+<p>0 s가 발사 시점이고 그 전 10초는 발사대 대기입니다. 스케치를 PC용으로 컴파일해 가상 핀과 I²C 센서에 연결했습니다. 사출 핀의 첫 신호에서 낙하산을 펼쳤습니다. 전원이 끊기면 0.3초 뒤에 setup()부터 다시 실행하며, 플래시와 SD 카드, FRAM의 내용은 남깁니다.
 최고점 전에 신호가 나오면 그때 속도로 남은 상승 시간을 계산해 비교합니다.</p>
-<p>GPS와 무선 모듈은 시리얼 포트를 지정했을 때만 연결했습니다. 보드의 처리 속도, SPI 센서, 전파 도달 여부, 전원과 실제 사출 장치는 시험하지 않았습니다. 아날로그 입력은 항상 중간값입니다.</p>
+<p>GPS, 무선 모듈, EBIMU, FRAM과 배터리 전압은 지정했을 때만 연결했습니다. EBIMU의 자세에는 오차를 넣지 않았습니다. 보드의 처리 속도, SPI 센서, 웹 페이지 요청, 전원과 실제 사출 장치는 시험하지 않았습니다. 배터리 핀이 아닌 아날로그 입력은 항상 중간값입니다. 전파가 지상국에 닿는지는 지상국 시험에서 확인합니다.</p>
 <small>소스 <code>{escape(source_id)}</code></small></section></html>"""

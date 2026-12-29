@@ -107,6 +107,7 @@ export function attachImageryLayer(
 
 interface RenderEntitiesOptions {
   launch: Cesium.Cartesian3;
+  ground: Cesium.Cartesian3 | undefined;
   grid: TerrainGrid | null | undefined;
   showGrid: boolean;
   meshLines: Cesium.Cartesian3[][];
@@ -120,6 +121,7 @@ export function renderMapEntities(
   viewer: Cesium.Viewer,
   {
     launch,
+    ground,
     grid,
     showGrid,
     meshLines,
@@ -151,6 +153,27 @@ export function renderMapEntities(
       disableDepthTestDistance: Infinity,
     },
   });
+  if (ground)
+    viewer.entities.add({
+      id: "ground-station",
+      position: ground,
+      point: {
+        pixelSize: 9,
+        color: Cesium.Color.BLACK,
+        outlineColor: Cesium.Color.WHITE,
+        outlineWidth: 2,
+        disableDepthTestDistance: Infinity,
+      },
+      label: {
+        text: t("지상국"),
+        font: "12px sans-serif",
+        pixelOffset: new Cesium.Cartesian2(0, 18),
+        fillColor: Cesium.Color.BLACK,
+        showBackground: true,
+        backgroundColor: Cesium.Color.WHITE.withAlpha(0.8),
+        disableDepthTestDistance: Infinity,
+      },
+    });
   if (grid)
     viewer.entities.add({
       polyline: {

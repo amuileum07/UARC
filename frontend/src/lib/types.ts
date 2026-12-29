@@ -27,7 +27,7 @@ export type AutomaticDrag = {
 export type BoardPin = {
   signal: string;
   pin: number;
-  role: "deploy" | "arm" | "launch";
+  role: "deploy" | "arm" | "launch" | "battery";
 };
 
 export type BodySolution = {
@@ -304,6 +304,7 @@ export type FirmwareCase = {
   passed: boolean;
   issues: Array<string>;
   offset_s?: number | null;
+  main_height_m?: number | null;
 };
 
 export type FirmwareInventory = {
@@ -459,6 +460,16 @@ export type GithubInstall = {
   repository: string;
   ref: string;
   sha256?: string | null;
+};
+
+export type GroundStation = {
+  latitude: number;
+  longitude: number;
+  elevation_m?: number | null;
+  antenna_height_m?: number;
+  antenna_gain_dbi?: number;
+  loss_db?: number;
+  circuit?: Circuit | null;
 };
 
 export type HC12 = {
@@ -735,12 +746,43 @@ export type Mcu = {
   result?: FirmwareResult | null;
 };
 
+export type McuRadio = {
+  serial: number;
+  model?:
+    | "e220"
+    | "e22"
+    | "e32"
+    | "hc12"
+    | "sik"
+    | "xbee3"
+    | "xbee3pro"
+    | "rylr998";
+  baud?: 1200 | 2400 | 4800 | 9600 | 19200 | 38400 | 57600 | 115200;
+  m0_pin?: number | null;
+  m1_pin?: number | null;
+  aux_pin?: number | null;
+  channel?: number | null;
+  network?: number | null;
+  air_rate?: number | null;
+  address?: number;
+  key?: number;
+  fixed?: boolean;
+  serial_number?: string | null;
+  destination?: string;
+  api?: 0 | 1 | 2;
+  output?: 0 | 2;
+};
+
 export type McuSettings = {
   id: string;
+  site?: "rocket" | "ground";
+  partner?: string | null;
   name: string;
   board: "teensy41" | "teensy40" | "esp32s3" | "esp32" | "pico";
   reference?: string | null;
   deploy_pins?: Array<number>;
+  main_pins?: Array<number>;
+  main_tolerance_m?: number;
   deploy_level?: "high" | "low";
   arm_pin?: number | null;
   arm_level?: "high" | "low";
@@ -749,12 +791,15 @@ export type McuSettings = {
   gps_serial?: number | null;
   gps_model?: "m10" | "m9n" | "m8n" | "neo6m";
   gps_baud?: number;
-  lora_serial?: number | null;
-  lora_model?: "e220" | "e22" | "e32" | "hc12" | "sik";
-  lora_baud?: 1200 | 2400 | 4800 | 9600 | 19200 | 38400 | 57600 | 115200;
-  lora_m0_pin?: number | null;
-  lora_m1_pin?: number | null;
-  lora_aux_pin?: number | null;
+  radios?: Array<McuRadio>;
+  mac?: string | null;
+  imu_serial?: number | null;
+  imu_baud?: 9600 | 19200 | 38400 | 57600 | 115200 | 230400 | 460800 | 921600;
+  imu_setup?: string;
+  fram_address?: number | null;
+  battery_pins?: Array<number>;
+  battery_v?: number;
+  battery_divider?: number;
   nose_axis?: "+x" | "-x" | "+y" | "-y" | "+z" | "-z";
   earliest_s?: number;
   latest_s?: number;
@@ -941,6 +986,7 @@ export type RocketDesign = {
   schema_version?: 1;
   step_airframe?: StepAirframe | null;
   circuit?: Circuit | null;
+  ground_station?: GroundStation | null;
   name: string;
   materials?: Record<string, MaterialConfig>;
   components: Array<

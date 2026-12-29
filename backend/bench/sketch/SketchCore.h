@@ -1,8 +1,12 @@
 #pragma once
-// Clock, pins and interrupts of one complete Arduino sketch. The sketch runs on
-// its own thread, but only one side ever runs: it stops at every 5 ms sample.
+// Clock, pins, interrupts and tasks of one complete Arduino sketch. Every task has a
+// thread of its own, but only one thread ever runs. All stop at every 5 ms sample.
+#include <condition_variable>
 #include <functional>
+#include <memory>
+#include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 constexpr int INPUT_PULLDOWN = 4, OUTPUT_OPENDRAIN = 5;
@@ -15,32 +19,92 @@ struct Edge {
 };
 struct Timer {
   std::function<void()> call;
-  uint32_t period = 0, due = 0;
+  uint32_t period = 0; // Zero stops the timer after one call.
+  uint32_t due = 0;
 };
 struct SketchSetup {
   std::vector<int> deploy;
+  size_t mainFrom = 32; // Deploy pins from here on open the second parachute.
   int deployLevel = 1, arm = -1, armLevel = 0, launch = -1, launchLevel = 1;
+  std::vector<int> battery;
+  double batteryVolts = 0; // At the pin, behind the divider.
 };
 struct Outputs {
-  uint32_t active = 0, fired = 0, activations = 0, firstUs = 0xffffffff;
+  uint32_t active = 0, fired = 0, activations = 0;
+  uint32_t firstUs[2] = {0xffffffff, 0xffffffff};
 };
+constexpr uint64_t NEVER = ~uint64_t(0);
+struct Task {
+  std::string name;
+  int priority = 1;
+  uint64_t wake = 0, turn = 0;
+  const void *object = nullptr; // What the task waits for.
+  bool done = false, suspended = false, noticed = false;
+  uint32_t notice = 0;
+  std::condition_variable ready;
+};
+struct TaskEnd {};
+enum Restart : uint32_t { RUNNING, SOFTWARE, WATCHDOG };
+
 inline SketchSetup sketch;
 inline Outputs outputs;
 inline bool running = false, armed = false, launched = false, inInterrupt = false;
 inline uint32_t tickEnd = 0, busReads = 0, busNacks = 0, nackAddress = 0;
 inline std::array<Edge, 256> edges{};
 inline std::vector<Timer *> timers;
+inline std::vector<std::unique_ptr<Task>> tasks;
+inline std::mutex lock;
+inline std::condition_variable hostReady;
+inline Task *holder = nullptr;  // Who may run now. Null is the simulator.
+inline Task *current = nullptr; // The task that runs, or ran last.
+inline int critical = 0;
+inline uint64_t turns = 0;
+inline uint32_t sliceStart = 0, restartReason = RUNNING;
+inline std::string failure;
+inline bool rebooted = false;
 void waitForSample();
+void afterSample();
 inline void spend(uint32_t us);
 
+// Contents that survive a reboot, such as flash and memory cards.
+struct Store {
+  std::string name;
+  std::function<std::string()> save;
+  std::function<void(const std::string &)> load;
+};
+inline std::vector<Store> &stores() {
+  static std::vector<Store> list;
+  return list;
+}
+inline bool keep(const std::string &name, std::function<std::string()> save,
+                 std::function<void(const std::string &)> load) {
+  stores().push_back({name, save, load});
+  return true;
+}
+inline void packText(std::string &out, const std::string &text) {
+  const uint32_t size = uint32_t(text.size());
+  out.append(reinterpret_cast<const char *>(&size), 4);
+  out += text;
+}
+inline std::string unpackText(const std::string &in, size_t &at) {
+  uint32_t size = 0;
+  if (at + 4 > in.size()) return "";
+  std::memcpy(&size, in.data() + at, 4);
+  const std::string text = in.substr(at + 4, size);
+  at += 4 + size_t(size);
+  return text;
+}
+
 } // namespace uarc
-#include "SerialModules.h"
+#include "AttitudeModule.h"
+#include "RadioModules.h"
 namespace uarc {
 // Signals from the simulated switches win over whatever the sketch wrote.
 inline int inputLevel(uint8_t pin) {
   if (pin == sketch.arm) return armed ? sketch.armLevel : !sketch.armLevel;
   if (pin == sketch.launch) return launched ? sketch.launchLevel : !sketch.launchLevel;
-  if (int(pin) == lora.aux) return lora.ready();
+  for (AirModule *radio : radios)
+    if (int(pin) == radio->aux) return radio->ready();
   if (modes[pin] == OUTPUT || modes[pin] == OUTPUT_OPENDRAIN) return levels[pin];
   return modes[pin] == INPUT_PULLUP;
 }
@@ -51,7 +115,8 @@ inline void setOutput(uint8_t pin, bool active) {
     if (active && !(outputs.active & bit)) {
       ++outputs.activations;
       outputs.fired |= bit;
-      if (outputs.firstUs == 0xffffffff) outputs.firstUs = nowUs;
+      uint32_t &first = outputs.firstUs[i >= sketch.mainFrom];
+      if (first == 0xffffffff) first = nowUs;
     }
     outputs.active = active ? outputs.active | bit : outputs.active & ~bit;
   }
@@ -66,41 +131,154 @@ inline void interrupt(const std::function<void()> &call) {
   call();
   inInterrupt = false;
 }
+inline void checkEdge(int pin) {
+  if (pin < 0) return;
+  Edge &edge = edges[pin];
+  const int level = inputLevel(uint8_t(pin));
+  if (level == edge.level) return;
+  edge.level = level;
+  if (edge.mode == CHANGE || edge.mode == (level ? RISING : FALLING)) interrupt(edge.call);
+}
 inline void checkEdges() {
-  for (int pin : {sketch.arm, sketch.launch, lora.aux}) {
-    if (pin < 0) continue;
-    Edge &edge = edges[pin];
-    const int level = inputLevel(pin);
-    if (level == edge.level) continue;
-    edge.level = level;
-    if (edge.mode == CHANGE || edge.mode == (level ? RISING : FALLING)) interrupt(edge.call);
+  checkEdge(sketch.arm);
+  checkEdge(sketch.launch);
+  for (AirModule *radio : radios) checkEdge(radio->aux);
+}
+
+// Hands the only turn to another thread and waits until it comes back.
+inline void pass(Task *to) {
+  Task *self = current;
+  std::unique_lock<std::mutex> guard(lock);
+  holder = to;
+  if (to)
+    to->ready.notify_all();
+  else
+    hostReady.notify_all();
+  if (self->done && to) return; // A finished task never runs again.
+  self->ready.wait(guard, [self] { return holder == self; });
+  current = self;
+}
+// Runs whatever is due next until the calling task may go on. Tasks overlap in
+// virtual time as if each had a core, so a busy task never starves another one.
+inline void schedule() {
+  Task *self = current;
+  for (;;) {
+    Task *next = nullptr;
+    for (const auto &item : tasks) {
+      Task *t = item.get();
+      if (t->done || t->suspended) continue;
+      const uint64_t a = max(t->wake, uint64_t(nowUs)),
+                     b = next ? max(next->wake, uint64_t(nowUs)) : NEVER;
+      if (!next || a < b ||
+          (a == b && (t->priority > next->priority ||
+                      (t->priority == next->priority && t->turn < next->turn))))
+        next = t;
+    }
+    uint64_t due = next ? next->wake : NEVER;
+    for (Timer *t : timers) due = min(due, uint64_t(t->due));
+    if (due > nowUs) nowUs = uint32_t(min(due, uint64_t(tickEnd)));
+    bool called = false;
+    // A callback may stop or start timers.
+    const auto pending = timers;
+    for (Timer *t : pending)
+      if (std::find(timers.begin(), timers.end(), t) != timers.end() && t->due <= nowUs) {
+        if (t->period)
+          t->due += t->period;
+        else
+          timers.erase(std::find(timers.begin(), timers.end(), t));
+        const auto call = t->call; // The callback may delete its own timer.
+        interrupt(call);
+        called = true;
+      }
+    if (nowUs >= tickEnd) {
+      waitForSample();
+      checkEdges();
+      afterSample();
+    } else if (!called && next && next->wake <= nowUs) {
+      next->turn = ++turns;
+      sliceStart = nowUs;
+      if (next != self) pass(next);
+      return;
+    }
   }
 }
 // Virtual time passes only here. The host's own device updates never spend any.
 inline void spend(uint32_t us) {
-  while (running && us) {
-    uint32_t step = min(us, tickEnd - nowUs);
-    if (!inInterrupt)
-      for (Timer *t : timers) step = min(step, t->due > nowUs ? t->due - nowUs : 0);
-    nowUs += step;
-    us -= step;
-    if (!inInterrupt) {
-      // A callback may stop or start timers.
-      const auto pending = timers;
-      for (Timer *t : pending)
-        if (std::find(timers.begin(), timers.end(), t) != timers.end() && t->due <= nowUs) {
-          t->due += t->period;
-          interrupt(t->call);
-        }
+  if (!running || !us) return;
+  if (inInterrupt || critical) { // Nothing else can run.
+    while (us) {
+      const uint32_t step = min(us, tickEnd - nowUs);
+      nowUs += step;
+      us -= step;
+      if (nowUs == tickEnd) waitForSample();
     }
-    if (nowUs == tickEnd) {
-      waitForSample();
-      checkEdges();
+    return;
+  }
+  const uint32_t end = nowUs + us;
+  current->wake = end;
+  // Short steps of one task run together, which saves most thread switches.
+  if (end < tickEnd && (tasks.size() == 1 || end - sliceStart < 50)) {
+    bool quiet = true;
+    for (Timer *t : timers) quiet = quiet && t->due > end;
+    if (quiet) {
+      nowUs = end;
+      return;
     }
   }
+  schedule();
 }
-inline void busTime(int address, size_t bytes, uint32_t hz, bool found) {
-  if (found) ++busReads;
+// Blocks the task until the condition holds or the milliseconds are over.
+template <class Ready> bool waitFor(const void *object, uint32_t ms, Ready ready) {
+  const uint64_t end = ms == 0xffffffff ? NEVER : nowUs + uint64_t(ms) * 1000;
+  while (!ready()) {
+    if (inInterrupt || nowUs >= end) return false;
+    current->object = object;
+    current->wake = end;
+    schedule();
+    current->object = nullptr;
+  }
+  return true;
+}
+inline void signal(const void *object) {
+  for (const auto &t : tasks)
+    if (t->object == object) t->wake = min(t->wake, uint64_t(nowUs));
+}
+// The simulator starts the board again and keeps what the stores hold.
+[[noreturn]] inline void restart(Restart reason) {
+  restartReason = reason;
+  for (;;) pass(nullptr);
+}
+inline Task *startTask(const std::string &name, int priority, std::function<void()> body) {
+  tasks.push_back(std::make_unique<Task>());
+  Task *task = tasks.back().get();
+  task->name = name;
+  task->priority = priority;
+  task->wake = nowUs;
+  std::thread([task, body] {
+    {
+      std::unique_lock<std::mutex> guard(lock);
+      task->ready.wait(guard, [task] { return holder == task; });
+      current = task;
+    }
+    try {
+      body();
+      failure = "The task '" + task->name + "' returned. End a FreeRTOS task with vTaskDelete(NULL).";
+    } catch (const TaskEnd &) {
+    } catch (const std::exception &error) {
+      failure = error.what();
+    } catch (...) {
+      failure = "Unknown C++ exception";
+    }
+    inInterrupt = false;
+    critical = 0;
+    task->done = true;
+    if (!failure.empty()) pass(nullptr);
+    schedule();
+  }).detach();
+  return task;
+}
+inline void busTime(int address, size_t bytes, uint32_t hz, bool found, bool sensor) {
+  if (found) busReads += sensor;
   else {
     ++busNacks;
     nackAddress = uint32_t(address);
@@ -126,7 +304,8 @@ inline void pinMode(uint8_t pin, int mode) {
 inline void digitalWrite(uint8_t pin, int level) {
   uarc::levels[pin] = level != 0;
   if (uarc::onPin) uarc::onPin(pin, level != 0);
-  if (pin == uarc::lora.m0 || pin == uarc::lora.m1) uarc::lora.update();
+  for (auto *radio : uarc::radios)
+    if (pin == radio->m0 || pin == radio->m1) radio->update();
   uarc::checkOutput(pin);
 }
 inline int digitalRead(uint8_t pin) {
@@ -144,6 +323,7 @@ inline void interrupts() {}
 inline void noInterrupts() {}
 
 // The subset of Arduino's String that flight sketches use for logs and commands.
+class __FlashStringHelper;
 class String {
   std::string s;
   static std::string number(double v, int digits) {
@@ -164,6 +344,7 @@ class String {
  public:
   String(const char *text = "") : s(text ? text : "") {}
   String(const std::string &text) : s(text) {}
+  String(const __FlashStringHelper *text) : String(reinterpret_cast<const char *>(text)) {}
   explicit String(char c) : s(1, c) {}
   template <class T, std::enable_if_t<std::is_integral_v<T>, int> = 0>
   explicit String(T v, int base = 10) : s(integer(v, base)) {}

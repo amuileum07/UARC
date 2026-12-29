@@ -24,7 +24,7 @@ class BoardPin(EngineConfig):
 
     signal: Label
     pin: Annotated[int, Field(ge=0, le=99)]
-    role: Literal["deploy", "arm", "launch"]
+    role: Literal["deploy", "arm", "launch", "battery"]
 
 
 class Circuit(EngineConfig):

@@ -80,20 +80,37 @@ void loop() {
 
 
 def wiring(**changes):
+    """Settings of one MCU. The lora_* names are those that UARC 0.8 saved."""
     values = {"id": "a" * 32, "name": "Main", "board": "teensy41", "deploy_pins": [40]}
     return McuSettings.model_validate({**values, **changes})
+
+
+def radio(serial, **changes):
+    return {"radios": [{"serial": serial, **changes}]}
 
 
 class WiringTests(unittest.TestCase):
     def test_each_module_needs_its_own_port_and_pins_of_the_board(self):
         for changes in (
             {"gps_serial": 6, "lora_serial": 6},
-            {"lora_aux_pin": 40},
-            {"lora_m0_pin": 28, "lora_aux_pin": 28},
-            {"lora_baud": 250000},
+            {"gps_serial": 2, "imu_serial": 2},
+            {"imu_setup": "sor10"},
+            {"battery_pins": [40]},
+            {"battery_pins": [14], "battery_v": 12.6},
+            radio(7, aux_pin=40),
+            radio(7, m0_pin=28, aux_pin=28),
+            radio(7, baud=250000),
+            {"radios": [{"serial": 7}, {"serial": 7}]},
         ):
             with self.subTest(changes), self.assertRaises(ValueError):
                 wiring(**changes)
+        old = wiring(lora_serial=8, lora_model="e22", lora_m0_pin=28, lora_baud=19200)
+        self.assertEqual(
+            [(r.serial, r.model, r.m0_pin, r.baud) for r in old.radios],
+            [(8, "e22", 28, 19200)],
+        )
+        self.assertEqual(wiring(**old.model_dump()), old)
+        self.assertEqual(wiring(lora_model="e22").radios, [])
         shared = wiring(lora_serial=8, lora_m0_pin=28, lora_m1_pin=28)
         self.assertEqual(sorted(shared.pins), [28, 40])
         with tempfile.TemporaryDirectory() as folder:
@@ -223,8 +240,8 @@ class SerialModuleTests(unittest.TestCase):
         spent, busy, idle = re.search(r"TX (\d+) AUX (\d) (\d)", text).groups()
         self.assertAlmostEqual(int(spent), 50 * 10e6 / 9600, delta=200)
         self.assertEqual((busy, idle), ("0", "1"))
-        self.assertEqual(modules["lora_bytes"] % 50, 0)
-        self.assertEqual(modules["lora_lost"], 0)
+        self.assertEqual(modules["radios"][0]["bytes"] % 50, 0)
+        self.assertEqual(modules["radios"][0]["lost"], 0)
 
     def test_other_models_keep_their_own_registers_and_rates(self):
         modules, _, text = self.flights["e22"]
@@ -240,23 +257,24 @@ class SerialModuleTests(unittest.TestCase):
         # One report of five sentences a second instead of five reports.
         self.assertLess(modules["gps_sent"] * 4, self.flights["good"][0]["gps_sent"])
         # The same 900 bytes a second overflow the E220 but not the HC-12.
-        self.assertGreater(self.flights["crowded"][0]["lora_lost"], 100)
-        self.assertEqual(self.flights["hc12"][0]["lora_lost"], 0)
+        self.assertGreater(self.flights["crowded"][0]["radios"][0]["lost"], 100)
+        self.assertEqual(self.flights["hc12"][0]["radios"][0]["lost"], 0)
         self.assertEqual(self.issues("sik"), ["lora_baud"])
 
     def test_buffers_overflow_as_on_the_board(self):
         modules, _, _ = self.flights["crowded"]
         self.assertGreater(modules["gps_lost"], 100)
         self.assertLess(modules["gps_read"], modules["gps_sent"])
-        self.assertGreater(modules["lora_lost"], 100)
+        self.assertGreater(modules["radios"][0]["lost"], 100)
         lines = describe_modules(modules, self.wirings["crowded"])
         self.assertTrue(any("GPS 수신 버퍼" in line for line in lines))
-        self.assertTrue(any("무선 전송 속도보다" in line for line in lines))
+        self.assertTrue(any("전송 속도보다 많이" in line for line in lines))
 
     def test_names_the_reason_that_a_module_stays_silent(self):
         self.assertEqual(self.issues("speed"), ["gps_baud", "lora_baud"])
         self.assertEqual(self.issues("closed"), ["gps_not_started", "lora_asleep"])
         idle = dict.fromkeys(self.flights["good"][0], 0)
+        idle["radios"] = [dict.fromkeys(self.flights["good"][0]["radios"][0], 0)]
         self.assertEqual(
             judge_modules(idle, self.wirings["good"]),
             ["gps_not_started", "lora_not_started"],

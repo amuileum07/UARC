@@ -1,3 +1,3 @@
 #pragma once
 #include "FS.h"
-inline SDClass SPIFFS;
+inline SDClass SPIFFS("spiffs");

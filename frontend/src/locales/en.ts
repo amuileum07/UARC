@@ -1508,6 +1508,13 @@ export const en: Record<string, string> = {
   "무선 모듈 M0 핀": "Radio M0 pin",
   "무선 모듈 M1 핀": "Radio M1 pin",
   "무선 모듈 AUX 핀": "Radio AUX pin",
+  "EBIMU 포트": "EBIMU port",
+  "EBIMU 속도 (baud)": "EBIMU speed (baud)",
+  "EBIMU에 저장한 설정": "Settings saved in the EBIMU",
+  "I²C FRAM 주소": "I²C FRAM address",
+  "배터리 측정 핀": "Battery sense pins",
+  "배터리 전압 (V)": "Battery voltage (V)",
+  "분압비 (배터리 ÷ 핀)": "Divider ratio (battery ÷ pin)",
   "MCU 펌웨어 시험": "MCU firmware test",
   "모두 시험": "Test all",
   "MCU마다 코드 폴더를 지정하면, 그 코드를 이 PC에서 실행해 현재 로켓의 비행에서 언제 낙하산을 펴는지 확인합니다. 코드는 PC 밖으로 보내지 않으며 보드에 업로드하지 않습니다.":
@@ -1521,7 +1528,6 @@ export const en: Record<string, string> = {
   "Arduino 스케치": "Arduino sketch",
   "폴더 변경": "Change folder",
   "코드 폴더 선택": "Choose code folder",
-  "핀 연결": "Pins",
   "핀 번호를 숫자로 입력하세요. 예: 40, 39":
     "Enter pin numbers, for example 40, 39.",
   "사출 핀": "Deploy pins",
@@ -1556,4 +1562,87 @@ export const en: Record<string, string> = {
   // features/rocket/useDesignImport.ts
   "파일을 읽는 동안 설계가 바뀌었습니다. 다시 선택하세요.":
     "The design changed while the file was being read. Choose it again.",
+
+  // features/environment/TerrainMap.tsx & cesiumScene.ts · ground station
+  지상국: "Ground station",
+  "지상국 위치 선택": "Pick ground station",
+  "지표면을 클릭하면 지상국 위치로 지정합니다. 취소: Esc.":
+    "Click the ground to place the ground station. Cancel: Esc.",
+
+  // features/rocket/CircuitImport.tsx · ground station
+  "지상국 회로도": "Ground station schematic",
+  "지상국의 KiCad 회로도·넷리스트, TEL, 핀맵 CSV를 읽어 보드와 무선 모듈을 찾습니다.":
+    "Reads the ground station's KiCad schematic or netlist, TEL or pin map CSV and finds its board and radios.",
+  "지상국 회로 연결 해제": "Disconnect the ground station schematic",
+
+  // features/rocket/GroundPlace.tsx
+  "지상국 추가": "Add ground station",
+  "지상국의 위치, 회로, 코드를 넣으면 로켓 코드와 함께 실행해 비행 중 통신이 되는지 확인합니다.":
+    "Give the ground station a place, a circuit and code, and UARC runs it together with the rocket's code to check the link in flight.",
+  "지상국 위치·회로 삭제": "Delete place and circuit",
+  "위치 입력 방법": "Enter the place as",
+  "발사점에서 거리·방향": "Distance and bearing from the launch point",
+  "위도·경도": "Latitude and longitude",
+  "발사점에서 거리": "Distance from the launch point",
+  "방향 · 북 0, 동 90": "Bearing · north 0, east 90",
+  "발사점에서 {0} m, 북쪽 기준 {1}°":
+    "{0} m from the launch point, bearing {1}°",
+  "지도의 ‘지상국 위치 선택’으로도 정할 수 있습니다.":
+    "You can also use ‘Pick ground station’ on the map.",
+  "지상국이 발사점에서 {0} km 떨어져 있습니다. 발사장을 바꿨다면 지상국 위치도 다시 정하세요.":
+    "The ground station is {0} km from the launch point. If you changed the launch site, place the ground station again.",
+  "안테나 · 고도": "Antenna · elevation",
+  "발사장과 같은 고도": "Same elevation as the launch site",
+  "지상국 고도": "Ground station elevation",
+  "안테나 높이": "Antenna height",
+  "안테나 이득": "Antenna gain",
+  "여유 손실": "Extra loss",
+  "여유 손실은 안테나 방향, 케이블, 동체 때문에 약해지는 양을 어림한 값입니다. 측정한 값이 있으면 바꾸세요. 지형에 가리는 손실은 계산하지 않습니다.":
+    "The extra loss is a guess for antenna direction, cables and the airframe. Replace it if you have measured one. Loss behind terrain is not calculated.",
+
+  // features/rocket/McuFirmware.tsx · ground station
+  "지상국의 Serial 출력": "Serial output of the ground station",
+  "통신할 로켓 MCU": "Rocket MCU to talk to",
+  선택하세요: "Choose one",
+  "핀 · 무선 연결": "Pins · radios",
+  "추가할 지상국 보드": "Ground station board to add",
+  "지상국 MCU 추가": "Add ground station MCU",
+
+  // features/rocket/McuPins.tsx
+  "첫 낙하산 사출 핀": "First parachute pins",
+  "주 낙하산 사출 핀": "Main parachute pins",
+  "주 낙하산 고도 허용 오차 (m)": "Main parachute height tolerance (m)",
+  "무선 모듈 연결 추가": "Connect a radio",
+
+  // features/rocket/RadioFields.tsx
+  "이 보드의 WiFi MAC 주소": "WiFi MAC address of this board",
+  "MAC 주소를 24:0A:C4:12:34:56처럼 입력하세요.":
+    "Enter a MAC address like 24:0A:C4:12:34:56.",
+  "실제 보드에서 WiFi.macAddress()로 확인한 값을 넣으세요. ESP-NOW는 상대 코드에 적은 MAC과 이 값이 같아야 통신합니다. 비워 두면 {0} 주소를 씁니다.":
+    "Enter what WiFi.macAddress() prints on the real board. ESP-NOW only works when the other side's code names this MAC. Empty uses {0}.",
+  "{0} (16진수)": "{0} (hexadecimal)",
+  "{0}~{1} 사이로 입력하세요.": "Enter a value from {0} to {1}.",
+  "핀 번호 하나를 숫자로 입력하세요.": "Enter one pin number.",
+  "16진수 16자리로 입력하세요.": "Enter 16 hexadecimal digits.",
+  "무선 모듈 · Serial{0}": "Radio · Serial{0}",
+  "주파수 (kHz)": "Frequency (kHz)",
+  채널: "Channel",
+  "네트워크 ID": "Network ID",
+  "전파 속도 (bps)": "Air rate (bps)",
+  "이 모듈의 짧은 주소 MY": "Short address MY of this module",
+  "이 모듈의 주소": "Address of this module",
+  "암호 키": "Key",
+  "전송 방식": "Transmission",
+  "그대로 전송": "Transparent",
+  "앞 3바이트로 주소·채널 지정": "First 3 bytes name address and channel",
+  "이 모듈의 주소 SH+SL": "Address SH+SL of this module",
+  "보낼 주소 DH+DL": "Destination DH+DL",
+  "동작 방식 AP": "Mode AP",
+  "0 · 그대로 전송": "0 · transparent",
+  "1 · API 프레임": "1 · API frames",
+  "2 · API 프레임, 이스케이프": "2 · API frames, escaped",
+  "받은 데이터 형식 AO": "Received frame type AO",
+  "주소는 모듈 뒷면이나 XCTU에서 확인하세요. DH+DL에 상대 모듈의 SH+SL을 넣거나, 모두에게 보내려면 FFFF를 넣으세요. MY가 FFFE이면 받는 쪽에 SH+SL이, 아니면 MY가 보낸 주소로 보입니다.":
+    "Read the address on the back of the module or in XCTU. Set DH+DL to the SH+SL of the other module, or to FFFF for all of them. With MY at FFFE the receiver sees SH+SL as the sender, otherwise MY.",
+  "무선 모듈 연결 삭제": "Disconnect this radio",
 };

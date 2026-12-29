@@ -4,7 +4,7 @@
 namespace uarc {
 struct Registers {
   std::array<byte, 256> reg{};
-  bool online = true;
+  bool online = true, sensor = true;
   byte cursor = 0;
   size_t reads = 0, writes = 0;
   virtual ~Registers() = default;
@@ -143,7 +143,8 @@ class TwoWire : public Stream {
   }
   byte endTransmission(bool stop = true) {
 #ifdef UARC_SKETCH
-    uarc::busTime(address, pending, clockHz, device(address) != nullptr);
+    const auto target = device(address);
+    uarc::busTime(address, pending, clockHz, target, target && target->sensor);
 #endif
     auto d = device(address);
     address = -1;
@@ -161,7 +162,8 @@ class TwoWire : public Stream {
   size_t requestFrom(int addr, size_t n, bool stop = true) {
     count = next = 0;
 #ifdef UARC_SKETCH
-    uarc::busTime(addr, n, clockHz, device(addr) != nullptr);
+    const auto target = device(addr);
+    uarc::busTime(addr, n, clockHz, target, target && target->sensor);
 #endif
     auto d = device(addr);
     if (!d) {

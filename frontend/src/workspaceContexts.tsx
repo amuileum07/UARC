@@ -143,6 +143,7 @@ type EnvironmentWorkspace = Pick<
   | "placeSite"
 > & {
   environment: RocketDesign["environment"];
+  groundStation: RocketDesign["ground_station"];
   weatherProblem: string;
   terrainProblem: string;
 };

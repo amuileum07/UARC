@@ -62,6 +62,7 @@ interface DesktopApi {
   get_material_catalog(): Promise<MaterialCatalog>;
   get_sensor_presets(): Promise<SensorPreset[]>;
   import_schematic(input: string): Promise<RocketDesign | null>;
+  import_ground_schematic(input: string): Promise<RocketDesign | null>;
   import_cad_part(
     input: string,
     unit: CadSolid["source_unit"],

@@ -13,6 +13,7 @@ class Servo {
     return p;
   }
   void detach() { pin = -1; }
+  void release() { pin = -1; }
   bool attached() const { return pin >= 0; }
   void write(int angle) {
     if (angle >= low) return writeMicroseconds(angle);

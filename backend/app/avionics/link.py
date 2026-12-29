@@ -124,6 +124,7 @@ def _native(
     pair: SensorPair | None = None,
     size: int | None = None,
     settings: dict[str, str] | None = None,
+    tail: Callable[[bytes], int] | None = None,
 ) -> Iterator[Callable[[bytes], bytes]]:
     size = size or (
         OFFLINE_REPLY.size + CRC.size if checkpoint is not None else REPLY_SIZE
@@ -158,6 +159,8 @@ def _native(
         if direct:
             return
         while data := reader.read(size):
+            if tail and len(data) == size and (more := tail(data)):
+                data += reader.read(more)
             messages.put(data)
         messages.put(b"")
 

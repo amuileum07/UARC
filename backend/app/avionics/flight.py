@@ -55,9 +55,13 @@ REASONS = (
 )
 
 
-def check_input(config: SimulationConfig) -> None:
-    if len(config.rocket.parachutes) != 1:
-        raise ValueError("The bench requires exactly one recovery parachute.")
+def check_input(config: SimulationConfig, parachutes: int = 1) -> None:
+    if len(config.rocket.parachutes) != parachutes:
+        raise ValueError(
+            "The bench requires exactly one recovery parachute."
+            if parachutes == 1
+            else f"The bench requires exactly {parachutes} recovery parachutes."
+        )
     flight = config.flight
     if flight.initial_solution is not None or flight.terminate_on_apogee:
         raise ValueError("Start at rest on the rail and simulate descent.")
@@ -153,6 +157,11 @@ class ControlLoop:
         self.ground_ticks = 0
         self.downlink: Callable[[dict], None] | None = None
         self.transform: Callable | None = None
+        self.parachutes = 1
+
+    def released(self, index: int) -> bool:
+        """Whether the firmware has opened this parachute of recovery_order()."""
+        return self.command_time is not None
 
     def _input(self, sample):
         """Pins and clamped sensor values for the next tick, with any fault."""
@@ -420,8 +429,15 @@ class ControlLoop:
         }
 
 
+def recovery_order(parachutes) -> list:
+    """The parachute for the apogee first, then the one for a lower height."""
+    return sorted(
+        parachutes, key=lambda p: -float("inf") if p.trigger == "apogee" else -p.trigger
+    )
+
+
 def verify_flight(config: SimulationConfig, loop: ControlLoop, *, draw=None) -> dict:
-    check_input(config)
+    check_input(config, loop.parachutes)
     rocket, environment = build_simulation(config, draw=draw)
     for _, settings, device in configured_sensors(config.flight.sensors):
         # RocketPy subtracts only the axial dry CG; include its lateral offset.
@@ -434,17 +450,17 @@ def verify_flight(config: SimulationConfig, loop: ControlLoop, *, draw=None) -> 
             ),
         )
 
-    def commanded(pressure, height, state):
-        return loop.command_time is not None
+    def commanded(index):
+        # RocketPy reads the meaning of a trigger from its number of arguments.
+        return lambda pressure, height, state: loop.released(index)
 
     # Flight evaluates the discrete controller before the parachute trigger at
     # each node. Only the bench decision can open the simulated parachute.
     rocket.parachutes.clear()
     body = config.rocket if draw is None else sample_parachutes(config.rocket, draw)
-    options = body.parachutes[0].model_dump(
-        exclude={"trigger", "sampling_rate", "noise"}
-    )
-    rocket.add_parachute(trigger=commanded, sampling_rate=RATE, **options)
+    for index, parachute in enumerate(recovery_order(body.parachutes)):
+        options = parachute.model_dump(exclude={"trigger", "sampling_rate", "noise"})
+        rocket.add_parachute(trigger=commanded(index), sampling_rate=RATE, **options)
     launch = config.flight if draw is None else sample_flight(config.flight, draw)
     settings = launch.model_copy(update={"time_overshoot": True})
     ground = (

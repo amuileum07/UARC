@@ -3,7 +3,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as Cesium from "cesium";
 import { reportFrontendError } from "../../lib/diagnostics";
 import { flightPath, nearestTimeIndex } from "../../lib/geography";
-import type { RocketDesign, TerrainRequest } from "../../lib/types";
+import type {
+  GroundStation,
+  RocketDesign,
+  TerrainRequest,
+} from "../../lib/types";
 import type { Workspace } from "../../workspaceContexts";
 import { awsTerrainProvider } from "./awsTerrain";
 import {
@@ -23,6 +27,7 @@ import {
 
 interface UseCesiumMapOptions {
   environment: RocketDesign["environment"];
+  groundStation: GroundStation | null | undefined;
   result: Workspace["result"];
   mapMode: "design" | "result";
   resultView: number;
@@ -40,6 +45,7 @@ interface UseCesiumMapOptions {
 
 export function useCesiumMap({
   environment,
+  groundStation,
   result,
   mapMode,
   resultView,
@@ -90,6 +96,18 @@ export function useCesiumMap({
         env.elevation + flightOffset,
       ),
     [env.longitude, env.latitude, env.elevation, flightOffset],
+  );
+  const station = result ? result.design.ground_station : groundStation;
+  const ground = useMemo(
+    () =>
+      station
+        ? Cesium.Cartesian3.fromDegrees(
+            station.longitude,
+            station.latitude,
+            (station.elevation_m ?? env.elevation) + flightOffset,
+          )
+        : undefined,
+    [station, env.elevation, flightOffset],
   );
   const meshLines = useMemo(
     () => (showGrid && grid ? terrainWire(grid, terrainOffset) : []),
@@ -318,6 +336,7 @@ export function useCesiumMap({
     setDataError(trajectory.error);
     marker.current = renderMapEntities(current, {
       launch,
+      ground,
       grid,
       showGrid,
       meshLines,
@@ -328,6 +347,7 @@ export function useCesiumMap({
     });
   }, [
     launch,
+    ground,
     meshLines,
     trajectory,
     result,

@@ -1,5 +1,6 @@
 """Keep each microcontroller's code folder and test it in a separate process."""
 
+import csv
 import json
 import multiprocessing
 import re
@@ -27,6 +28,7 @@ from app.storage import atomic_json
 from app.storage_snapshots import collect_input_references
 
 from .bench_build import CompileError, build_native, is_flight_tree
+from .flight import recovery_order
 from .labels import ISSUES, label
 from .libraries import LibraryStore
 from .toolchain import find_compiler
@@ -60,9 +62,9 @@ def prepare_design(design: RocketDesign) -> RocketDesign:
     design.flight.simulation_mode = "6 DOF"
     design.flight.terminate_on_apogee = False
     config, _ = compile_design(design)
-    if len(config.rocket.parachutes) != 1:
+    if len(config.rocket.parachutes) not in (1, 2):
         raise ValueError(
-            f"낙하산이 1개인 설계로 시험하세요. 지금은 {len(config.rocket.parachutes)}개입니다."
+            f"낙하산이 1개나 2개인 설계로 시험하세요. 지금은 {len(config.rocket.parachutes)}개입니다."
         )
     if design.flight.initial_solution is not None:
         raise ValueError("초기 상태를 비우고 발사대에서 시작하는 설계로 시험하세요.")
@@ -88,13 +90,32 @@ def _now() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
 
 
-def _case(name, issues, offset) -> FirmwareCase:
+def main_height(config, mcu: McuSettings) -> float | None:
+    """Height at which the design opens its second parachute, checked with the pins."""
+    parachutes = recovery_order(config.rocket.parachutes)
+    if len(parachutes) == 1:
+        if mcu.main_pins:
+            raise ValueError(
+                "주 낙하산 핀을 입력했지만 설계에는 낙하산이 1개입니다. 설계에 주 낙하산을 추가하거나 핀을 비우세요."
+            )
+        return None
+    if not mcu.main_pins:
+        raise ValueError(
+            "낙하산이 2개인 설계입니다. 주 낙하산을 여는 핀 번호를 입력하세요."
+        )
+    if parachutes[1].trigger == "apogee":
+        raise ValueError("두 번째 낙하산의 전개 고도를 설계에서 정하세요.")
+    return float(parachutes[1].trigger)
+
+
+def _case(name, issues, offset, main=None) -> FirmwareCase:
     return FirmwareCase(
         name=name,
         label=label(name),
         passed=not issues,
         issues=[ISSUES.get(key, key) for key in issues],
         offset_s=offset,
+        main_height_m=main,
     )
 
 
@@ -146,11 +167,17 @@ def _test_sketch(
     from .firmware_sensors import SensorPair
     from .offline import write_rows
     from .report import render_sketch_report
-    from .sketch import build_sketch, cases, describe_modules, judge, run_case
+    from .sketch import (
+        build_sketch,
+        cases,
+        describe_modules,
+        judge,
+        run_case,
+    )
 
-    if not mcu.deploy_pins:
-        raise ValueError("사출 신호가 나가는 핀 번호를 먼저 입력하세요.")
+    _check_pins(mcu)
     config, _ = compile_design(design)
+    height = main_height(config, mcu)
     output.mkdir(parents=True)
     results, records, serial = [], [], ""
     with TemporaryDirectory(prefix="uarc-firmware-") as temporary:
@@ -175,8 +202,10 @@ def _test_sketch(
                 if name == "nominal" and log.is_file():
                     serial = log.read_text("utf-8", "replace")[-SERIAL_CHARS:]
             write_rows(output / f"{name}.csv", rows)
-            issues = judge(name, result, rows, mcu)
-            results.append(_case(name, issues, result["offset_s"]))
+            issues = judge(name, result, rows, mcu, height)
+            results.append(
+                _case(name, issues, result["offset_s"], result["main_height_m"])
+            )
             records.append((results[-1], result, rows))
     (output / "index.html").write_text(
         render_sketch_report(mcu, records, source_id, design.flight.sensors),
@@ -190,6 +219,103 @@ def _test_sketch(
         cases=results,
         serial_text=serial,
         modules=describe_modules(records[0][1]["modules"], mcu),
+    )
+
+
+def _check_pins(mcu: McuSettings) -> None:
+    from .sketch import ADC_PINS
+
+    if not mcu.deploy_pins:
+        raise ValueError("사출 신호가 나가는 핀 번호를 먼저 입력하세요.")
+    for pin in mcu.battery_pins:
+        if pin not in ADC_PINS[mcu.board]:
+            raise ValueError(f"이 보드의 {pin}번 핀은 전압을 읽을 수 없습니다.")
+
+
+def run_link_test(
+    folder: Path,
+    design: RocketDesign,
+    mcu: McuSettings,
+    output: Path,
+    partner: Mcu,
+    libraries: LibraryStore | None = None,
+    progress=lambda name: None,
+) -> FirmwareResult:
+    """Fly the rocket MCU and the ground station's code at the same time."""
+    from .firmware_sensors import SensorPair
+    from .offline import write_rows
+    from .report import render_link_report
+    from .sketch import (
+        build_sketch,
+        describe_link,
+        judge_link,
+        launch_time,
+        run_link,
+    )
+
+    compiler = find_compiler()
+    if compiler is None:
+        raise ValueError("C++ 컴파일러가 없습니다. 설치한 뒤 다시 확인하세요.")
+    station = design.ground_station
+    if station is None:
+        raise ValueError("지상국 위치를 먼저 정하세요.")
+    if partner.folder is None:
+        raise ValueError("로켓 MCU의 코드 폴더를 먼저 선택하세요.")
+    _check_pins(partner.settings)
+    design = prepare_design(design)
+    config, _ = compile_design(design)
+    main_height(config, partner.settings)
+    pair = SensorPair.from_suite(design.flight.sensors)
+    output.mkdir(parents=True)
+    log = output / "link.serial.txt"
+    with TemporaryDirectory(prefix="uarc-firmware-") as temporary:
+        boards = []
+        for name, path, settings, text in (
+            (
+                "rocket",
+                Path(partner.folder),
+                partner.settings,
+                output / "rocket.serial.txt",
+            ),
+            ("ground", folder, mcu, log),
+        ):
+            build = Path(temporary) / name
+            build.mkdir()
+            try:
+                source = build_sketch(
+                    path, build, compiler, settings.board, pair, libraries
+                )
+            except CompileError as error:
+                raise CompileError(
+                    f"로켓 코드를 빌드하지 못했습니다. {error}"
+                    if name == "rocket"
+                    else f"지상국 코드를 빌드하지 못했습니다. {error}"
+                ) from error
+            boards.append((build, source, settings, text))
+        progress("link")
+        result, rows = run_link(
+            *boards, station, config, launch_time(config.environment)
+        )
+    write_rows(output / "link.csv", rows)
+    with (output / "radio.csv").open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(("time_s", "distance_m", "signal_dbm", "margin_db"))
+        for sample in result["air"].down.track:
+            writer.writerow(f"{value:.2f}" for value in sample)
+    case = _case("link", judge_link(result), None)
+    lines = describe_link(result)
+    (output / "index.html").write_text(
+        render_link_report(mcu, partner.settings, station, case, lines, result, rows),
+        encoding="utf-8",
+    )
+    return FirmwareResult(
+        state="passed" if case.passed else "failed",
+        finished_at=_now(),
+        code="sketch",
+        source_id=boards[1][1],
+        cases=[case],
+        serial_text=log.read_text("utf-8", "replace")[-SERIAL_CHARS:],
+        modules=lines,
     )
 
 
@@ -207,6 +333,9 @@ def run_test(
     kind = code_kind(folder)
     design = prepare_design(design)
     if kind == "flight":
+        config, _ = compile_design(design)
+        if len(config.rocket.parachutes) != 1:
+            raise ValueError("클럽 비행 코드는 낙하산이 1개인 설계로만 시험합니다.")
         return _test_flight_tree(folder, design, compiler, output, progress)
     return _test_sketch(folder, design, compiler, output, progress, mcu, libraries)
 
@@ -218,6 +347,7 @@ def _worker(
     output: str,
     libraries: str,
     temporary: str,
+    partner_json: str | None,
     sender: Connection,
 ) -> None:
     """Child process entry. A cancelled test never touches the application."""
@@ -226,15 +356,21 @@ def _worker(
     Thread(target=_watch_parent, name="parent-watch", daemon=True).start()
     # The parent removes this folder even when it stops this process.
     tempfile.tempdir = temporary
+    given = (
+        Path(folder),
+        RocketDesign.model_validate_json(design_json),
+        McuSettings.model_validate_json(mcu_json),
+        Path(output),
+    )
+    rest = (
+        LibraryStore(Path(libraries)),
+        lambda name: sender.send(("progress", label(name))),
+    )
     try:
-        result = run_test(
-            Path(folder),
-            RocketDesign.model_validate_json(design_json),
-            McuSettings.model_validate_json(mcu_json),
-            Path(output),
-            LibraryStore(Path(libraries)),
-            lambda name: sender.send(("progress", label(name))),
-        )
+        if partner_json is None:
+            result = run_test(*given, *rest)
+        else:
+            result = run_link_test(*given, Mcu.model_validate_json(partner_json), *rest)
     except (CompileError, ValueError, RuntimeError, ArithmeticError, OSError) as error:
         result = FirmwareResult(
             state="error", finished_at=_now(), message=str(error)[:6000]
@@ -295,7 +431,7 @@ class FirmwareTests:
         if any(pin > limit for pin in settings.pins):
             raise ValueError(f"이 보드의 핀 번호는 {limit}번까지입니다.")
         ports = SERIAL_PORTS[settings.board]
-        if max(settings.gps_serial or 0, settings.lora_serial or 0) > ports:
+        if any(port > ports for port in settings.ports):
             raise ValueError(f"이 보드의 시리얼 포트는 Serial{ports}까지입니다.")
         with self._lock:
             entries = self._load()
@@ -331,10 +467,23 @@ class FirmwareTests:
         with self._lock:
             entries = self._load()
             entry = self._entry(entries, identifier)
+            if entry.settings.site == "ground":
+                kind = "sketch"
             entries[identifier] = entry.model_copy(
                 update={"folder": str(folder), "code": kind, "result": None}
             )
             self._save(entries)
+
+    @staticmethod
+    def _partner(entries: dict[str, Mcu], settings: McuSettings) -> Mcu:
+        """The rocket MCU that a ground station talks to."""
+        rockets = [e for e in entries.values() if e.settings.site == "rocket"]
+        chosen = [e for e in rockets if e.settings.id == settings.partner]
+        if not chosen and len(rockets) == 1:
+            chosen = rockets
+        if not chosen:
+            raise ValueError("지상국과 통신할 로켓 MCU를 고르세요.")
+        return chosen[0]
 
     def _report(self, identifier: str) -> Path:
         if not re.fullmatch("[0-9a-f]{32}", identifier):
@@ -351,9 +500,13 @@ class FirmwareTests:
         with self._lock:
             if self._process is not None:
                 raise ValueError("다른 펌웨어 시험이 진행 중입니다.")
-            entry = self._entry(self._load(), identifier)
+            entries = self._load()
+            entry = self._entry(entries, identifier)
             if entry.folder is None:
                 raise ValueError("이 MCU의 코드 폴더를 먼저 선택하세요.")
+            partner = None
+            if entry.settings.site == "ground":
+                partner = self._partner(entries, entry.settings).model_dump_json()
             if self._resolve is not None:
                 design = resolve_inputs(design, self._resolve)
             output = self._report(identifier)
@@ -372,6 +525,7 @@ class FirmwareTests:
                     str(output),
                     str(self.libraries),
                     temporary.name,
+                    partner,
                     sender,
                 ),
                 name="firmware-test",

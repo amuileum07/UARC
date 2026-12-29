@@ -60,6 +60,10 @@ class Print {
     return i;
   }
   size_t write(const char *s) { return write(reinterpret_cast<const byte *>(s), strlen(s)); }
+  // A plain number is one byte. Without this, write(0) could also mean a null text.
+  template <class T, std::enable_if_t<std::is_integral_v<T>, int> = 0> size_t write(T value) {
+    return write(static_cast<uint8_t>(value));
+  }
   template <class... Args> size_t printf(const char *format, Args... args) {
     char buf[256];
     const int n = std::snprintf(buf, sizeof(buf), format, args...);

@@ -1,5 +1,5 @@
 #pragma once
-// Starts erased in every flight and is never kept.
+// Starts erased in every flight and only survives a reboot within it.
 #include "Arduino.h"
 
 struct EEPROMClass {
@@ -23,3 +23,8 @@ struct EEPROMClass {
   }
 };
 inline EEPROMClass EEPROM;
+namespace uarc {
+inline const bool eepromKept = keep(
+    "eeprom", [] { return std::string(EEPROM.data.begin(), EEPROM.data.end()); },
+    [](const std::string &in) { EEPROM.data.assign(in.begin(), in.end()); });
+}

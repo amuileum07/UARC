@@ -362,6 +362,9 @@ p {
   gap: 0 10px;
   align-items: end;
 }
+.mcu-pins > .wide {
+  grid-column: 1 / -1;
+}
 .mcu-pins input {
   width: 100%;
   min-width: 0;

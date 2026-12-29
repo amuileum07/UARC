@@ -4,6 +4,7 @@ import json
 import shutil
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
@@ -25,6 +26,7 @@ EXAMPLES = Path(__file__).resolve().parents[2] / "examples"
 COMPILER = find_compiler()
 BAROMETER_SKETCH = """
 // Reads the BMP581 registers itself, so the test needs no library.
+#include <EEPROM.h>
 #include <Wire.h>
 #include "pins.h"
 float ground = 0, peak = -1000;
@@ -39,7 +41,12 @@ void setup() {
   put(0x36, 0x40);
   put(0x37, 0x81 | (0x0f << 2));
   delay(200);
-  for (int i = 0; i < 20; i++) { ground += altitude() / 20; delay(20); }
+  if (digitalRead(WIRE)) {  // Already flying: the power failed for a moment.
+    EEPROM.get(0, ground);
+  } else {
+    for (int i = 0; i < 20; i++) { ground += altitude() / 20; delay(20); }
+    EEPROM.put(0, ground);
+  }
   Serial.println("ready " + String(ground, 1));
 }
 void put(uint8_t reg, uint8_t value) {
@@ -154,6 +161,17 @@ class ListTests(Folder):
         self.write("code/code.ino", "void setup() {}\nvoid loop() {}\n")
         bridge = DesktopBridge(library_dir=self.root / "libraries")
         listed = bridge.save_mcu(settings().model_dump_json())
+        for changes, said in (
+            (
+                {"battery_pins": [14], "battery_divider": 1},
+                r"^배터리 측정 핀에 7\.40 V",
+            ),
+            ({"imu_setup": "sor10"}, "^EBIMU에 저장한 설정은"),
+            ({"gps_baud": 1}, "^입력한 값이 허용 범위를"),
+        ):
+            bad = json.dumps({**settings().model_dump(), **changes})
+            with self.subTest(changes), self.assertRaisesRegex(Exception, said):
+                bridge.save_mcu(bad)
         self.assertIsNone(listed["mcus"][0]["folder"])
         with (
             patch("webview.windows", [unittest.mock.Mock()], create=True) as windows,
@@ -248,12 +266,75 @@ class SketchFlightTests(Folder):
         self.assertEqual(result.state, "passed", result)
         self.assertEqual(
             [case.name for case in result.cases],
-            ["nominal", "pad", "unarmed", "imu_gap", "baro_gap"],
+            [
+                *("nominal", "pad", "unarmed", "imu_gap", "baro_gap"),
+                *("reboot_climb", "arm_flicker", "launch_flicker"),
+            ],
         )
         self.assertTrue(0 < result.cases[0].offset_s < 2)
         self.assertTrue(result.serial_text.startswith("ready "))
         page = (self.root / "report/index.html").read_text("utf-8")
         self.assertIn("작동한 핀 40", page)
+
+    def test_code_without_a_memory_fails_after_a_power_cut(self):
+        forgetful = BAROMETER_SKETCH.replace("EEPROM.get(0, ground)", "delay(400)")
+        self.assertNotEqual(forgetful, BAROMETER_SKETCH)
+        forgetful = forgetful.replace("fired = true", "fired = peak = 1")
+        result = self.fly(forgetful.replace("peak > 20", "peak > 20 && ground"))
+        failed = {case.name: case.issues for case in result.cases if not case.passed}
+        self.assertEqual(failed, {"reboot_climb": ["사출 신호 없음"]})
+
+    def test_a_design_with_two_parachutes_needs_a_second_pin(self):
+        design = example()
+        first = next(c for c in design.components if c.component_type == "parachute")
+        first.deployment.cd_s = 0.03
+        second = first.model_copy(deep=True)
+        second.id = second.name = second.deployment.name = "main"
+        second.deployment.trigger = 40.0
+        design.components.append(second)
+        design = RocketDesign.model_validate_json(design.model_dump_json())
+        self.write("rocket/pins.h", "const int FIRE = 40, ARM = 23, WIRE = 22;\n")
+        code = BAROMETER_SKETCH.replace(
+            "  delay(20);\n}\n",
+            "  if (fired && h < 40) digitalWrite(41, HIGH);\n  delay(20);\n}\n",
+        ).replace(
+            "pinMode(FIRE, OUTPUT);", "pinMode(FIRE, OUTPUT); pinMode(41, OUTPUT);"
+        )
+        self.write("rocket/rocket.ino", code)
+        folder = self.root / "rocket"
+        with self.assertRaisesRegex(ValueError, "주 낙하산을 여는 핀"):
+            run_test(folder, design, settings(), self.root / "none")
+        with self.assertRaisesRegex(ValueError, "낙하산이 1개"):
+            run_test(folder, example(), settings(main_pins=[41]), self.root / "one")
+
+        def fly(item):
+            name, text, changes = item
+            source = self.root / name
+            shutil.copytree(folder, source)
+            (source / "rocket.ino").write_text(text, encoding="utf-8")
+            return run_test(
+                source,
+                design,
+                settings(main_pins=[41], **changes),
+                self.root / f"{name}-report",
+            )
+
+        with ThreadPoolExecutor(2) as pool:
+            good, low = pool.map(
+                fly,
+                (
+                    ("good", code, {}),
+                    ("low", code.replace("h < 40", "h < 15"), {"main_tolerance_m": 10}),
+                ),
+            )
+        cases = {case.name: case for case in good.cases}
+        self.assertAlmostEqual(cases["nominal"].main_height_m, 40, delta=3)
+        self.assertEqual(cases["nominal"].issues, [])
+        # The code reads its ground level back and opens both again.
+        self.assertTrue(cases["reboot_descent"].passed, cases)
+        self.assertEqual(
+            low.cases[0].issues, ["주 낙하산 전개 고도가 허용 범위를 벗어남"]
+        )
 
     def test_an_early_release_and_a_silent_sketch_fail(self):
         early = BAROMETER_SKETCH.replace("peak > 20 && h < peak - 2", "h > 20")

@@ -2,7 +2,17 @@
 // Arduino, Teensy and ESP32 names that need no hardware of their own.
 inline HardwareSerial Serial3(3), Serial4(4), Serial5(5), Serial6(6), Serial7(7), Serial8(8);
 using usb_serial_class = HardwareSerial;
-using __FlashStringHelper = char;
+// Text that F() marks has a type of its own, as on the board.
+class __FlashStringHelper;
+#undef F
+#define F(s) (reinterpret_cast<const __FlashStringHelper *>(s))
+inline std::ostream &operator<<(std::ostream &out, const __FlashStringHelper *s) {
+  return out << reinterpret_cast<const char *>(s);
+}
+struct Printable {
+  virtual ~Printable() = default;
+  virtual size_t printTo(Print &) const = 0;
+};
 using word = uint16_t;
 
 #define PROGMEM
@@ -15,6 +25,14 @@ using word = uint16_t;
 #define DRAM_ATTR
 #define RTC_DATA_ATTR
 #define PSTR(s) (s)
+#define FPSTR(s) (reinterpret_cast<const __FlashStringHelper *>(s))
+#define snprintf_P snprintf
+#define sprintf_P sprintf
+#define strcpy_P strcpy
+#define strncpy_P strncpy
+#define strcmp_P strcmp
+#define strlen_P strlen
+#define memcpy_P memcpy
 #define pgm_read_byte(p) (*reinterpret_cast<const uint8_t *>(p))
 #define pgm_read_word(p) (*reinterpret_cast<const uint16_t *>(p))
 #define pgm_read_dword(p) (*reinterpret_cast<const uint32_t *>(p))
@@ -59,19 +77,54 @@ inline char *dtostrf(double v, int width, unsigned digits, char *out) {
   return out;
 }
 
+#if defined(ARDUINO_ESP32_DEV)
+constexpr uint8_t A0 = 36, A3 = 39, A4 = 32, A5 = 33, A6 = 34, A7 = 35, A10 = 4, A11 = 0, A12 = 2,
+                  A13 = 15, A14 = 13, A15 = 12, A16 = 14, A17 = 27, A18 = 25, A19 = 26;
+#elif defined(ARDUINO_ESP32S3_DEV)
+constexpr uint8_t A0 = 1, A1 = 2, A2 = 3, A3 = 4, A4 = 5, A5 = 6, A6 = 7, A7 = 8, A8 = 9, A9 = 10,
+                  A10 = 11, A11 = 12, A12 = 13, A13 = 14, A14 = 15, A15 = 16, A16 = 17, A17 = 18,
+                  A18 = 19, A19 = 20;
+#elif defined(ARDUINO_RASPBERRY_PI_PICO)
+constexpr uint8_t A0 = 26, A1 = 27, A2 = 28, A3 = 29;
+#else
 constexpr uint8_t A0 = 14, A1 = 15, A2 = 16, A3 = 17, A4 = 18, A5 = 19, A6 = 20, A7 = 21,
                   A8 = 22, A9 = 23, A10 = 24, A11 = 25, A12 = 26, A13 = 27, A14 = 38,
                   A15 = 39, A16 = 40, A17 = 41;
+#endif
 constexpr uint8_t LED_BUILTIN = 13, SS = 10, MOSI = 11, MISO = 12, SCK = 13;
 namespace uarc {
+constexpr double ADC_VOLTS = 3.3;
+#if defined(ARDUINO_ESP32_DEV) || defined(ARDUINO_ESP32S3_DEV)
+inline int analogBits = 12;
+#else
 inline int analogBits = 10;
+#endif
+inline uint32_t batteryReads = 0;
+// Only the battery pins have a voltage. Every other input stays at half scale.
+inline double analogVolts(int pin) {
+  spend(10);
+#if defined(ARDUINO_TEENSY41) || defined(ARDUINO_TEENSY40)
+  if (pin < 14) pin += 14; // Teensy also takes the channel number.
+#endif
+  const auto &pins = sketch.battery;
+  if (std::find(pins.begin(), pins.end(), pin) == pins.end()) return ADC_VOLTS / 2;
+  ++batteryReads;
+  return sketch.batteryVolts;
 }
-// Every analog input reads half scale. Battery and current limits are not modelled.
-inline int analogRead(uint8_t) {
-  uarc::spend(10);
-  return 1 << (uarc::analogBits - 1);
+} // namespace uarc
+inline int analogRead(uint8_t pin) {
+  const int full = 1 << uarc::analogBits;
+  return min(int(uarc::analogVolts(pin) / uarc::ADC_VOLTS * full), full - 1);
 }
-inline uint32_t analogReadMilliVolts(uint8_t) { return 1650; }
+inline uint32_t analogReadMilliVolts(uint8_t pin) {
+  return uint32_t(std::lround(uarc::analogVolts(pin) * 1000));
+}
+#if defined(ARDUINO_ESP32_DEV) || defined(ARDUINO_ESP32S3_DEV)
+// The range is always the full 3.3 V, as with the default attenuation.
+enum adc_attenuation_t { ADC_0db, ADC_2_5db, ADC_6db, ADC_11db };
+inline void analogSetAttenuation(adc_attenuation_t) {}
+inline void analogSetPinAttenuation(uint8_t, adc_attenuation_t) {}
+#endif
 inline void analogReadResolution(int bits) { uarc::analogBits = min(max(bits, 1), 16); }
 inline void analogReadAveraging(int) {}
 inline void analogWriteResolution(int) {}
@@ -132,13 +185,6 @@ class IntervalTimer {
   }
 };
 
-// One Arduino task only. Sketches that create further FreeRTOS tasks do not build.
-using TickType_t = uint32_t;
-constexpr TickType_t portTICK_PERIOD_MS = 1;
-#define pdMS_TO_TICKS(ms) (ms)
-inline void vTaskDelay(TickType_t n) { delay(n); }
-struct EspClass {
-  void restart() { throw std::runtime_error("ESP.restart()"); }
-  uint32_t getFreeHeap() { return 200000; }
-};
-inline EspClass ESP;
+#ifdef ESP32
+#include "EspSystem.h"
+#endif
