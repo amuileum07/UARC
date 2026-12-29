@@ -303,8 +303,11 @@ endpoint. OpenTopography and VWorld requests require the user's valid credential
 a key is not bundled. Provider/terrain credits remain visible or accessible.
 
 The saved grid supplies Cesium heightmap terrain, so imagery follows the surface.
-3D opens north-up at a 65° downward angle with grayscale relief shading and heights
-at 1×. **발사장 맞춤** resets the view, and **전체 궤적** frames a selected result.
+**발사장 맞춤** shows the site facing north at a 65° downward angle in 3D.
+Selecting a result or pressing **전체 궤적** shows the flight from the side at
+32° below horizontal. The point farthest horizontally from launch appears to
+the right. The camera fits the path again when the panel changes size, unless
+you have moved the camera. Terrain retains grayscale shading and 1× heights.
 2D remains top-down. Ctrl+drag or the middle mouse button tilts/orbits the camera.
 Submitting a simulation or selecting a run opens **비행 결과** and **지형 · 궤적**
 together in separate dock groups, restoring closed panels and leaving already

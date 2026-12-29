@@ -130,17 +130,12 @@ export function useCesiumMap({
     () => [launch, ...(terrainShape?.points ?? [])],
     [launch, terrainShape],
   );
+  const hasTrajectory = trajectory.points.length > 1;
   const allPoints = useMemo(
-    () =>
-      trajectory.points.length > 1
-        ? [launch, ...trajectory.points]
-        : sitePoints,
-    [launch, sitePoints, trajectory],
+    () => (hasTrajectory ? [launch, ...trajectory.points] : sitePoints),
+    [hasTrajectory, launch, sitePoints, trajectory],
   );
-  const pendingFrame = useRef(true);
-  const minimumRadius = trajectory.points.length > 1 ? 30 : 750;
-  const framing = useRef({ mode, points: allPoints, minimumRadius });
-  framing.current = { mode, points: allPoints, minimumRadius };
+  const fittedView = useRef<Cesium.Matrix4 | null>(null);
   const selectedPosition = useMemo(
     () => trajectory.points[nearestTimeIndex(trajectory.times, time)],
     [time, trajectory],
@@ -156,7 +151,6 @@ export function useCesiumMap({
   useEffect(() => {
     if (!container.current) return;
     setReady(false);
-    pendingFrame.current = true;
     setRenderError("");
     let current: Cesium.Viewer;
     try {
@@ -183,26 +177,7 @@ export function useCesiumMap({
     });
     viewer.current = current;
     setReady(true);
-    const observer = new ResizeObserver(() => {
-      const visible =
-        !!container.current?.clientWidth && !!container.current.clientHeight;
-      current.useDefaultRenderLoop = visible;
-      if (visible) {
-        current.resize();
-        if (pendingFrame.current) {
-          frameMap(
-            current,
-            framing.current.mode,
-            framing.current.points,
-            framing.current.minimumRadius,
-          );
-          pendingFrame.current = false;
-        } else current.scene.requestRender();
-      }
-    });
-    observer.observe(container.current);
     return () => {
-      observer.disconnect();
       removeError();
       removeRendered();
       marker.current = null;
@@ -298,22 +273,50 @@ export function useCesiumMap({
     };
   }, [ready, pickingSite, mapMode, placeSite, setPickingSite]);
 
+  const frameAll = useCallback(() => {
+    const current = viewer.current;
+    if (!current) return;
+    frameMap(current, mode, allPoints, hasTrajectory ? "trajectory" : "site");
+    fittedView.current =
+      mode === "3D" && hasTrajectory
+        ? Cesium.Matrix4.clone(current.camera.viewMatrix)
+        : null;
+  }, [mode, allPoints, hasTrajectory]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reselecting the same run requests a fresh fit.
   useEffect(() => {
     const current = viewer.current;
-    if (!ready || !current) return;
+    const host = container.current;
+    if (!ready || !current || !host) return;
     const targetMode =
       mode === "2D" ? Cesium.SceneMode.SCENE2D : Cesium.SceneMode.SCENE3D;
     if (current.scene.mode !== targetMode) {
       if (mode === "2D") current.scene.morphTo2D(0);
       else current.scene.morphTo3D(0);
     }
-    if (!container.current?.clientWidth || !container.current.clientHeight) {
-      pendingFrame.current = true;
-      return;
-    }
-    frameMap(current, mode, allPoints, minimumRadius);
-    pendingFrame.current = false;
-  }, [mode, ready, allPoints, minimumRadius]);
+    let pending = true;
+    const observer = new ResizeObserver(() => {
+      const visible = !!host.clientWidth && !!host.clientHeight;
+      current.useDefaultRenderLoop = visible;
+      if (!visible) return;
+      current.resize();
+      // Refit on panel resize until the user navigates away from the flight view.
+      if (
+        pending ||
+        (fittedView.current &&
+          Cesium.Matrix4.equalsEpsilon(
+            current.camera.viewMatrix,
+            fittedView.current,
+            Cesium.Math.EPSILON6,
+          ))
+      ) {
+        frameAll();
+        pending = false;
+      } else current.scene.requestRender();
+    });
+    observer.observe(host);
+    return () => observer.disconnect();
+  }, [mode, ready, frameAll, resultView]);
 
   useEffect(() => {
     const current = viewer.current;
@@ -367,13 +370,9 @@ export function useCesiumMap({
   }, [selectedPosition, ready]);
 
   const frameSite = useCallback(() => {
+    fittedView.current = null;
     if (viewer.current) frameMap(viewer.current, mode, sitePoints);
   }, [mode, sitePoints]);
-
-  const frameAll = useCallback(() => {
-    if (viewer.current)
-      frameMap(viewer.current, mode, allPoints, minimumRadius);
-  }, [mode, allPoints, minimumRadius]);
 
   const retryViewer = useCallback(() => {
     setReady(false);

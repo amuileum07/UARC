@@ -643,8 +643,12 @@ export const en: Record<string, string> = {
     "Base map off · choose OpenStreetMap for roads and place names, or VWorld for satellite imagery.",
   "고도 자료가 없어 산·계곡이 표시되지 않습니다. 발사 환경 → 위치·지형에서 고도 자료를 가져오세요. 온라인 배경 지도에는 지형 높이가 포함되지 않습니다.":
     "Without elevation data, mountains and valleys are not shown. Fetch elevations under Launch environment → Location · Terrain. Online base maps do not include terrain height.",
-  "이동: 드래그 · 확대/축소: 휠 · 3D 회전/기울기: Ctrl+드래그 또는 가운데 버튼. 시점은 발사장 맞춤으로 복원합니다.":
-    "Pan: drag · Zoom: wheel · Rotate or tilt in 3D: Ctrl+drag or the middle button. Fit launch site restores the view.",
+  "드래그로 이동하고 휠로 확대·축소합니다. 3D에서는 Ctrl을 누른 채 드래그하거나 마우스 가운데 버튼으로 드래그해 시점을 조절합니다.":
+    "Drag to pan and scroll to zoom. In 3D, hold Ctrl while dragging or drag with the middle mouse button to rotate or tilt the view.",
+  "‘전체 궤적’을 누르면 비행 경로가 한 화면에 들어옵니다. 3D에서는 경로를 옆에서 볼 수 있습니다.":
+    "Select Whole trajectory to fit the entire flight on screen. In 3D, this shows the flight from the side.",
+  "‘발사장 맞춤’을 누르면 발사장 주변이 보입니다.":
+    "Select Fit launch site to see the surrounding area.",
   "예측 착륙 {0}°, {1}° · {2}": "Predicted landing {0}°, {1}° · {2}",
 
   // features/environment/TerrainSources.tsx

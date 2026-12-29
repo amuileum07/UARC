@@ -212,7 +212,7 @@ export function renderMapEntities(
         material: new Cesium.PolylineOutlineMaterialProperty({
           color: Cesium.Color.WHITE,
           outlineColor: Cesium.Color.BLACK,
-          outlineWidth: 1,
+          outlineWidth: 2,
         }),
         clampToGround: false,
         arcType: Cesium.ArcType.NONE,
@@ -251,7 +251,7 @@ export function renderMapEntities(
       label: {
         text: t("예측 착륙"),
         font: "12px sans-serif",
-        pixelOffset: new Cesium.Cartesian2(0, -20),
+        pixelOffset: new Cesium.Cartesian2(0, 20),
         showBackground: true,
         disableDepthTestDistance: Infinity,
       },
