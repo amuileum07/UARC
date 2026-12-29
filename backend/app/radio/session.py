@@ -8,7 +8,7 @@ from queue import SimpleQueue
 from threading import BoundedSemaphore, Thread
 
 from app.avionics.boards import PERIOD_US
-from app.schemas.radio import LoRaSPI, RadioSettings, XBee
+from app.schemas.radio import LoRaE220, LoRaSPI, RadioSettings, XBee
 
 from .codec import (
     PACKET_SIZE,
@@ -141,6 +141,9 @@ def simulate(config: RadioSettings, trace: list[Telemetry]) -> Session:
     channel = config.link_ms
     if isinstance(config, LoRaSPI):
         channel += airtime_ms(config)
+    if isinstance(config, LoRaE220):
+        # The rated speed leaves out the preamble and header, so this is a minimum.
+        channel += 8000 * len(transmit(config, trace[0], dest)) / config.air_rate_bps
     rng, decoder, available = random.Random(config.seed), Decoder(config), 0.0
     for sample in trace:
         if sample.time_ms < available:

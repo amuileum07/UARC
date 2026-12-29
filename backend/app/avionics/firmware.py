@@ -146,7 +146,7 @@ def _test_sketch(
     from .firmware_sensors import SensorPair
     from .offline import write_rows
     from .report import render_sketch_report
-    from .sketch import build_sketch, cases, judge, run_case
+    from .sketch import build_sketch, cases, describe_modules, judge, run_case
 
     if not mcu.deploy_pins:
         raise ValueError("사출 신호가 나가는 핀 번호를 먼저 입력하세요.")
@@ -189,6 +189,7 @@ def _test_sketch(
         source_id=source_id,
         cases=results,
         serial_text=serial,
+        modules=describe_modules(records[0][1]["modules"], mcu),
     )
 
 
@@ -288,12 +289,14 @@ class FirmwareTests:
 
     def save(self, settings: McuSettings) -> None:
         """Changed settings invalidate the earlier result."""
-        from .sketch import BOARDS
+        from .sketch import BOARDS, SERIAL_PORTS
 
-        pins = [*settings.deploy_pins, settings.arm_pin, settings.launch_pin]
         limit = BOARDS[settings.board][0]
-        if any(pin is not None and pin > limit for pin in pins):
+        if any(pin > limit for pin in settings.pins):
             raise ValueError(f"이 보드의 핀 번호는 {limit}번까지입니다.")
+        ports = SERIAL_PORTS[settings.board]
+        if max(settings.gps_serial or 0, settings.lora_serial or 0) > ports:
+            raise ValueError(f"이 보드의 시리얼 포트는 Serial{ports}까지입니다.")
         with self._lock:
             entries = self._load()
             old = entries.get(settings.id)

@@ -884,7 +884,12 @@ export const en: Record<string, string> = {
     "Reads KiCad schematics and netlists, TEL files and pin map CSVs. Sensors with one confirmed model are applied to this rocket; radio settings are used for PC verification.",
   "{0} · 인식 장치 {1}개{2}": "{0} · {1} recognized devices{2}",
   " · 연결망 {0}개": " · {0} nets",
-  "PC 검증용 통신 방식": "Radio link for PC verification",
+  "PC 검증용 {0} 통신 방식": "{0} link for PC verification",
+  "직접 추가": "added by hand",
+  "{0} 삭제": "Delete {0}",
+  "모듈 모두 삭제": "Delete all modules",
+  "추가할 모듈": "Module to add",
+  "모듈 추가": "Add module",
   "사용 안 함": "Not used",
   "센서 설정에서 모델과 장착 위치를 조정할 수 있습니다. 보드 핀과 로켓 질량은 그대로 유지됩니다.":
     "Adjust models and mounting positions in the sensor settings. Board pins and the rocket's mass stay the same.",
@@ -1418,7 +1423,23 @@ export const en: Record<string, string> = {
   "표의 기준 대기는 288.15 K, 101325 Pa · 받음각 0°입니다. 배기 제트와 자연 층류-난류 천이는 포함하지 않으므로 격자 밀도를 바꾸어 민감도를 확인하세요.":
     "The table's reference atmosphere is 288.15 K, 101325 Pa · angle of attack 0°. The exhaust jet and natural transition are not included, so check sensitivity with another mesh density.",
 
+  // lib/modules.ts
+  "UART 115200 baud · NMEA 5 Hz · 전원 4.7–5.2 V · 200 mA 미만":
+    "UART 115200 baud · NMEA 5 Hz · 4.7–5.2 V supply · below 200 mA",
+  "UART 9600 baud · 무선 2.4 kbps · 기본 873.125 MHz · 22 dBm · 전원 3.0–5.5 V. 기본 주파수는 국내 비면허 대역(917–923.5 MHz) 밖이므로 채널을 67–73으로 바꾸세요.":
+    "UART 9600 baud · 2.4 kbps over the air · 873.125 MHz default · 22 dBm · 3.0–5.5 V supply. The default is outside Korea's unlicensed band (917–923.5 MHz); set channel 67–73 there.",
+  "입력 4.5–40 V · 출력 최대 3 A · 5 V 출력은 입력 7 V 이상 필요":
+    "4.5–40 V input · up to 3 A output · a 5 V output needs at least 7 V in",
+
   // features/rocket/McuFirmware.tsx
+  "연결 안 함": "Not connected",
+  "GPS 포트": "GPS port",
+  "GPS 속도 (baud)": "GPS speed (baud)",
+  "LoRa(E220) 포트": "LoRa (E220) port",
+  "LoRa 속도 (baud)": "LoRa speed (baud)",
+  "LoRa M0 핀": "LoRa M0 pin",
+  "LoRa M1 핀": "LoRa M1 pin",
+  "LoRa AUX 핀": "LoRa AUX pin",
   "MCU 펌웨어 시험": "MCU firmware test",
   "모두 시험": "Test all",
   "MCU마다 코드 폴더를 지정하면, 그 코드를 이 PC에서 실행해 현재 로켓의 비행에서 언제 낙하산을 펴는지 확인합니다. 코드는 PC 밖으로 보내지 않으며 보드에 업로드하지 않습니다.":

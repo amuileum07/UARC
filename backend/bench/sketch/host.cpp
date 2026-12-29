@@ -20,14 +20,17 @@ namespace {
 struct Request {
   uint32_t magic, seq, flags;
   float pressure, ax, ay, az, gx, gy, gz;
+  int32_t latitude, longitude; // 1e-7 degrees
+  float altitude, east, north, up;
   uint32_t crc;
 };
 struct Reply {
   uint32_t magic, seq, active, fired, activations, first_us, loops, bus_reads, bus_nacks,
-      nack_address, crc;
+      nack_address, gps_baud, gps_sent, gps_read, gps_lost, gps_ubx, lora_baud, lora_bytes,
+      lora_packets, lora_lost, lora_garbled, lora_asleep, crc;
 };
-static_assert(sizeof(Request) == 44 && sizeof(Reply) == 44, "Unexpected sketch ABI");
-constexpr uint32_t PERIOD_US = 5000, NO_IMU = 4, NO_BARO = 8;
+static_assert(sizeof(Request) == 68 && sizeof(Reply) == 88, "Unexpected sketch ABI");
+constexpr uint32_t PERIOD_US = 5000, NO_IMU = 4, NO_BARO = 8, NO_FIX = 16;
 constexpr size_t LOG_LIMIT = 256 * 1024;
 
 std::mutex lock;
@@ -80,10 +83,7 @@ void runSketch() {
   changed.wait(guard, [] { return !sketchTurn; });
 }
 void saveSerial() {
-  HardwareSerial *const ports[] = {&Serial1, &Serial2, &Serial3, &Serial4,
-                                   &Serial5, &Serial6, &Serial7, &Serial8};
   byte buf[4096];
-  for (auto port : ports) port->drain(buf, sizeof(buf));
   const size_t n = Serial.drain(buf, sizeof(buf));
   if (!serialLog || !n || logged >= LOG_LIMIT) return;
   logged += std::fwrite(buf, 1, min(n, LOG_LIMIT - logged), serialLog);
@@ -130,6 +130,19 @@ int main() {
   cfg.launchLevel = number("UARC_LAUNCH_LEVEL", 1);
   const std::string nose = std::getenv("UARC_NOSE") ? std::getenv("UARC_NOSE") : "+z";
   attachSensors();
+  const bool gpsWired = number("UARC_GPS", 0);
+  if (const int port = number("UARC_GPS", 0)) {
+    uarc::wired.at(port) = &uarc::gps;
+    uarc::gps.baud = number("UARC_GPS_BAUD", 115200);
+    uarc::gps.start = number("UARC_GPS_TIME", 0);
+  }
+  if (const int port = number("UARC_LORA", 0)) {
+    uarc::wired.at(port) = &uarc::lora;
+    uarc::lora.setBaud(number("UARC_LORA_BAUD", 9600));
+    uarc::lora.m0 = number("UARC_LORA_M0", -1);
+    uarc::lora.m1 = number("UARC_LORA_M1", -1);
+    uarc::lora.aux = number("UARC_LORA_AUX", -1);
+  }
 
   std::fputs("UARC-SKETCH/1 5000 " UARC_SOURCE_ID "\n", stdout);
   std::fflush(stdout);
@@ -159,6 +172,16 @@ int main() {
     // FlightRig applies the club mounting. Undo it before the sample goes in.
     rig.sample(in.pressure, a[0], -a[2], a[1], g[0], -g[2], g[1], !(in.flags & NO_IMU),
                !(in.flags & NO_BARO));
+    auto &gps = uarc::gps;
+    auto &lora = uarc::lora;
+    gps.latitude = in.latitude / 1e7;
+    gps.longitude = in.longitude / 1e7;
+    gps.altitude = in.altitude;
+    gps.east = in.east;
+    gps.north = in.north;
+    gps.fixed = !(in.flags & NO_FIX);
+    if (gpsWired) gps.tick();
+    lora.update();
     runSketch();
     saveSerial();
     if (!failure.empty()) {
@@ -171,7 +194,9 @@ int main() {
     const auto &o = uarc::outputs;
     Reply out{0x31534255,  in.seq,         o.active,         o.fired,           o.activations,
               o.firstUs,   loops,          uarc::busReads,   uarc::busNacks,    uarc::nackAddress,
-              0};
+              gps.hostBaud, gps.sent,      gps.read,         gps.lost,         gps.ubx,
+              lora.hostBaud, lora.bytes,   lora.packets,     lora.lost,        lora.garbled,
+              lora.asleep, 0};
     out.crc = crc32(&out, offsetof(Reply, crc));
     if (std::fwrite(&out, 1, sizeof(out), stdout) != sizeof(out)) std::_Exit(4);
     std::fflush(stdout);

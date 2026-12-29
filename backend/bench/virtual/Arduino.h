@@ -97,13 +97,14 @@ class Stream : public Print {
   virtual int read() = 0;
   virtual int peek() = 0;
   virtual void flush() {}
+#ifdef UARC_SKETCH
+#include "SketchStream.inc"
+#else
   size_t readBytes(uint8_t *dest, size_t count) {
     size_t i = 0;
     while (i < count && available()) dest[i++] = read();
     return i;
   }
-#ifdef UARC_SKETCH
-#include "SketchStream.inc"
 #endif
 };
 
@@ -114,10 +115,10 @@ class HardwareSerial : public Stream {
 
  public:
   uint32_t baud = 0;
-#ifdef UARC_SKETCH
-  HardwareSerial(int = 0) {}
-#endif
   using Print::write;
+#ifdef UARC_SKETCH
+#include "SketchSerial.inc"
+#else
   void begin(uint32_t rate, int = 0, int = -1, int = -1) { baud = rate; }
   void end() {
     baud = 0;
@@ -125,12 +126,7 @@ class HardwareSerial : public Stream {
     tx.clear();
   }
   explicit operator bool() const { return baud != 0; }
-  int available() override {
-#ifdef UARC_SKETCH
-    if (rx.empty()) uarc::spend(1);
-#endif
-    return static_cast<int>(rx.size());
-  }
+  int available() override { return static_cast<int>(rx.size()); }
   int availableForWrite() const { return static_cast<int>(capacity - tx.size()); }
   bool pendingWrite() const { return !tx.empty(); }
   int peek() override { return rx.empty() ? -1 : rx.front(); }
@@ -144,6 +140,7 @@ class HardwareSerial : public Stream {
     tx.push_back(b);
     return 1;
   }
+#endif
   size_t inject(const byte *buf, size_t count) {
     if (!baud) return 0;
     const size_t n = min(count, capacity - rx.size());
@@ -163,7 +160,9 @@ class HardwareSerial : public Stream {
     return i;
   }
 };
+#ifndef UARC_SKETCH
 inline HardwareSerial Serial, Serial1, Serial2;
-#ifdef UARC_SKETCH
+#else
+inline HardwareSerial Serial(0), Serial1(1), Serial2(2);
 #include "SketchApi.h"
 #endif

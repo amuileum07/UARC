@@ -21,7 +21,7 @@ from app.radio.codec import (
     transmit,
 )
 from app.radio.session import samples
-from app.schemas.radio import RADIO_SETTINGS, LoRaSPI, RadioSettings, XBee
+from app.schemas.radio import RADIO_SETTINGS, TRANSPARENT, LoRaSPI, RadioSettings, XBee
 from app.sensor_presets import PRESETS
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -172,7 +172,7 @@ def replay(
             ack = b"" if raw_status == "-" else bytes.fromhex(raw_status)
             wire = bytes.fromhex(raw_wire)
         fid = expected.seq % 255 + 1 if isinstance(config, XBee) else 0
-        wanted = [] if config.kind == "lora-uart" else [Status(fid, 0)]
+        wanted = [] if config.kind in TRANSPARENT else [Status(fid, 0)]
         if serial_events(config, ack) != wanted:
             raise ValueError(f"{config.kind} incorrect TX status at packet {i}")
         statuses += len(wanted)

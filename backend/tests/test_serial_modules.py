@@ -1,0 +1,213 @@
+"""Virtual GPS and E220 radio on a sketch's serial ports. One build, many wirings."""
+
+import re
+import tempfile
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from app.avionics.firmware import FirmwareTests, prepare_design
+from app.avionics.firmware_sensors import SensorPair
+from app.avionics.labels import ISSUES
+from app.avionics.sketch import (
+    build_sketch,
+    describe_modules,
+    judge_modules,
+    launch_time,
+    run_case,
+)
+from app.avionics.toolchain import find_compiler
+from app.design import compile_design
+from app.schemas import RocketDesign
+from app.schemas.firmware import McuSettings
+from app.schemas.radio import RADIO_SETTINGS
+
+EXAMPLES = Path(__file__).resolve().parents[2] / "examples"
+COMPILER = find_compiler()
+# Serial2 keeps the 64-byte buffer. Serial8 sends more than the air rate carries.
+SKETCH = """
+char line[128]; int used = 0; uint32_t last = 0; byte big[256];
+void setup() {
+  Serial.begin(115200);
+  Serial6.addMemoryForRead(big, sizeof big);
+  Serial2.begin(115200); Serial6.begin(115200);
+  Serial7.begin(9600); Serial8.begin(9600);
+  pinMode(28, OUTPUT); pinMode(29, OUTPUT); pinMode(30, INPUT);
+  digitalWrite(28, HIGH); digitalWrite(29, HIGH);
+  byte ask[] = {0xC1, 0, 6}, set[] = {0xC0, 2, 1, 0x64}, reply[9];
+  Serial7.write(ask, 3); show(reply, Serial7.readBytes(reply, 9));
+  Serial7.write(set, 4); show(reply, Serial7.readBytes(reply, 4));
+  digitalWrite(28, LOW); digitalWrite(29, LOW);
+}
+void show(byte *data, int n) {
+  Serial.print("REG");
+  for (int i = 0; i < n; i++) Serial.printf(" %02X", data[i]);
+  Serial.println();
+}
+void gps(HardwareSerial &port) {
+  while (port.available()) {
+    char c = port.read();
+    if (c == '$') used = 0;
+    if (used < 127) line[used++] = c;
+    if (c == '\\n') { line[used] = 0; if (!strncmp(line, "$GNGGA", 6)) Serial.print(line); used = 0; }
+  }
+}
+void loop() {
+  gps(Serial2); gps(Serial6);
+  if (millis() - last >= 1000) {
+    last = millis();
+    uint32_t begin = micros();
+    for (int i = 0; i < 50; i++) Serial7.write('x');
+    Serial7.flush();
+    if (last > 5000 && last < 6500) {
+      uint32_t spent = micros() - begin; delay(20);
+      Serial.printf("TX %lu AUX %d", (unsigned long)spent, digitalRead(30));
+      delay(1000); Serial.printf(" %d\\n", digitalRead(30));
+    }
+    for (int i = 0; i < 900; i++) Serial8.write('x');
+  }
+  delay(20);
+}
+"""
+
+
+def wiring(**changes):
+    values = {"id": "a" * 32, "name": "Main", "board": "teensy41", "deploy_pins": [40]}
+    return McuSettings.model_validate({**values, **changes})
+
+
+class WiringTests(unittest.TestCase):
+    def test_each_module_needs_its_own_port_and_pins_of_the_board(self):
+        for changes in (
+            {"gps_serial": 6, "lora_serial": 6},
+            {"lora_aux_pin": 40},
+            {"lora_m0_pin": 28, "lora_aux_pin": 28},
+            {"lora_baud": 250000},
+        ):
+            with self.subTest(changes), self.assertRaises(ValueError):
+                wiring(**changes)
+        shared = wiring(lora_serial=8, lora_m0_pin=28, lora_m1_pin=28)
+        self.assertEqual(sorted(shared.pins), [28, 40])
+        with tempfile.TemporaryDirectory() as folder:
+            tests = FirmwareTests(Path(folder), Path(folder))
+            with self.assertRaisesRegex(ValueError, "Serial2"):
+                tests.save(wiring(board="esp32", deploy_pins=[4], gps_serial=6))
+
+    def test_radio_profile_accepts_only_rates_of_the_module(self):
+        for changes in ({"baud": 250000}, {"air_rate_bps": 300}):
+            with self.subTest(changes), self.assertRaises(ValueError):
+                RADIO_SETTINGS.validate_python({"kind": "lora-e220", **changes})
+
+
+@unittest.skipUnless(COMPILER, "requires a C++ compiler")
+class SerialModuleTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        folder = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(folder.cleanup)
+        cls.root = Path(folder.name)
+        code = cls.root / "rocket"
+        code.mkdir()
+        (code / "rocket.ino").write_text(SKETCH, encoding="utf-8")
+        design = RocketDesign.model_validate_json(
+            (EXAMPLES / "design.json").read_bytes()
+        )
+        design = prepare_design(design)
+        cls.config, _ = compile_design(design)
+        cls.build = cls.root / "build"
+        source_id = build_sketch(
+            code,
+            cls.build,
+            COMPILER,
+            "teensy41",
+            SensorPair.from_suite(design.flight.sensors),
+        )
+        cls.wirings = {
+            "good": wiring(
+                gps_serial=6,
+                lora_serial=7,
+                lora_m0_pin=28,
+                lora_m1_pin=29,
+                lora_aux_pin=30,
+            ),
+            "crowded": wiring(gps_serial=2, lora_serial=8),
+            "speed": wiring(gps_serial=6, gps_baud=9600, lora_serial=7, lora_baud=1200),
+            "closed": wiring(gps_serial=3, lora_serial=7, lora_m0_pin=5, lora_m1_pin=5),
+        }
+
+        def fly(item):
+            name, mcu = item
+            log = cls.root / f"{name}.txt"
+            result, rows = run_case(
+                "nominal", True, None, cls.build, source_id, cls.config, mcu, log
+            )
+            return name, (result["modules"], rows, log.read_text("utf-8"))
+
+        with ThreadPoolExecutor(4) as pool:
+            cls.flights = dict(pool.map(fly, cls.wirings.items()))
+
+    def issues(self, name):
+        found = judge_modules(self.flights[name][0], self.wirings[name])
+        self.assertLessEqual(set(found), set(ISSUES))
+        return found
+
+    def test_gps_sentences_follow_the_simulated_flight(self):
+        modules, rows, text = self.flights["good"]
+        self.assertEqual(self.issues("good"), [])
+        self.assertEqual(modules["gps_lost"], 0)
+        self.assertGreaterEqual(modules["gps_read"], modules["gps_sent"] - 5)
+        launch = launch_time(self.config.environment)
+        elevation = self.config.environment.elevation
+        heights = {round(row["time_s"] * 200): row["height_agl_m"] for row in rows}
+        valid = invalid = 0
+        for stamp, quality, height in re.findall(
+            r"\$GNGGA,(\d{6}\.\d\d),(?:[^,]*,){4}(\d),\d\d,[\d.]+,([^,]*),", text
+        ):
+            clock = [float(stamp[i:j]) for i, j in ((0, 2), (2, 4), (4, 9))]
+            start = launch.hour * 3600 + launch.minute * 60 + launch.second
+            t = clock[0] * 3600 + clock[1] * 60 + clock[2] - start
+            if quality == "0":
+                invalid += 1
+                self.assertEqual(height, "")
+                self.assertTrue(0 <= t < 10, t)
+            else:
+                valid += 1
+                self.assertAlmostEqual(
+                    float(height) - elevation, heights[round(t * 200)], delta=0.06
+                )
+        self.assertGreater(valid, 50)
+        self.assertGreater(invalid, 0)  # The motor exceeds the receiver's 4 g.
+
+    def test_radio_answers_register_commands_and_reports_its_state(self):
+        modules, _, text = self.flights["good"]
+        self.assertIn("REG C1 00 06 00 00 62 00 17 00\n", text)
+        self.assertIn("REG C1 02 01 64\n", text)
+        spent, busy, idle = re.search(r"TX (\d+) AUX (\d) (\d)", text).groups()
+        self.assertAlmostEqual(int(spent), 50 * 10e6 / 9600, delta=200)
+        self.assertEqual((busy, idle), ("0", "1"))
+        self.assertEqual(modules["lora_bytes"] % 50, 0)
+        self.assertEqual(modules["lora_lost"], 0)
+
+    def test_buffers_overflow_as_on_the_board(self):
+        modules, _, _ = self.flights["crowded"]
+        self.assertGreater(modules["gps_lost"], 100)
+        self.assertLess(modules["gps_read"], modules["gps_sent"])
+        self.assertGreater(modules["lora_lost"], 100)
+        lines = describe_modules(modules, self.wirings["crowded"])
+        self.assertTrue(any("GPS 수신 버퍼" in line for line in lines))
+        self.assertTrue(any("무선 속도보다" in line for line in lines))
+
+    def test_names_the_reason_that_a_module_stays_silent(self):
+        self.assertEqual(self.issues("speed"), ["gps_baud", "lora_baud"])
+        self.assertEqual(self.issues("closed"), ["gps_not_started", "lora_asleep"])
+        idle = dict.fromkeys(self.flights["good"][0], 0)
+        self.assertEqual(
+            judge_modules(idle, self.wirings["good"]),
+            ["gps_not_started", "lora_not_started"],
+        )
+        self.assertEqual(judge_modules(idle, wiring()), [])
+        self.assertEqual(describe_modules(idle, wiring()), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

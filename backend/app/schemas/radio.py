@@ -36,11 +36,24 @@ class LoRaUART(RadioBase):
     link_ms: Number = Field(default=150, ge=0, le=60000)
 
 
+class LoRaE220(RadioBase):
+    """EBYTE E220-900T22S/D in transparent mode, with its factory rates."""
+
+    kind: Literal["lora-e220"]
+    baud: Literal[1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200] = 9600
+    air_rate_bps: Literal[2400, 4800, 9600, 19200, 38400, 62500] = 2400
+    link_ms: Number = Field(default=50, ge=0, le=60000)
+
+
 class XBee(RadioBase):
     kind: Literal["xbee3-802154", "xbee3-zigbee"]
     api: Literal[1, 2] = 1
     link_ms: Number = Field(default=10, ge=0, le=60000)
 
 
-RadioSettings = Annotated[LoRaSPI | LoRaUART | XBee, Field(discriminator="kind")]
+RadioSettings = Annotated[
+    LoRaSPI | LoRaUART | LoRaE220 | XBee, Field(discriminator="kind")
+]
+# These modems pass bytes through and never answer the host.
+TRANSPARENT = ("lora-uart", "lora-e220")
 RADIO_SETTINGS = TypeAdapter(RadioSettings)

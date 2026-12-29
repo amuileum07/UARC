@@ -173,6 +173,8 @@ svg{{width:100%}}a{{color:#126e80}}code{{overflow-wrap:anywhere}}</style>
 
 def render_sketch_report(mcu, records, source_id, sensors) -> str:
     """One page for all cases of a sketch, with links to every sample."""
+    from .sketch import describe_modules
+
     board = {
         "teensy41": "Teensy 4.1",
         "teensy40": "Teensy 4.0",
@@ -201,6 +203,8 @@ def render_sketch_report(mcu, records, source_id, sensors) -> str:
                 f"응답 없는 I²C 주소 0x{rows[-1]['nack_address']:02X} 등 {rows[-1]['bus_nacks']:,}회"
             )
         facts.append(f"loop() {rows[-1]['loops']:,}회")
+        if case.name == "nominal":
+            facts += describe_modules(result["modules"], mcu)
         chart = "" if case.name == "pad" else _chart(rows, ["height_agl_m"], "m")
         state = "통과" if case.passed else "미통과"
         sections += f"""<section><h2>{escape(case.label)} <b class="{"ok" if case.passed else "bad"}">{state}</b></h2>
@@ -226,5 +230,5 @@ svg{{width:100%}}a{{color:#126e80}}code{{overflow-wrap:anywhere}}</style>
 <section><h2>실행 범위</h2>
 <p>0 s가 발사 시점이고 그 전 10초는 발사대 대기입니다. 스케치를 PC용으로 컴파일해 가상 핀과 I²C 센서에 연결했습니다. 첫 사출 신호에서 낙하산을 펼쳤습니다.
 최고점 전에 신호가 나오면 그때 속도로 남은 상승 시간을 계산해 비교합니다.</p>
-<p>보드의 처리 속도, SPI·UART 센서, 무선 통신, 전원과 실제 사출 장치는 시험하지 않았습니다. 아날로그 입력은 항상 중간값입니다.</p>
+<p>GPS와 LoRa는 시리얼 포트를 지정했을 때만 연결했습니다. 보드의 처리 속도, SPI 센서, 전파 도달 여부, 전원과 실제 사출 장치는 시험하지 않았습니다. 아날로그 입력은 항상 중간값입니다.</p>
 <small>소스 <code>{escape(source_id)}</code></small></section></html>"""

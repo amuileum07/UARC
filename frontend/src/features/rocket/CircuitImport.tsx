@@ -1,33 +1,27 @@
+import { useState } from "react";
 import { t, translateMessage } from "../../lib/i18n";
 import { desktopApi } from "../../lib/bridge";
-import type { Circuit } from "../../lib/types";
+import {
+  addModule,
+  chooseRadio,
+  MODULES,
+  RADIO_CHOICES,
+  RADIO_NAMES,
+  ratingOf,
+  removeModule,
+} from "../../lib/modules";
 import { useWorkspace } from "../../workspace";
 import { useDesignImport } from "./useDesignImport";
-
-type Profile = Circuit["radios"][number];
-
-const RADIO_CHOICES: Record<string, Profile[]> = {
-  LoRa: [
-    { kind: "lora-uart", baud: 9600, period_ms: 500 },
-    { kind: "lora-rylr998", baud: 115200, period_ms: 500 },
-    { kind: "lora-sx1262", baud: 115200, period_ms: 200 },
-    { kind: "lora-sx1276", baud: 115200, period_ms: 200 },
-  ],
-  XBee: [
-    { kind: "xbee3-802154", api: 1, baud: 115200, period_ms: 100 },
-    { kind: "xbee3-zigbee", api: 2, baud: 115200, period_ms: 100 },
-  ],
-};
 
 export function CircuitImport() {
   const { design, edit, change } = useWorkspace();
   const file = useDesignImport();
   const circuit = design.circuit;
-  const modules = circuit?.parts.filter((p) => p.role === "radio");
-  const options =
-    modules?.length === 1 && Object.hasOwn(RADIO_CHOICES, modules[0].model)
-      ? RADIO_CHOICES[modules[0].model]
-      : null;
+  const [selected, setSelected] = useState(MODULES[0].model);
+  const imported = circuit?.format !== "manual" ? circuit : null;
+  const families = Object.keys(RADIO_CHOICES).filter((model) =>
+    circuit?.parts.some((p) => p.model === model),
+  );
 
   return (
     <section className="library-panel" aria-label={t("회로도 연결")}>
@@ -57,7 +51,7 @@ export function CircuitImport() {
         >
           {file.busy
             ? t("읽는 중…")
-            : circuit
+            : imported
               ? t("회로도 교체")
               : t("회로도 가져오기")}
         </button>
@@ -70,47 +64,81 @@ export function CircuitImport() {
       {file.error && <p role="alert">{file.error}</p>}
       {circuit && (
         <>
-          <p role="status" title={circuit.sha256}>
-            {t(
-              "{0} · 인식 장치 {1}개{2}",
-              circuit.filename,
-              circuit.parts.length,
-              circuit.net_count ? t(" · 연결망 {0}개", circuit.net_count) : "",
-            )}
-          </p>
+          {imported && (
+            <p role="status" title={imported.sha256 ?? undefined}>
+              {t(
+                "{0} · 인식 장치 {1}개{2}",
+                imported.filename,
+                imported.parts.filter((p) => !p.added).length,
+                imported.net_count
+                  ? t(" · 연결망 {0}개", imported.net_count)
+                  : "",
+              )}
+            </p>
+          )}
           {circuit.parts.map((p) => (
-            <div className="library-line" key={p.reference}>
-              <span>
-                {p.model} <small>{p.reference}</small>
-              </span>
-              <small>{p.signals.join(" · ")}</small>
+            <div key={p.reference}>
+              <div className="library-line">
+                <span>
+                  {p.model}{" "}
+                  <small>
+                    {p.added
+                      ? t("직접 추가")
+                      : p.reference === p.model
+                        ? ""
+                        : p.reference}
+                  </small>
+                </span>
+                {p.added ? (
+                  <button
+                    type="button"
+                    aria-label={t("{0} 삭제", p.reference)}
+                    disabled={file.busy}
+                    onClick={() =>
+                      edit(["circuit"], removeModule(circuit, p.reference))
+                    }
+                  >
+                    {t("삭제")}
+                  </button>
+                ) : (
+                  <small>{p.signals.join(" · ")}</small>
+                )}
+              </div>
+              {ratingOf(circuit, p) && (
+                <p className="muted">{t(ratingOf(circuit, p))}</p>
+              )}
             </div>
           ))}
-          {options && circuit.radios.length <= 1 && (
-            <label className="field">
-              {t("PC 검증용 통신 방식")}
+          {families.map((model) => (
+            <label className="field" key={model}>
+              {t("PC 검증용 {0} 통신 방식", model)}
               <select
                 disabled={file.busy}
-                value={circuit.radios[0]?.kind ?? ""}
-                onChange={(event) => {
-                  const selected = options.find(
-                    (p) => p.kind === event.target.value,
-                  );
-                  edit(["circuit", "radios"], selected ? [selected] : []);
-                }}
+                value={
+                  RADIO_CHOICES[model].find((c) =>
+                    circuit.radios.some((r) => r.kind === c.kind),
+                  )?.kind ?? ""
+                }
+                onChange={(event) =>
+                  edit(
+                    ["circuit", "radios"],
+                    chooseRadio(circuit, model, event.target.value),
+                  )
+                }
               >
                 <option value="">{t("사용 안 함")}</option>
-                {options.map((p) => (
+                {RADIO_CHOICES[model].map((p) => (
                   <option key={p.kind} value={p.kind}>
-                    {p.kind}
+                    {RADIO_NAMES[p.kind]}
                   </option>
                 ))}
               </select>
             </label>
-          )}
+          ))}
           {circuit.radios.map((r) => (
             <p key={r.kind}>
-              {r.kind} · {r.baud ?? 115200} baud · {r.period_ms ?? 200} ms
+              {RADIO_NAMES[r.kind]} · {r.baud ?? 115200} baud ·{" "}
+              {r.period_ms ?? 200} ms
             </p>
           ))}
           {circuit.notes.map((note) => (
@@ -131,10 +159,36 @@ export function CircuitImport() {
               file.clearError();
             }}
           >
-            {t("회로 연결 해제 · 센서 설정 유지")}
+            {imported
+              ? t("회로 연결 해제 · 센서 설정 유지")
+              : t("모듈 모두 삭제")}
           </button>
         </>
       )}
+      <div className="library-line">
+        <select
+          aria-label={t("추가할 모듈")}
+          value={selected}
+          disabled={file.busy}
+          onChange={(event) => setSelected(event.target.value)}
+        >
+          {MODULES.map(({ model }) => (
+            <option key={model} value={model}>
+              {model}
+            </option>
+          ))}
+        </select>
+        <button
+          type="button"
+          disabled={file.busy || (circuit?.parts.length ?? 0) >= 128}
+          onClick={() => {
+            const module = MODULES.find((m) => m.model === selected);
+            if (module) edit(["circuit"], addModule(circuit, module));
+          }}
+        >
+          {t("모듈 추가")}
+        </button>
+      </div>
     </section>
   );
 }

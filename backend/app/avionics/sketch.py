@@ -17,12 +17,16 @@ from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from functools import partial
+from math import cos, degrees, hypot, radians
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from app.config import bundled_file
 from app.schemas.firmware import McuSettings
 from app.simulation.engine import build_simulation, summarize_flight
+from app.terrain import EARTH_RADIUS_M
 
 from .assessment import fault_transform
 from .bench_build import CompileError
@@ -30,7 +34,7 @@ from .firmware_sensors import SensorPair
 from .flight import ControlLoop, ground_samples, verify_flight
 from .libraries import LibraryStore
 from .library_archive import unpack
-from .link import CRC, PERIOD_US, RATE, Bench, _native, request
+from .link import CRC, PERIOD_US, RATE, Bench, _native
 from .toolchain import compile_native
 
 BENCH = bundled_file("backend/bench/sketch/host.cpp").parents[1]
@@ -63,7 +67,26 @@ BOARDS = {
     "esp32": (39, "ARDUINO_ESP32_DEV"),
     "pico": (29, "ARDUINO_RASPBERRY_PI_PICO"),
 }
-REPLY = struct.Struct("<10I")
+# Hardware serial ports that the virtual board offers, from Serial1.
+SERIAL_PORTS = {"teensy41": 8, "teensy40": 7, "esp32s3": 2, "esp32": 2, "pico": 2}
+REQUEST = struct.Struct("<3I7f2i4f")
+REPLY = struct.Struct("<21I")
+MODULES = (
+    "gps_baud",
+    "gps_sent",
+    "gps_read",
+    "gps_lost",
+    "gps_ubx",
+    "lora_baud",
+    "lora_bytes",
+    "lora_packets",
+    "lora_lost",
+    "lora_garbled",
+    "lora_asleep",
+)
+NO_FIX = 16
+# Operational limits in u-blox's MAX-M10S data sheet, and its hot start time.
+GPS_LIMIT_G, GPS_LIMIT_M_S, GPS_RECOVERY_S = 4.0, 500.0, 1.0
 WARMUP = 10 * RATE  # Sketches often wait and average the ground pressure in setup().
 NOT_FIRED = 0xFFFFFFFF
 EXECUTABLE = "uarc-sketch.exe" if sys.platform == "win32" else "uarc-sketch"
@@ -425,7 +448,7 @@ def explain(output: str, missing: list[str]) -> str:
 
 @contextmanager
 def connect_sketch(
-    folder: Path, source_id: str, mcu: McuSettings, log: Path
+    folder: Path, source_id: str, mcu: McuSettings, log: Path, launch: datetime
 ) -> Iterator[Bench]:
     exe = folder / EXECUTABLE
     hello = f"UARC-SKETCH/1 {PERIOD_US} {source_id}\n".encode("ascii")
@@ -442,6 +465,14 @@ def connect_sketch(
         "UARC_LAUNCH": pin(mcu.launch_pin),
         "UARC_LAUNCH_LEVEL": str(int(mcu.launch_level == "high")),
         "UARC_NOSE": mcu.nose_axis,
+        "UARC_GPS": pin(mcu.gps_serial),
+        "UARC_GPS_BAUD": str(mcu.gps_baud),
+        "UARC_GPS_TIME": str(int(launch.timestamp()) - WARMUP // RATE),
+        "UARC_LORA": pin(mcu.lora_serial),
+        "UARC_LORA_BAUD": str(mcu.lora_baud),
+        "UARC_LORA_M0": pin(mcu.lora_m0_pin),
+        "UARC_LORA_M1": pin(mcu.lora_m1_pin),
+        "UARC_LORA_AUX": pin(mcu.lora_aux_pin),
     }
     size = REPLY.size + CRC.size
     with _native(exe, hello, size=size, settings=settings) as exchange:
@@ -456,11 +487,37 @@ class SketchLoop(ControlLoop):
     """Drive a sketch. Its only visible decision is the voltage on a deploy pin."""
 
     warmup = WARMUP
+    modules = dict.fromkeys(MODULES, 0)
+
+    def __init__(self, bench, armed, environment):
+        super().__init__(bench, realtime=False, armed=armed)
+        self.place = environment.latitude, environment.longitude
+        self.motion = (0.0, 0.0, environment.elevation, 0.0, 0.0, 0.0)
+        self.fix_after = 0
+
+    def on_tick(self, t, state, sensors, env):
+        self.motion = tuple(map(float, state[:6]))
+        super().on_tick(t, state, sensors, env)
+
+    def _position(self, seq, force):
+        """What the GPS receiver would report, and whether it still can."""
+        east, north, altitude, *speed = self.motion
+        if hypot(*force) > GPS_LIMIT_G or hypot(*speed) > GPS_LIMIT_M_S:
+            self.fix_after = seq + int(GPS_RECOVERY_S * RATE)
+        latitude = self.place[0] + degrees(north / EARTH_RADIUS_M)
+        longitude = self.place[1] + degrees(
+            east / (EARTH_RADIUS_M * max(cos(radians(self.place[0])), 1e-6))
+        )
+        longitude = (longitude + 180) % 360 - 180
+        fix = 0 if seq >= self.fix_after else NO_FIX
+        return fix, (round(latitude * 1e7), round(longitude * 1e7), altitude, *speed)
 
     def _exchange(self, sample, height, velocity):
         seq = len(self.rows)
+        fix, position = self._position(seq, sample[1:4])
         flags, sample, _, _ = self._input(sample)
-        packet = request(seq, flags, sample)
+        packet = REQUEST.pack(0x31435255, seq, flags | fix, *sample, *position)
+        packet += CRC.pack(zlib.crc32(packet))
         try:
             data = self.bench.exchange(packet)
         except TimeoutError as error:
@@ -473,9 +530,10 @@ class SketchLoop(ControlLoop):
             raise SketchError(
                 "코드가 실행 중에 멈췄습니다. 배열 범위와 포인터를 확인하세요."
             )
-        magic, received, active, fired, count, first, loops, reads, nacks, address = (
-            REPLY.unpack_from(data)
-        )
+        reply = REPLY.unpack_from(data)
+        magic, received, active, fired, count, first = reply[:6]
+        loops, reads, nacks, address = reply[6:10]
+        self.modules = dict(zip(MODULES, reply[10:], strict=True))
         if (
             magic != 0x31534255
             or received != seq
@@ -552,14 +610,74 @@ def cases(mcu: McuSettings):
     yield "baro_gap", True, "baro_gap"
 
 
+def launch_time(environment) -> datetime:
+    """UTC launch time of the design, or a fixed one when it has none."""
+    date = environment.date
+    if date is None:
+        return datetime(2026, 1, 1, 3, tzinfo=UTC)
+    moment = date if isinstance(date, datetime) else datetime(*date)
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=ZoneInfo(environment.timezone))
+    return moment.astimezone(UTC)
+
+
 def run_case(name, armed, fault, build, source_id, config, mcu, log):
-    with connect_sketch(build, source_id, mcu, log) as bench:
-        loop = SketchLoop(bench, realtime=False, armed=armed)
+    launch = launch_time(config.environment)
+    with connect_sketch(build, source_id, mcu, log, launch) as bench:
+        loop = SketchLoop(bench, armed, config.environment)
         if fault:
             loop.transform = fault_transform(fault)
         run = partial(wait_on_pad, seconds=60) if name == "pad" else verify_flight
         result = run(config, loop)
-    return result, loop.rows
+    return {**result, "modules": loop.modules}, loop.rows
+
+
+def judge_modules(modules: dict, mcu: McuSettings) -> list[str]:
+    """Serial modules that the user wired but the code cannot use in flight."""
+    issues = []
+    if mcu.gps_serial is not None and not modules["gps_read"]:
+        baud = modules["gps_baud"]
+        issues.append(
+            "gps_not_started"
+            if not baud
+            else "gps_baud"
+            if baud != mcu.gps_baud
+            else "gps_not_read"
+        )
+    if mcu.lora_serial is not None and not modules["lora_packets"]:
+        issues.append(
+            "lora_not_started"
+            if not modules["lora_baud"]
+            else "lora_baud"
+            if modules["lora_garbled"]
+            else "lora_asleep"
+            if modules["lora_asleep"]
+            else "lora_not_sent"
+        )
+    return issues
+
+
+def describe_modules(modules: dict, mcu: McuSettings) -> list[str]:
+    """Measured use of the wired serial modules from the launch to the landing."""
+    lines = []
+    if mcu.gps_serial is not None:
+        sent = modules["gps_sent"]
+        lines.append(
+            f"GPS 문장 {sent}개 중 {min(sent, modules['gps_read'])}개를 온전히 읽음"
+        )
+        if modules["gps_lost"]:
+            lines.append(f"GPS 수신 버퍼가 넘쳐 {modules['gps_lost']}바이트를 잃음")
+        if modules["gps_ubx"]:
+            lines.append("GPS에 보낸 UBX 설정 명령에는 응답하지 않음")
+    if mcu.lora_serial is not None:
+        lines.append(
+            f"LoRa로 {modules['lora_bytes']}바이트를 {modules['lora_packets']}번에 나눠 보냄"
+        )
+        if modules["lora_lost"]:
+            lines.append(
+                f"LoRa 무선 속도보다 많이 보내 {modules['lora_lost']}바이트를 잃음"
+            )
+    return lines
 
 
 def judge(name: str, result: dict, rows: list[dict], mcu: McuSettings) -> list[str]:
@@ -568,6 +686,8 @@ def judge(name: str, result: dict, rows: list[dict], mcu: McuSettings) -> list[s
     issues = []
     if not rows[-1]["bus_reads"]:
         issues.append("no_sensor_read")
+    if name == "nominal":
+        issues += judge_modules(result["modules"], mcu)
     if name in ("pad", "unarmed"):
         return [*issues, *(["fired_when_safe"] if fired is not None else [])]
     if fired is None:

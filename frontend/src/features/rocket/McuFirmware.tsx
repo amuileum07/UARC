@@ -4,6 +4,7 @@ import { currentLanguage, t, translateMessage } from "../../lib/i18n";
 import {
   isMcuBoard,
   MCU_BOARDS,
+  MCU_SERIAL_PORTS,
   newMcu,
   parsePins,
   schematicMcus,
@@ -16,6 +17,9 @@ const COMPILER_SETUP = {
   macos: "xcode-select --install",
   linux: "sudo apt install g++",
 };
+const LORA_BAUDS = [
+  1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200,
+] as const;
 const NOSE_AXES = ["+z", "-z", "+y", "-y", "+x", "-x"] as const;
 
 /** Backend messages may add the compiler's own lines after the first one. */
@@ -105,6 +109,42 @@ function PinSettings({
       </label>
     );
   }
+  function port(label: string, field: "gps_serial" | "lora_serial") {
+    const ports = Array.from(
+      { length: MCU_SERIAL_PORTS[settings.board] },
+      (_, i) => i + 1,
+    );
+    return (
+      <label>
+        {label}
+        <select
+          value={settings[field] ?? ""}
+          onChange={(e) =>
+            save({ ...settings, [field]: Number(e.target.value) || null })
+          }
+        >
+          <option value="">{t("연결 안 함")}</option>
+          {ports.map((n) => (
+            <option key={n} value={n}>
+              Serial{n}
+            </option>
+          ))}
+        </select>
+      </label>
+    );
+  }
+  function onePin(
+    label: string,
+    field: "lora_m0_pin" | "lora_m1_pin" | "lora_aux_pin",
+  ) {
+    const value = settings[field];
+    return pinField(
+      label,
+      value == null ? [] : [value],
+      1,
+    )(([pin]) => ({ [field]: pin ?? null }));
+  }
+  const gpsBaud = settings.gps_baud ?? 115200;
   return (
     <>
       <div className="mcu-pins">
@@ -126,6 +166,54 @@ function PinSettings({
           1,
         )(([pin]) => ({ launch_pin: pin ?? null }))}
         {level(t("발사 후 전압"), "launch_level", "high")}
+      </div>
+      <div className="mcu-pins">
+        {port(t("GPS 포트"), "gps_serial")}
+        {settings.gps_serial == null ? (
+          <span />
+        ) : (
+          <label>
+            {t("GPS 속도 (baud)")}
+            <input
+              key={gpsBaud}
+              type="number"
+              min={4800}
+              max={921600}
+              defaultValue={gpsBaud}
+              onBlur={(e) => {
+                const next = e.target.valueAsNumber;
+                if (Number.isInteger(next) && next !== gpsBaud)
+                  save({ ...settings, gps_baud: next });
+              }}
+            />
+          </label>
+        )}
+        {port(t("LoRa(E220) 포트"), "lora_serial")}
+        {settings.lora_serial != null && (
+          <>
+            <label>
+              {t("LoRa 속도 (baud)")}
+              <select
+                value={settings.lora_baud ?? 9600}
+                onChange={(e) => {
+                  const baud = LORA_BAUDS.find(
+                    (b) => b === Number(e.target.value),
+                  );
+                  if (baud) save({ ...settings, lora_baud: baud });
+                }}
+              >
+                {LORA_BAUDS.map((b) => (
+                  <option key={b} value={b}>
+                    {b}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {onePin(t("LoRa M0 핀"), "lora_m0_pin")}
+            {onePin(t("LoRa M1 핀"), "lora_m1_pin")}
+            {onePin(t("LoRa AUX 핀"), "lora_aux_pin")}
+          </>
+        )}
       </div>
       {error && <p role="alert">{error}</p>}
       <details>
@@ -194,6 +282,9 @@ function TestResult({ mcu, open }: { mcu: Mcu; open: () => void }) {
           ))}
         </ul>
       )}
+      {(result.modules ?? []).map((line) => (
+        <p key={line}>{translateMessage(line)}</p>
+      ))}
       {result.serial_text && (
         <details>
           <summary>{t("기본 비행의 Serial 출력")}</summary>

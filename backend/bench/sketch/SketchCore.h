@@ -31,11 +31,16 @@ inline uint32_t tickEnd = 0, busReads = 0, busNacks = 0, nackAddress = 0;
 inline std::array<Edge, 256> edges{};
 inline std::vector<Timer *> timers;
 void waitForSample();
+inline void spend(uint32_t us);
 
+} // namespace uarc
+#include "SerialModules.h"
+namespace uarc {
 // Signals from the simulated switches win over whatever the sketch wrote.
 inline int inputLevel(uint8_t pin) {
   if (pin == sketch.arm) return armed ? sketch.armLevel : !sketch.armLevel;
   if (pin == sketch.launch) return launched ? sketch.launchLevel : !sketch.launchLevel;
+  if (int(pin) == lora.aux) return lora.ready();
   if (modes[pin] == OUTPUT || modes[pin] == OUTPUT_OPENDRAIN) return levels[pin];
   return modes[pin] == INPUT_PULLUP;
 }
@@ -62,7 +67,7 @@ inline void interrupt(const std::function<void()> &call) {
   inInterrupt = false;
 }
 inline void checkEdges() {
-  for (int pin : {sketch.arm, sketch.launch}) {
+  for (int pin : {sketch.arm, sketch.launch, lora.aux}) {
     if (pin < 0) continue;
     Edge &edge = edges[pin];
     const int level = inputLevel(pin);
@@ -121,6 +126,7 @@ inline void pinMode(uint8_t pin, int mode) {
 inline void digitalWrite(uint8_t pin, int level) {
   uarc::levels[pin] = level != 0;
   if (uarc::onPin) uarc::onPin(pin, level != 0);
+  if (pin == uarc::lora.m0 || pin == uarc::lora.m1) uarc::lora.update();
   uarc::checkOutput(pin);
 }
 inline int digitalRead(uint8_t pin) {

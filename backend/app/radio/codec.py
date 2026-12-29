@@ -7,12 +7,13 @@ import struct
 import zlib
 from dataclasses import dataclass
 
-from app.schemas.radio import LoRaSPI, RadioSettings, XBee
+from app.schemas.radio import TRANSPARENT, LoRaSPI, RadioSettings, XBee
 
 NAMES = {
     "lora-sx1262": "LoRa · SX1262 SPI",
     "lora-sx1276": "LoRa · SX1276 SPI",
     "lora-uart": "LoRa · UART",
+    "lora-e220": "LoRa · EBYTE E220-900T22S",
     "lora-rylr998": "LoRa · REYAX RYLR998",
     "xbee3-802154": "XBee 3 PRO · IEEE 802.15.4",
     "xbee3-zigbee": "XBee 3 PRO · Zigbee",
@@ -206,7 +207,7 @@ def _signal(value: bytes) -> float:
 
 
 def _line_event(kind: str, line: bytes) -> Received | Status:
-    if kind != "lora-uart":
+    if kind not in TRANSPARENT:
         if line == b"+OK":
             return Status(0, 0)
         if line.startswith(b"+ERR="):

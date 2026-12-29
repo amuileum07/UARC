@@ -77,7 +77,7 @@ int main() {
 | --- | --- |
 | [SX1262](https://github.com/Lora-net/sx126x_driver/blob/master/src/sx126x.c) | SPI 명령, 16비트 레지스터 주소, 버퍼 오프셋, 송수신 상태, IRQ 마스크·해제, DIO1 |
 | [SX1276](https://github.com/Lora-net/LoRaMac-node/blob/master/src/radio/sx1276/sx1276Regs-LoRa.h) | 읽기·쓰기 방향, FIFO 포인터와 길이, 송수신 모드, IRQ 플래그·마스크, DIO0 |
-| 투명 UART | 8N1 송신 입력 속도, 분할 수신, 0x00과 줄바꿈을 포함한 바이트 전달 |
+| 투명 UART, E220-900T22S | 8N1 송신 입력 속도, 분할 수신, 0x00과 줄바꿈을 포함한 바이트 전달. E220의 모드 핀과 설정 명령은 [스케치 시험](MCU_FIRMWARE_KO.md#gps와-lora-연결)에서만 다룬다. |
 | [RYLR998](https://reyax.com/upload/products_download/download_file/LoRa_AT_Command_RYLR998_RYLR498_EN.pdf) | `AT`, 주소 조회·설정, `AT+SEND`, `+OK`, `+RCV`, 길이 오류, 수신 버퍼 부족, 다른 목적지 |
 | [XBee 3 PRO IEEE 802.15.4](https://docs.digi.com/resources/documentation/digidocs/90002273/reference/r_frame_0x10.htm) | AP=1·2, 16비트 주소의 0x01→0x89·0x81, 64비트 주소의 0x10→0x8B·0x90, 기존 0x00→0x89·0x80 형식 수용 |
 | [XBee 3 PRO Zigbee](https://docs.digi.com/resources/documentation/digidocs/90001539/reference/r_frame_0x8b.htm) | AP=1·2, 64비트 주소의 0x10→0x8B·0x90, IEEE 전용 프레임 거부 |

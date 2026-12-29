@@ -36,6 +36,27 @@ test("offers each schematic board once and keeps a pin map's roles", () => {
   assert.deepEqual(schematicMcus(null, []), []);
 });
 
+test("connects the GPS and LoRa ports that the pin map names", () => {
+  const wired = (reference, model, role, signals) => ({
+    ...part(reference, model, role),
+    signals,
+  });
+  const parts = (board) => [
+    part("Board", board),
+    wired("a", "GPS", "gps", ["SCL", "SDA"]),
+    wired("b", "Holybro M10 GPS", "gps", ["RX6", "TX6"]),
+    wired("c", "XBee", "radio", ["RX7", "TX7"]),
+    wired("d", "LoRa", "radio", ["RX8", "TX8"]),
+  ];
+  const ports = (board) => {
+    const [offer] = schematicMcus(circuit(parts(board)), []);
+    return [offer.gps_serial, offer.lora_serial];
+  };
+  assert.deepEqual(ports("Teensy 4.1"), [6, 8]);
+  assert.deepEqual(ports("Teensy 4.0"), [6, null]);
+  assert.deepEqual(ports("ESP32"), [null, null]);
+});
+
 test("does not guess which of two boards a pin belongs to", () => {
   const offers = schematicMcus(
     circuit(

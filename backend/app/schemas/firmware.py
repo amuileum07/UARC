@@ -13,6 +13,7 @@ from .common import EngineConfig, Number
 BoardKey = Literal["teensy41", "teensy40", "esp32s3", "esp32", "pico"]
 Pin = Annotated[int, Field(ge=0, le=54)]
 Level = Literal["high", "low"]
+SerialPort = Annotated[int, Field(ge=1, le=8)]
 McuId = Annotated[str, Field(pattern=r"^[0-9a-f]{32}$")]
 
 
@@ -29,16 +30,31 @@ class McuSettings(EngineConfig):
     arm_level: Level = "low"
     launch_pin: Pin | None = None
     launch_level: Level = "high"
+    # Serial modules of the virtual board. The ports are Serial1 to Serial8.
+    gps_serial: SerialPort | None = None
+    gps_baud: Annotated[int, Field(ge=4800, le=921600)] = 115200
+    lora_serial: SerialPort | None = None
+    lora_baud: Literal[1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200] = 9600
+    lora_m0_pin: Pin | None = None
+    lora_m1_pin: Pin | None = None
+    lora_aux_pin: Pin | None = None
     nose_axis: Literal["+x", "-x", "+y", "-y", "+z", "-z"] = "+z"
     earliest_s: Number = -0.5
     latest_s: Number = 2.0
 
+    @property
+    def pins(self) -> list[int]:
+        # One pin may switch the radio's M0 and M1 together.
+        modes = {self.lora_m0_pin, self.lora_m1_pin}
+        pins = [*self.deploy_pins, self.arm_pin, self.launch_pin, self.lora_aux_pin]
+        return [pin for pin in (*pins, *modes) if pin is not None]
+
     @model_validator(mode="after")
     def usable(self):
-        pins = [*self.deploy_pins, self.arm_pin, self.launch_pin]
-        used = [pin for pin in pins if pin is not None]
-        if len(used) != len(set(used)):
+        if len(self.pins) != len(set(self.pins)):
             raise ValueError("같은 핀을 두 번 지정했습니다.")
+        if self.gps_serial is not None and self.gps_serial == self.lora_serial:
+            raise ValueError("GPS와 LoRa를 서로 다른 시리얼 포트에 연결하세요.")
         if self.earliest_s > self.latest_s:
             raise ValueError("허용 시각의 앞뒤가 바뀌었습니다.")
         if not self.name.strip():
@@ -62,6 +78,7 @@ class FirmwareResult(EngineConfig):
     message: str = ""
     cases: list[FirmwareCase] = Field(default_factory=list)
     serial_text: str = ""
+    modules: list[str] = Field(default_factory=list)
 
 
 class Mcu(EngineConfig):

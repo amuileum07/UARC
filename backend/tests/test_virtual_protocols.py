@@ -10,6 +10,7 @@ from unittest.mock import patch
 from app.avionics.libraries import RADIO_DRIVER, LibraryStore
 from app.radio.codec import NAMES
 from app.schemas.libraries import DriverInstall
+from app.schemas.radio import TRANSPARENT
 from app.sensor_presets import PRESETS
 from scripts import check_virtual_protocols as bench
 
@@ -86,10 +87,10 @@ class ProtocolTests(unittest.TestCase):
         links = result["links"]
         expected = set(NAMES) if radio else set(NAMES) - {"lora-sx1262", "lora-sx1276"}
         self.assertEqual({r["kind"] for r in links}, expected)
-        self.assertEqual(len(links), 10 if radio else 8)
+        self.assertEqual(len(links), 11 if radio else 9)
         self.assertEqual(result["packets"], 4 * len(links))
         for r in links:
-            self.assertEqual(r["tx_statuses"], 0 if r["kind"] == "lora-uart" else 4)
+            self.assertEqual(r["tx_statuses"], 0 if r["kind"] in TRANSPARENT else 4)
             self.assertTrue(r["first_frame_hex"]["rx"])
         self.assertEqual(
             {

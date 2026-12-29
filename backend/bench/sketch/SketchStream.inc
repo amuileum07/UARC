@@ -1,29 +1,28 @@
-  // Members of Stream. Nothing arrives later within one call, so no read waits.
-  void setTimeout(uint32_t) {}
+  // Members of Stream. Only a port with a module can receive more within a call.
+  uint32_t waitMs = 1000;
+  void setTimeout(uint32_t ms) { waitMs = ms; }
+  virtual int timedRead() { return available() ? read() : -1; }
+  size_t readBytes(uint8_t *dest, size_t count) {
+    size_t i = 0;
+    for (int c; i < count && (c = timedRead()) >= 0;) dest[i++] = uint8_t(c);
+    return i;
+  }
   size_t readBytes(char *dest, size_t count) {
     return readBytes(reinterpret_cast<uint8_t *>(dest), count);
   }
   size_t readBytesUntil(char end, char *dest, size_t count) {
     size_t i = 0;
-    while (i < count && available()) {
-      const int c = read();
-      if (c == end) break;
-      dest[i++] = char(c);
-    }
+    for (int c; i < count && (c = timedRead()) >= 0 && c != end;) dest[i++] = char(c);
     return i;
   }
   String readString() {
     std::string text;
-    while (available()) text += char(read());
+    for (int c; (c = timedRead()) >= 0;) text += char(c);
     return String(text);
   }
   String readStringUntil(char end) {
     std::string text;
-    while (available()) {
-      const int c = read();
-      if (c == end) break;
-      text += char(c);
-    }
+    for (int c; (c = timedRead()) >= 0 && c != end;) text += char(c);
     return String(text);
   }
   double parseFloat() {

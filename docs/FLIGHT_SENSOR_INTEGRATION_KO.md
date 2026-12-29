@@ -16,8 +16,21 @@
 파일은 4 MiB 이하의 UTF-8 또는 CP949 텍스트여야 한다. [KiCad 회로도 형식](https://dev-docs.kicad.org/en/file-formats/sexpr-schematic/)과 [KiCad 회로도 편집기 안내서](https://docs.kicad.org/9.0/en/eeschema/eeschema.html)를 참고했다. 다른 시트나 외부 파일을 따라가지 않는다. 이미지·PDF 변환과 전기적 연결 검사는 지원하지 않는다. 설계에는 파일명, SHA-256, 인식한 부품·신호, 통신 설정과 주의사항을 저장한다.
 
 - IMU 또는 기압계가 한 개로 식별되면 해당 프리셋을 적용한다. 같은 모델의 사용자 수정값, 장착 위치와 시드는 보존한다. 후보가 여러 개이거나 없으면 해당 센서의 기존 설정을 유지한다. 처음 만든 설계라면 빠진 센서를 추가해야 한다.
-- SX1262, SX1276, RYLR998, 규격이 적힌 XBee 3 PRO(IEEE 802.15.4 또는 Zigbee)를 인식한다. LoRa라는 이름과 같은 번호의 TX·RX 쌍만 있으면 투명 UART 9,600 baud로 가정한다. 일반 LoRa 또는 XBee가 하나면 화면에서 방식을 바꾸거나 끌 수 있다. 기본 비행의 모의 통신에 적용되며 명시적인 `--radios` 폴더가 우선한다.
+- SX1262, SX1276, RYLR998, EBYTE E220-900T22S·T22D, 규격이 적힌 XBee 3 PRO(IEEE 802.15.4 또는 Zigbee)를 인식한다. LoRa라는 이름과 같은 번호의 TX·RX 쌍만 있으면 투명 UART 9,600 baud로 가정한다. LoRa와 XBee는 화면에서 각각 방식을 바꾸거나 끌 수 있다. 기본 비행의 모의 통신에 적용되며 명시적인 `--radios` 폴더가 우선한다.
 - 실제 `Netlist_Schematic1_2026-07-21.tel`에서 연결망 61개와 장치 5개를 인식했다. BMP581과 LoRa(TX8·RX8)를 반영해 정상 조건의 모의 수신 31/31을 확인했다. EBIMUV4, GPS, FRAM은 목록에만 표시한다. 이 예제의 MPU-9250은 불러오기 전 설계의 설정이다. LoRa의 실제 프로토콜과 속도도 별도로 확인해야 한다.
+
+## 모듈 목록
+
+회로도가 없어도 **모듈 추가**로 장치를 넣을 수 있다. 직접 추가한 모듈은 회로도를 다시 가져와도 남는다. 새 회로도에 같은 모델이 있으면 회로도의 것으로 바뀐다.
+
+| 모듈 | 제조사 사양 | UARC에서 쓰는 곳 |
+| --- | --- | --- |
+| [Holybro M10 GPS](https://docs.holybro.com/gps-and-rtk-system/m8n-m9n-m10-gps/standard-m10-m9n-m8n-gps/overview) | UART 115200 baud, 5 Hz, 4.7–5.2 V, 200 mA 미만 | [MCU 펌웨어 시험](MCU_FIRMWARE_KO.md#gps와-lora-연결)의 가상 GPS |
+| [EBYTE E220-900T22S](https://www.cdebyte.com/products/E220-900T22S) | UART 9600 baud, 무선 2.4 kbps, 850.125–930.125 MHz(기본 873.125), 22 dBm | 같은 시험의 가상 LoRa, [무선 모의시험](RADIO_TELEMETRY.md) |
+| [TI LM2596](https://www.ti.com/lit/gpn/lm2596) | 입력 4.5–40 V, 출력 최대 3 A. 5 V 출력은 입력 7 V 이상 | 사양만 표시. 전압과 전류는 계산하지 않음 |
+| RYLR998, XBee 3 PRO | [무선 문서](RADIO_TELEMETRY.md) 참고 | 무선 모의시험 |
+
+국내 비면허 대역은 [917–923.5 MHz](https://www.koreascience.or.kr/article/JAKO201712835102601.pdf)다. E220-900T22S의 기본 주파수는 이 대역 밖이므로 채널을 67–73(917.125–923.125 MHz)으로 바꿔야 한다. 출력과 송신 시간 제한은 현행 기술기준에서 확인한다.
 
 ## 지원하는 비행 센서
 

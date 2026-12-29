@@ -5,7 +5,7 @@ import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 
-from app.schemas.radio import LoRaSPI, RadioSettings
+from app.schemas.radio import TRANSPARENT, LoRaSPI, RadioSettings
 
 from .codec import Decoder, Received, Status
 
@@ -101,7 +101,7 @@ def read_events(device, decoder: Decoder, end: float) -> Iterator[Received | Sta
 
 def send_one(device, decoder: Decoder, data: bytes, frame_id: int) -> str:
     _write(device, data)
-    if decoder.config.kind == "lora-uart":
+    if decoder.config.kind in TRANSPARENT:
         return "written"
     # A local radio status is not proof of reception by the ground application.
     for event in read_events(device, decoder, time.monotonic() + 5):

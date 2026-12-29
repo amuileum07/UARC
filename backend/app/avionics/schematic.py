@@ -13,7 +13,7 @@ from pathlib import Path
 from app.design_files import validate_design_file, write_design_file
 from app.schemas import RocketDesign, SensorSuite
 from app.schemas.circuit import BoardPin, Circuit, CircuitPart
-from app.schemas.radio import RADIO_SETTINGS
+from app.schemas.radio import RADIO_SETTINGS, TRANSPARENT
 from app.sensor_presets import PRESETS, sensor_preset
 
 MAX_FILE = 4 * 1024 * 1024
@@ -34,7 +34,21 @@ PIN_ROLES = {
     "arm": re.compile(r"ARM", re.I),
     "launch": re.compile(r"LAUNCH|LIFT_?OFF", re.I),
 }
-RADIOS = {"SX1262": "lora-sx1262", "SX1276": "lora-sx1276", "RYLR998": "lora-rylr998"}
+RADIOS = {
+    "SX1262": "lora-sx1262",
+    "SX1276": "lora-sx1276",
+    "RYLR998": "lora-rylr998",
+    "E220-900T22S": "lora-e220",
+    "E220-900T22D": "lora-e220",
+}
+# Modules without a sensor preset or radio profile, by the keys that name them.
+MODULES = (
+    ("Holybro M10 GPS", "gps", ("HOLYBROM10", "HOLYBROMICROM10", "M10GPS")),
+    ("GPS", "gps", ("GPS", "GNSS")),
+    ("LM2596", "power", ("LM2596",)),
+    ("EBIMU", "other", ("EBIMU",)),
+    ("FRAM", "other", ("FRAM",)),
+)
 SIGNAL = re.compile(r"(?:SDA|SCL|SCK|MISO|MOSI|NSS|CS|RX|TX|UART|DIO|BUSY|INT)\d*$")
 
 
@@ -240,7 +254,7 @@ def _recognize(ref: str, value: str, signals: list[str]):
         model = models[0]
         role = "barometer" if DEVICE_MODELS[model].kind == "barometer" else "imu"
         return role, model, None
-    radios = [model for model in RADIOS if model in text]
+    radios = [model for model in RADIOS if _key(model) in text]
     if len(radios) > 1:
         return "radio", "LoRa", None
     if radios:
@@ -254,9 +268,9 @@ def _recognize(ref: str, value: str, signals: list[str]):
     for model, name in BOARDS.items():
         if model in text:
             return "board", name, None
-    for name in ("EBIMU", "FRAM", "GPS"):
-        if name in text:
-            return "other", name, None
+    for name, role, keys in MODULES:
+        if any(key in text for key in keys):
+            return role, name, None
     return None
 
 
@@ -302,10 +316,10 @@ def read_circuit(path: Path) -> Circuit:
                 settings.update(
                     api=2 if kind.endswith("zigbee") else 1, period_ms=100, link_ms=10
                 )
-            elif kind in ("lora-uart", "lora-rylr998"):
-                settings.update(
-                    period_ms=500, baud=9600 if kind == "lora-uart" else 115200
-                )
+            elif kind == "lora-rylr998":
+                settings.update(period_ms=500, baud=115200)
+            elif kind in TRANSPARENT:
+                settings.update(period_ms=500, baud=9600)
             radios[kind] = RADIO_SETTINGS.validate_python(settings)
             if kind == "lora-uart":
                 notes.append(
@@ -343,9 +357,28 @@ def read_circuit(path: Path) -> Circuit:
     )
 
 
+def keep_added(old: Circuit | None, new: Circuit) -> Circuit:
+    """Carry modules chosen by hand over to a schematic that does not name them."""
+    models = {part.model for part in new.parts}
+    kept = [p for p in old.parts if p.added and p.model not in models] if old else []
+    if not kept:
+        return new
+    references = {part.reference for part in new.parts}
+    if references & {part.reference for part in kept} or len(kept) > 128 - len(
+        new.parts
+    ):
+        raise ValueError("직접 추가한 모듈을 삭제한 뒤 회로도를 다시 가져오세요.")
+    kinds = {RADIOS[p.model] for p in kept if p.model in RADIOS}
+    used = {radio.kind for radio in new.radios}
+    radios = [r for r in old.radios if r.kind in kinds - used]
+    return new.model_copy(
+        update={"parts": [*new.parts, *kept], "radios": [*new.radios, *radios]}
+    )
+
+
 def apply_circuit(design: RocketDesign, circuit: Circuit) -> RocketDesign:
     updated = design.model_copy(deep=True)
-    updated.circuit = circuit
+    updated.circuit = keep_added(design.circuit, circuit)
     sensors = updated.flight.sensors
     values = sensors.model_dump() if sensors else {}
     for role, kinds in (

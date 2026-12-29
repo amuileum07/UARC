@@ -104,7 +104,7 @@ int main(int argc, char **argv) try {
   host.begin(baud);
   peer.begin(baud);
   std::unique_ptr<SerialModem> modem;
-  if (kind == "lora-uart")
+  if (kind == "lora-uart" || kind == "lora-e220")
     modem = std::make_unique<SerialModem>(host, peer);
   else if (kind == "lora-rylr998")
     modem = std::make_unique<Rylr998>(host, peer);

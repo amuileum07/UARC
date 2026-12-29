@@ -1,6 +1,6 @@
 #pragma once
 // Arduino, Teensy and ESP32 names that need no hardware of their own.
-inline HardwareSerial Serial3, Serial4, Serial5, Serial6, Serial7, Serial8;
+inline HardwareSerial Serial3(3), Serial4(4), Serial5(5), Serial6(6), Serial7(7), Serial8(8);
 using usb_serial_class = HardwareSerial;
 using __FlashStringHelper = char;
 using word = uint16_t;

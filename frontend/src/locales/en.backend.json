@@ -413,5 +413,20 @@
   "타이머와 외부 입력 동시 발생": "Timer and external input together",
   "태스크 정지 미감지": "Stopped task not detected",
   "표준 대기나 적용한 기상 자료로 시험하세요.": "Use the standard atmosphere or applied weather data.",
-  "허용 시각의 앞뒤가 바뀌었습니다.": "The allowed times are reversed."
+  "허용 시각의 앞뒤가 바뀌었습니다.": "The allowed times are reversed.",
+  "GPS와 LoRa를 서로 다른 시리얼 포트에 연결하세요.": "Connect the GPS and the LoRa radio to different serial ports.",
+  "이 보드의 시리얼 포트는 Serial{0}까지입니다.": "This board's serial ports go up to Serial{0}.",
+  "직접 추가한 모듈을 삭제한 뒤 회로도를 다시 가져오세요.": "Delete the modules added by hand, then import the schematic again.",
+  "GPS 포트를 열지 않음": "Never opened the GPS port",
+  "GPS 통신 속도 불일치": "GPS baud rate mismatch",
+  "GPS 문장을 읽지 못함": "No GPS sentence read",
+  "LoRa 포트를 열지 않음": "Never opened the LoRa port",
+  "LoRa 통신 속도 불일치": "LoRa baud rate mismatch",
+  "LoRa 모듈이 송신 모드가 아님": "LoRa module not in transmit mode",
+  "LoRa로 보낸 데이터 없음": "No data sent over LoRa",
+  "GPS 문장 {0}개 중 {1}개를 온전히 읽음": "Read {1} of {0} GPS sentences whole",
+  "GPS 수신 버퍼가 넘쳐 {0}바이트를 잃음": "Lost {0} bytes to a full GPS receive buffer",
+  "GPS에 보낸 UBX 설정 명령에는 응답하지 않음": "The virtual GPS does not answer UBX configuration commands",
+  "LoRa로 {0}바이트를 {1}번에 나눠 보냄": "Sent {0} bytes over LoRa in {1} packets",
+  "LoRa 무선 속도보다 많이 보내 {0}바이트를 잃음": "Lost {0} bytes by sending more than the LoRa air rate carries"
 }

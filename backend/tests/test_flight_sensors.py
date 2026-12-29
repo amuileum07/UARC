@@ -17,7 +17,7 @@ from app.avionics.probes import exchange
 from app.avionics.schematic import apply_circuit, read_circuit
 from app.bridge import DesktopBridge
 from app.design_files import validate_design_file
-from app.schemas import SensorSuite
+from app.schemas import Circuit, SensorSuite
 
 EXAMPLES = Path(__file__).resolve().parents[2] / "examples"
 
@@ -123,6 +123,43 @@ $END
         self.assertEqual(circuit.parts[0].role, "other")
         self.assertEqual(len(circuit.notes), 3)
         self.assertFalse(circuit.radios)
+
+    def test_names_the_gps_radio_and_converter_and_keeps_added_modules(self):
+        rows = "Board (Teensy 4.1),Net,Module,Pin\n"
+        c = self.parse(
+            "modules.csv",
+            rows + "D25,RX6,Holybro M10 GPS,1\nD24,TX6,Holybro M10 GPS,2\n"
+            "D34,RX8,EBYTE E220-900T22S,1\nD35,TX8,EBYTE E220-900T22S,2\n"
+            "VIN,5V,LM2596S-ADJ,1\n",
+        )
+        self.assertEqual(
+            [(p.model, p.role) for p in c.parts[1:]],
+            [
+                ("Holybro M10 GPS", "gps"),
+                ("E220-900T22S", "radio"),
+                ("LM2596", "power"),
+            ],
+        )
+        self.assertEqual(c.parts[1].signals, ["RX6", "TX6"])
+        self.assertEqual([r.kind for r in c.radios], ["lora-e220"])
+        self.assertEqual((c.radios[0].baud, c.notes), (9600, []))
+
+        added = [p.model_copy(update={"added": True}) for p in c.parts[2:]]
+        self.design.circuit = Circuit(
+            filename="modules", format="manual", net_count=0, parts=added,
+            radios=c.radios, notes=[],
+        )  # fmt: skip
+        saved = validate_design_file(self.design.model_dump_json())
+        self.assertEqual(saved.circuit, self.design.circuit)
+        plain = self.parse("plain.csv", rows + "D18,SDA,LM2596,1\n")
+        merged = apply_circuit(self.design, plain).circuit
+        self.assertEqual(
+            [(p.model, p.added) for p in merged.parts],
+            [("Teensy 4.1", False), ("LM2596", False), ("E220-900T22S", True)],
+        )
+        self.assertEqual([r.kind for r in merged.radios], ["lora-e220"])
+        with self.assertRaises(ValueError):
+            Circuit.model_validate({**merged.model_dump(), "sha256": None})
 
     def test_reject_bad_files_and_conflicting_imu(self):
         for name, data in (

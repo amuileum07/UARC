@@ -83,20 +83,21 @@ export type CadSolid = {
 
 export type Circuit = {
   filename: string;
-  sha256: string;
-  format: "tel" | "kicad_sch" | "net" | "xml" | "csv";
+  sha256?: string | null;
+  format: "tel" | "kicad_sch" | "net" | "xml" | "csv" | "manual";
   net_count: number;
   parts: Array<CircuitPart>;
   board_pins?: Array<BoardPin>;
-  radios: Array<LoRaSPI | LoRaUART | XBee>;
+  radios: Array<LoRaSPI | LoRaUART | LoRaE220 | XBee>;
   notes: Array<string>;
 };
 
 export type CircuitPart = {
   reference: string;
   model: string;
-  role: "barometer" | "imu" | "radio" | "board" | "other";
+  role: "barometer" | "imu" | "radio" | "gps" | "power" | "board" | "other";
   signals: Array<string>;
+  added?: boolean;
 };
 
 export type ComponentDrag = {
@@ -317,6 +318,7 @@ export type FirmwareResult = {
   message?: string;
   cases?: Array<FirmwareCase>;
   serial_text?: string;
+  modules?: Array<string>;
 };
 
 export type FlightCalibration = {
@@ -564,6 +566,16 @@ export type LiquidMotorConfig = {
   center_of_dry_mass_position: number;
 };
 
+export type LoRaE220 = {
+  period_ms?: number;
+  baud?: 1200 | 2400 | 4800 | 9600 | 19200 | 38400 | 57600 | 115200;
+  loss_probability?: number;
+  seed?: number;
+  link_ms?: number;
+  kind: "lora-e220";
+  air_rate_bps?: 2400 | 4800 | 9600 | 19200 | 38400 | 62500;
+};
+
 export type LoRaSPI = {
   period_ms?: number;
   baud?: number;
@@ -674,6 +686,13 @@ export type McuSettings = {
   arm_level?: "high" | "low";
   launch_pin?: number | null;
   launch_level?: "high" | "low";
+  gps_serial?: number | null;
+  gps_baud?: number;
+  lora_serial?: number | null;
+  lora_baud?: 1200 | 2400 | 4800 | 9600 | 19200 | 38400 | 57600 | 115200;
+  lora_m0_pin?: number | null;
+  lora_m1_pin?: number | null;
+  lora_aux_pin?: number | null;
   nose_axis?: "+x" | "-x" | "+y" | "-y" | "+z" | "-z";
   earliest_s?: number;
   latest_s?: number;
