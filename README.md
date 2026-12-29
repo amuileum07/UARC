@@ -222,8 +222,9 @@ physical envelopes. Full equations, comparison tables and raw audit data are in
   apogee error of −4.5% (range −18.5% to +14.4%) and a mean absolute percentage
   error of 8.3%. The 5th–95th percentile intervals covered 10 of 11
   height estimates after conversion from altimeter readings. The input spreads
-  were chosen after seeing these errors. Landing misses ranged from 191 to
-  2,100 m on three flights. Do not use these predictions alone to set a safety zone.
+  were chosen after seeing these errors. The [recovery audit](./docs/RECOVERY_VALIDATION_KO.md)
+  compares two inferred touchdowns and two incomplete tracks separately.
+  Do not use these predictions alone to set a safety zone.
 - **Detailed subsonic model (`subsonic_v2`, Mach 0–0.7):** adds fin
   edges, fin–body interference and launch guides. Four Estes flight-test
   variants are matched within −14 to +23% on Cd (`subsonic_v1`: −51 to −4%).

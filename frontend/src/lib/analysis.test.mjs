@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { landingPlot, toggleSensor } from "./analysis.ts";
-import { editDesign } from "./edit.ts";
+import { editDesign, placeLaunchSite } from "./edit.ts";
 import { fieldUnit } from "./forms.ts";
 
 test("sensor edits preserve other instruments and clear the last recorder", () => {
@@ -34,6 +34,28 @@ test("sensor edits preserve other instruments and clear the last recorder", () =
   assert.equal(fieldUnit("parachute_delay_std_s"), "s");
 });
 
+test("a pad observation expires when changing launch site or time", () => {
+  const base = {
+    environment: {
+      latitude: 35,
+      longitude: 129,
+      datum: "WGS84",
+      pad_wind: { east_m_s: 1, north_m_s: 0 },
+    },
+  };
+  assert.equal(placeLaunchSite(base, 36, 129).environment.pad_wind, null);
+  assert.equal(
+    editDesign(base, ["environment", "date"], "2026-12-12").environment
+      .pad_wind,
+    null,
+  );
+  assert.equal(
+    editDesign(base, ["environment", "pad_wind", "north_m_s"], 2).environment
+      .pad_wind.north_m_s,
+    2,
+  );
+});
+
 test("landing plot excludes missing events and keeps equal east/north scales", () => {
   const missing = { trial: 1, impact_x_m: null, impact_y_m: null };
   assert.equal(landingPlot([missing]), null);
@@ -50,4 +72,39 @@ test("landing plot excludes missing events and keeps equal east/north scales", (
   const [a, b] = points;
   assert.ok(a.px < b.px && a.py > b.py);
   assert.equal(b.px - a.px, a.py - b.py);
+});
+
+test("joint landing circles and observed positions use one scale", () => {
+  const region = {
+    center_m: [30, 40],
+    count: 20,
+    radius50_m: 2,
+    radius90_m: 5,
+    radius95_m: 9,
+  };
+  const points = [
+    { trial: 1, impact_x_m: 30, impact_y_m: 40 },
+    { trial: 2, impact_x_m: 40, impact_y_m: 50 },
+  ];
+  const plot = landingPlot(points, region, [33, 44]);
+  assert.deepEqual(
+    plot.rings.map((r) => r.inside),
+    [false, true, true],
+  );
+  assert.ok(
+    Math.abs(
+      Math.hypot(
+        plot.observed.px - plot.rings[1].px,
+        plot.observed.py - plot.rings[1].py,
+      ) - plot.rings[1].radius,
+    ) < 1e-8,
+  );
+  assert.equal(landingPlot(points, region).rings[0].inside, null);
+  assert.equal(
+    landingPlot(points, region, [3000, -3000]).observed.px <= 285,
+    true,
+  );
+  assert.equal(fieldUnit("wind_transition_m"), "m");
+  assert.equal(fieldUnit("upper_wind_std_m_s"), "m/s");
+  assert.equal(fieldUnit("change_duration_s"), "s");
 });

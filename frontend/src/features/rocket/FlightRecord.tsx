@@ -62,7 +62,12 @@ export function FlightRecordImport() {
         <summary>{t("비행 기록 CSV 열 보기")}</summary>
         <p className="muted">
           {t(
-            "time_s와 altitude_m 열이 필요합니다. 피트 기록은 altitude_ft를 쓰세요. 다른 열은 무시합니다. 고도는 발사대에서 0으로 맞춘 기압고도계 값이며, 발사 전부터 최고점을 지난 뒤까지 넣으세요.",
+            "선택 열 chute_signal과 chute_open에는 각각 신호와 완전 전개 시점에 낙하산 이름을 한 번씩 적으세요. descent_mass_kg에는 하강 질량을 넣을 수 있습니다.",
+          )}
+        </p>
+        <p className="muted">
+          {t(
+            "time_s와 altitude_m 또는 altitude_ft에 발사 전부터의 시각과 발사대 기준 기압고도를 넣으세요. 하강 기록에는 east_m, north_m 또는 latitude_deg, longitude_deg를 추가할 수 있습니다. 위경도는 첫 유효 위치를 발사점으로 씁니다. GPS가 끊긴 행은 두 칸 모두 비우세요.",
           )}
         </p>
       </details>

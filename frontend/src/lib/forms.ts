@@ -193,6 +193,15 @@ export const fieldLabels: Record<string, string> = {
   samples: "반복 횟수 (2~500)",
   seed: "난수 시드",
   wind_east_std_m_s: "동쪽 풍속 표준편차",
+  wind_transition_m: "바람 전환 높이",
+  upper_wind_std_m_s: "상층 풍속 표준편차",
+  independent_parachutes: "낙하산별 독립 표본",
+  blend_height_m: "관측 보정 높이",
+  change_east_m_s: "하강 중 동쪽 풍속 변화량",
+  change_north_m_s: "하강 중 북쪽 풍속 변화량",
+  change_duration_s: "풍속 변화 시간",
+  east_m_s: "관측 풍속 동쪽 성분",
+  north_m_s: "관측 풍속 북쪽 성분",
   wind_north_std_m_s: "북쪽 풍속 표준편차",
   mass_std_pct: "기체 질량 표준편차",
   drag_std_pct: "항력 계수 표준편차",
@@ -250,6 +259,7 @@ export const fieldLabels: Record<string, string> = {
   ensemble_member: "앙상블 멤버 번호",
 };
 export function fieldUnit(key: string) {
+  if (key === "change_duration_s") return "s";
   if (key.endsWith("_std_pct")) return "%";
   if (key.endsWith("_std_deg")) return "°";
   if (key.endsWith("_std_s") && !key.endsWith("_m_s")) return "s";
@@ -258,7 +268,8 @@ export function fieldUnit(key: string) {
   if (key === "noise" || key === "pressure" || key === "reference_pressure")
     return "Pa";
   if (key === "temperature") return "K";
-  if (key.startsWith("wind_")) return "m/s";
+  if (key === "wind_transition_m" || key === "blend_height_m") return "m";
+  if (key.startsWith("wind_") || key.endsWith("_m_s")) return "m/s";
   if (key === "thrust_source") return "N";
   if (key === "density" || key.endsWith("_density")) return "kg/m³";
   if (key === "sampling_rate") return "Hz";

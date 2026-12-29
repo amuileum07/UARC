@@ -142,6 +142,41 @@ export function WeatherEditor() {
       {!["online", "standard_atmosphere", "custom_atmosphere"].includes(
         mode,
       ) && <ExternalAtmosphereFields />}
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={!!env.pad_wind}
+          onChange={(event) =>
+            w.edit(
+              ["environment", "pad_wind"],
+              event.target.checked
+                ? { east_m_s: 0, north_m_s: 0, blend_height_m: 200 }
+                : null,
+            )
+          }
+        />
+        {t("발사장 실측 바람 적용")}
+      </label>
+      {env.pad_wind && (
+        <fieldset>
+          <legend>{t("발사대 부근 풍속")}</legend>
+          <p className="muted">
+            {t(
+              "변화량은 첫 낙하산이 완전히 펴진 뒤 설정 시간 동안 선형으로 더한 다음 유지합니다. 변화가 없으면 0을 쓰세요.",
+            )}
+          </p>
+          <ConfigFields
+            object={env.pad_wind}
+            schemaName="PadWind"
+            path={["environment", "pad_wind"]}
+          />
+          <p className="muted">
+            {t(
+              "동쪽과 북쪽으로 부는 바람이 양수입니다. 발사대에서 관측값에 맞추고 보정 높이까지 차이를 선형으로 줄입니다. 장소나 시각을 바꾸면 관측값을 다시 확인하세요.",
+            )}
+          </p>
+        </fieldset>
+      )}
       <h3>{t("온라인 기상 가져오기")}</h3>
       <label className="field">
         {t("자료원")}

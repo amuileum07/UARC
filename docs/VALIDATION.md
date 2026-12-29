@@ -59,16 +59,16 @@ time as the only parachute trigger. An earlier version of this section gave 4.8 
 to 0.8 s late: it read the Juno III log in feet although it is in metres, and took one
 corrupt last row as the apogee. The apogee errors do not use that log and did not change.
 
-**Landing.** Only three flights have a usable satellite track and weather:
-
-| Rocket | Real drift, m | Distance from UARC landing, m | Last fix / predicted landing, s |
-| --- | ---: | ---: | ---: |
-| Genesis | 409 | 191 | 178 / 171 |
-| Halcyon | 7675 | 2100 | 609 / 464 |
-| Juno III | 1471 | 937 | 148 / 143 |
-
-The miss ranges from 0.2 to 2.1 km, so landing predictions are not verified well enough
-to set a safety zone by themselves. Parachute drag areas are the teams' estimates.
+**Recovery.** The [recovery audit](validation/recovery_audit.json) separates
+inferred touchdown from truncated tracks. Earlier figures of 2,100 m for Halcyon
+and 937 m for Juno III compared airborne fixes with simulated touchdown. Both
+tracks end in descent. Their new scores compare horizontal positions at the
+last common height. Genesis has an inferred touchdown about 191 m from the
+nominal simulation. A separate Prometheus run uses an archived sounding instead
+of the still-air approximation used for its climb. The ground station sensitivity,
+prefix-only replay and joint coverage checks are in the
+[recovery report](RECOVERY_VALIDATION_KO.md). Two inferred touchdowns cannot
+establish the coverage of a predicted landing region.
 
 **Not covered.** Static margin has no flight measurement here. Air brakes (Camoes), a
 liquid engine without a thrust time base (Hedy) and rockets without a log (Valetudo,

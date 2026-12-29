@@ -43,6 +43,18 @@ class LocationResult(EngineConfig):
     category: Annotated[str, Field(max_length=128)] = ""
 
 
+class PadWind(EngineConfig):
+    """Optional local observation. Corrections fade to zero above the pad."""
+
+    east_m_s: Number
+    north_m_s: Number
+    blend_height_m: Positive = 200.0
+    # Optional scenario, changing linearly after the first canopy opens.
+    change_east_m_s: Number = 0.0
+    change_north_m_s: Number = 0.0
+    change_duration_s: Positive = 60.0
+
+
 class EnvironmentConfig(EngineConfig):
     latitude: Annotated[Number, Field(ge=-90, le=90)]
     longitude: Annotated[Number, Field(ge=-180, le=180)]
@@ -64,6 +76,7 @@ class EnvironmentConfig(EngineConfig):
     temperature: PositiveCurve | None = None
     wind_u: Curve = 0.0
     wind_v: Curve = 0.0
+    pad_wind: PadWind | None = Field(default=None, exclude_if=lambda v: v is None)
     atmosphere_type: (
         Literal[
             "standard_atmosphere",

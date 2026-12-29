@@ -129,6 +129,13 @@ export function editDesign(
     updated.environment.geoid_undulation_m = null;
   }
   if (path[0] === "environment") {
+    if (
+      ["date", "timezone", "latitude", "longitude", "datum"].includes(key) &&
+      previous !== value &&
+      updated.environment.pad_wind
+    ) {
+      updated.environment.pad_wind = null;
+    }
     if (updated.environment.elevation_mode === "terrain")
       updated.environment =
         alignLaunchElevation(updated.environment) || updated.environment;
@@ -168,6 +175,7 @@ export function placeLaunchSite(
       terrain: null,
       terrain_mode: "flat",
       geoid_undulation_m: null,
+      ...(design.environment.pad_wind ? { pad_wind: null } : {}),
     }),
   };
 }

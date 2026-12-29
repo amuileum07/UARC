@@ -1,5 +1,10 @@
 import { t } from "./i18n.ts";
-import type { MonteCarloTrial, SensorSuite, SensorSummary } from "./types";
+import type {
+  LandingRegion,
+  MonteCarloTrial,
+  SensorSuite,
+  SensorSummary,
+} from "./types";
 
 export const sensorOptions = [
   { kind: "barometer", label: "기압계", unit: "Pa", rate: 25 },
@@ -22,7 +27,11 @@ export function toggleSensor(
   return sensorOptions.some((option) => next[option.kind]) ? next : null;
 }
 
-export function landingPlot(trials: MonteCarloTrial[]) {
+export function landingPlot(
+  trials: MonteCarloTrial[],
+  region?: LandingRegion | null,
+  observed?: [number, number] | null,
+) {
   const points = trials.flatMap(({ trial, impact_x_m: x, impact_y_m: y }) =>
     typeof x !== "number" ||
     typeof y !== "number" ||
@@ -34,6 +43,15 @@ export function landingPlot(trials: MonteCarloTrial[]) {
   if (!points.length) return null;
   const xs = points.map(({ x }) => x);
   const ys = points.map(({ y }) => y);
+  if (region) {
+    const [x, y] = region.center_m;
+    xs.push(x - region.radius95_m, x + region.radius95_m);
+    ys.push(y - region.radius95_m, y + region.radius95_m);
+  }
+  if (observed) {
+    xs.push(observed[0]);
+    ys.push(observed[1]);
+  }
   const cx = (Math.max(...xs) + Math.min(...xs)) / 2;
   const cy = (Math.max(...ys) + Math.min(...ys)) / 2;
   // A metre has the same length on both axes, including for a single impact.
@@ -42,15 +60,35 @@ export function landingPlot(trials: MonteCarloTrial[]) {
     (Math.max(...ys) - Math.min(...ys)) / 130,
     0.001,
   );
+  const project = ([x, y]: [number, number]) => ({
+    px: 175 + (x - cx) / metresPerPixel,
+    py: 90 - (y - cy) / metresPerPixel,
+  });
   return {
+    observed: observed ? project(observed) : null,
+    rings: region
+      ? [region.radius50_m, region.radius90_m, region.radius95_m].map(
+          (radius, i) => ({
+            ...project(region.center_m),
+            radius: radius / metresPerPixel,
+            metres: radius,
+            percent: [50, 90, 95][i],
+            inside: observed
+              ? Math.hypot(
+                  observed[0] - region.center_m[0],
+                  observed[1] - region.center_m[1],
+                ) <= radius
+              : null,
+          }),
+        )
+      : [],
     west: cx - 110 * metresPerPixel,
     east: cx + 110 * metresPerPixel,
     south: cy - 75 * metresPerPixel,
     north: cy + 75 * metresPerPixel,
     points: points.map((point) => ({
       ...point,
-      px: 175 + (point.x - cx) / metresPerPixel,
-      py: 90 - (point.y - cy) / metresPerPixel,
+      ...project([point.x, point.y]),
     })),
   };
 }

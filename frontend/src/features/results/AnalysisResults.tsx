@@ -5,6 +5,7 @@ import { desktopApi } from "../../lib/bridge";
 import type { FlightSummary, MonteCarloReport } from "../../lib/types";
 import { useWorkspaceActions } from "../../workspace";
 import { FlightFitResults } from "./FlightFit";
+import { RecoveryResults } from "./RecoveryResults";
 
 const metrics = [
   ["apogee_agl_m", "최고점 AGL"],
@@ -13,8 +14,14 @@ const metrics = [
   ["impact_distance_m", "발사점부터 거리"],
 ] as const;
 
-function Dispersion({ report }: { report: MonteCarloReport }) {
-  const plot = landingPlot(report.trials);
+function Dispersion({
+  report,
+  observed,
+}: {
+  report: MonteCarloReport;
+  observed?: [number, number] | null;
+}) {
+  const plot = landingPlot(report.trials, report.landing_region, observed);
   return (
     <>
       <div className="dispersion">
@@ -92,6 +99,22 @@ function Dispersion({ report }: { report: MonteCarloReport }) {
             <text x="175" y="198" textAnchor="middle">
               {t("동쪽 (m)")}
             </text>
+            {plot.rings.map(({ px, py, radius, percent }) => (
+              <circle
+                key={percent}
+                cx={px}
+                cy={py}
+                r={radius}
+                style={{
+                  fill: "none",
+                  stroke: "currentColor",
+                  strokeWidth: 1,
+                  strokeDasharray:
+                    percent === 95 ? "2 3" : percent === 90 ? "7 3" : undefined,
+                  opacity: 0.7,
+                }}
+              />
+            ))}
             {plot.points.map(({ trial, x, y, px, py }) => (
               <circle key={trial} cx={px} cy={py} r="3" opacity="0.7">
                 <title>
@@ -104,9 +127,36 @@ function Dispersion({ report }: { report: MonteCarloReport }) {
                 </title>
               </circle>
             ))}
+            {plot.observed && (
+              <path
+                d={`M${plot.observed.px - 5} ${plot.observed.py - 5}l10 10m0 -10l-10 10`}
+                stroke="currentColor"
+                strokeWidth="2.5"
+              >
+                <title>{t("기록상 착륙점")}</title>
+              </path>
+            )}
           </svg>
         )}
       </div>
+      {!!plot?.rings.length && (
+        <>
+          <p>
+            {t("착륙 표본의 좌표별 중앙값 기준 반경")} ·{" "}
+            {plot.rings
+              .map(
+                (r) =>
+                  `${r.percent}% ${r.metres.toFixed(1)} m${r.inside == null ? "" : r.inside ? t(" (포함)") : t(" (미포함)")}`,
+              )
+              .join(" · ")}
+          </p>
+          <p className="caption">
+            {t(
+              "원은 계산 표본의 분포입니다. ×는 정지가 관측된 경우의 추정 착륙점입니다. 실제 포함 확률은 별도 비행으로 검증해야 합니다.",
+            )}
+          </p>
+        </>
+      )}
       <p className="caption">
         {t(
           "기준 비행은 통계에서 제외합니다. 5%와 95%는 각 항목의 백분위수입니다. 최고점 또는 착륙에 도달하지 않은 비행은 해당 항목에서 제외합니다.",
@@ -138,6 +188,12 @@ export const AnalysisResults = memo(function AnalysisResults({
   return (
     <>
       {fit && <FlightFitResults fit={fit} />}
+      {summary.recovery && (
+        <RecoveryResults
+          report={summary.recovery}
+          recordDigest={fit?.calibration.sha256}
+        />
+      )}
       {report && (
         <section>
           <div className="panel-toolbar">
@@ -147,7 +203,14 @@ export const AnalysisResults = memo(function AnalysisResults({
               {t("표본별 CSV 내보내기")}
             </button>
           </div>
-          <Dispersion report={report} />
+          <Dispersion
+            report={report}
+            observed={
+              summary.recovery?.status === "touchdown_inferred"
+                ? summary.recovery.target_xy_m
+                : null
+            }
+          />
         </section>
       )}
       {devices && devices.length > 0 && (
