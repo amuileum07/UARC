@@ -308,7 +308,7 @@ test("actual Cesium provider exposes interpolated terrain to the globe and joins
     ) < 0.0001,
   );
 });
-test("map framing faces north with a steep 3D view, correct range, and unlocked navigation", () => {
+test("site and 2D framing retain north-up views, range and free navigation", () => {
   const calls = [];
   const viewer = {
     camera: {
@@ -331,11 +331,13 @@ test("map framing faces north with a steep 3D view, correct range, and unlocked 
   assert.equal(calls[3].offset.pitch, -Math.PI / 2);
   assert.equal(calls[3].offset.heading, 0);
   assert.equal(calls[3].offset.range, 750 * 2.8);
-  frameMap(viewer, "3D", points, 30);
+  frameMap(viewer, "2D", points, "trajectory");
+  assert.equal(calls[6].offset.heading, 0);
+  assert.equal(calls[6].offset.pitch, -Math.PI / 2);
   assert.equal(calls[6].sphere.radius, 30);
   assert.equal(calls[6].offset.range, 30 * 2.8);
   viewer.scene.canvas.clientWidth = 250;
-  frameMap(viewer, "3D", points, 30);
+  frameMap(viewer, "2D", points, "trajectory");
   assert.equal(calls[9].offset.range, 30 * 2.8 * 2);
   const seabed = [Cesium.Cartesian3.fromDegrees(0, 0, -4931)];
   frameMap(viewer, "3D", seabed);
@@ -343,6 +345,95 @@ test("map framing faces north with a steep 3D view, correct range, and unlocked 
     -4931 + calls[12].offset.range * -Math.sin(calls[12].offset.pitch) >=
       750 - 0.0001,
   );
+});
+
+// Exercise Cesium's camera and perspective division without a WebGL context.
+function projectFlight(path, width, height) {
+  const scene = {
+    canvas: { clientWidth: width, clientHeight: height },
+    drawingBufferWidth: width,
+    drawingBufferHeight: height,
+    mapProjection: new Cesium.GeographicProjection(),
+    screenSpaceCameraController: {},
+    requestRender() {},
+  };
+  const camera = new Cesium.Camera(scene);
+  const site = Cesium.Transforms.eastNorthUpToFixedFrame(
+    Cesium.Cartesian3.fromDegrees(129.3, 35.55, 120),
+  );
+  const points = path.map(([east, north, height]) =>
+    Cesium.Matrix4.multiplyByPoint(
+      site,
+      new Cesium.Cartesian3(east, north, height),
+      new Cesium.Cartesian3(),
+    ),
+  );
+  frameMap({ scene, camera }, "3D", points, "trajectory");
+  assert.deepEqual(camera.transform, Cesium.Matrix4.IDENTITY);
+  const matrix = Cesium.Matrix4.multiply(
+    camera.frustum.projectionMatrix,
+    camera.viewMatrix,
+    new Cesium.Matrix4(),
+  );
+  return points.map(({ x, y, z }) => {
+    const clip = Cesium.Matrix4.multiplyByVector(
+      matrix,
+      new Cesium.Cartesian4(x, y, z, 1),
+      new Cesium.Cartesian4(),
+    );
+    assert.ok(clip.w > 0);
+    const point = { x: clip.x / clip.w, y: clip.y / clip.w };
+    assert.ok(Math.abs(point.x) < 0.8 && Math.abs(point.y) < 0.8);
+    return point;
+  });
+}
+
+test("3D results show the flight side-on for any direction of travel", () => {
+  for (const [east, north] of [
+    [0, 16],
+    [0, -16],
+    [16, 0],
+    [-16, 0],
+    [-12, 12],
+  ]) {
+    const [launch, peak, landing] = projectFlight(
+      [
+        [0, 0, 0],
+        [east / 3, north / 3, 59],
+        [east, north, 0],
+      ],
+      780,
+      520,
+    );
+    assert.ok(landing.x - launch.x > 0.2);
+    assert.ok(Math.abs(launch.y - landing.y) < 0.001);
+    assert.ok(peak.y - launch.y > 1);
+  }
+});
+
+test("3D framing keeps a vertical flight in a wide panel and a return flight in a narrow panel", () => {
+  const [start, top] = projectFlight(
+    [
+      [0, 0, 0],
+      [0, 0, 900],
+    ],
+    1200,
+    240,
+  );
+  assert.ok(top.y - start.y > 1);
+  assert.ok(Math.abs(start.x - top.x) < 0.001);
+  const [launch, farthest, , landing] = projectFlight(
+    [
+      [0, 0, 0],
+      [0, 1000, 400],
+      [100, 300, 250],
+      [0, 0, 0],
+    ],
+    300,
+    900,
+  );
+  assert.ok(farthest.x - launch.x > 1);
+  assert.deepEqual(launch, landing);
 });
 
 test("editing geometry or weather preserves unchanged terrain identity without mutating previous designs", () => {

@@ -156,29 +156,87 @@ export function terrainProvider(
   });
 }
 
+function trajectoryView(
+  points: Cesium.Cartesian3[],
+  sphere: Cesium.BoundingSphere,
+  projection: Cesium.Matrix4,
+) {
+  // Cesium applies heading and pitch in the east-north-up frame of the target.
+  const toLocal = Cesium.Matrix4.inverseTransformation(
+    Cesium.Transforms.eastNorthUpToFixedFrame(sphere.center),
+    new Cesium.Matrix4(),
+  );
+  const path = points.map((point) =>
+    Cesium.Matrix4.multiplyByPoint(toLocal, point, new Cesium.Cartesian3()),
+  );
+
+  // Put the largest excursion from launch to the right, even on a return trip.
+  let heading = 0;
+  let maxDrift = 0.01; // Ignore sub-centimetre noise on vertical flights.
+  for (const point of path) {
+    const east = point.x - path[0].x;
+    const north = point.y - path[0].y;
+    const drift = Math.hypot(east, north);
+    if (drift > maxDrift) {
+      maxDrift = drift;
+      heading = Math.atan2(-north, east);
+    }
+  }
+
+  const pitch = Cesium.Math.toRadians(-32);
+  const sinH = Math.sin(heading),
+    cosH = Math.cos(heading);
+  const sinP = Math.sin(pitch),
+    cosP = Math.cos(pitch);
+  // The projection diagonal scales right/up by the horizontal/vertical field of view.
+  // Allow 12% margin at each edge for the markers and labels.
+  const scaleX = projection[0] / 0.76;
+  const scaleY = projection[5] / 0.76;
+  let range = sphere.radius;
+  for (const { x, y, z } of path) {
+    const right = x * cosH - y * sinH;
+    const along = x * sinH + y * cosH;
+    const up = z * cosP - along * sinP;
+    const depth = along * cosP + z * sinP;
+    range = Math.max(
+      range,
+      Math.abs(right) * scaleX - depth,
+      Math.abs(up) * scaleY - depth,
+    );
+  }
+  return new Cesium.HeadingPitchRange(heading, pitch, range);
+}
+
 export function frameMap(
   viewer: Cesium.Viewer,
   mode: "2D" | "3D",
   points: Cesium.Cartesian3[],
-  minimumRadius = 750,
+  target: "site" | "trajectory" = "site",
 ) {
   const sphere = Cesium.BoundingSphere.fromPoints(points);
-  sphere.radius = Math.max(sphere.radius, minimumRadius);
+  sphere.radius = Math.max(sphere.radius, target === "trajectory" ? 30 : 750);
   const canvas = viewer.scene.canvas;
-  const pitch = mode === "3D" ? Cesium.Math.toRadians(-65) : -Math.PI / 2;
+  const { frustum } = viewer.camera;
+  const offset =
+    mode === "3D" &&
+    target === "trajectory" &&
+    frustum instanceof Cesium.PerspectiveFrustum
+      ? trajectoryView(points, sphere, frustum.projectionMatrix)
+      : new Cesium.HeadingPitchRange(
+          0,
+          mode === "3D" ? Cesium.Math.toRadians(-65) : -Math.PI / 2,
+          sphere.radius *
+            2.8 *
+            Math.max(1, canvas.clientHeight / Math.max(1, canvas.clientWidth)),
+        );
   const height = Cesium.Cartographic.fromCartesian(sphere.center)?.height ?? 0;
   // Before bathymetry loads, camera collision uses the zero-height ellipsoid.
   // Start above it so loading cannot push the camera away from its framed view.
-  const range = Math.max(
-    sphere.radius *
-      2.8 *
-      Math.max(1, canvas.clientHeight / Math.max(1, canvas.clientWidth)),
-    (sphere.radius - height) / -Math.sin(pitch),
+  offset.range = Math.max(
+    offset.range,
+    (sphere.radius - height) / -Math.sin(offset.pitch),
   );
-  viewer.camera.viewBoundingSphere(
-    sphere,
-    new Cesium.HeadingPitchRange(0, pitch, range),
-  );
+  viewer.camera.viewBoundingSphere(sphere, offset);
   // Restore free camera navigation after framing in the local ENU frame.
   viewer.camera.lookAtTransform(Cesium.Matrix4.IDENTITY);
   viewer.scene.requestRender();
