@@ -363,7 +363,10 @@ int main() {
     uarc::bluetooth.stats.baud = uarc::bluetooth.started;
     add(uarc::bluetooth.stats);
     add(uarc::phone.stats);
-    if (serialLog) std::fputs(uarc::phone.notes.c_str(), serialLog);
+    if (serialLog && !uarc::phone.notes.empty()) {
+      std::fputs(uarc::phone.notes.c_str(), serialLog);
+      std::fflush(serialLog); // The process may end without closing its files.
+    }
     uarc::phone.notes.clear();
     stalled = uarc::watchdog.reported;
 #endif
