@@ -816,8 +816,8 @@ export const en: Record<string, string> = {
   "발사각 표준편차": "Launch angle standard deviation",
   "낙하산 항력 면적 표준편차": "Parachute drag area standard deviation",
   "낙하산 전개 지연 표준편차": "Parachute delay standard deviation",
-  "추력은 연소 시간을 유지한 채 곡선 전체가 커지거나 작아집니다. 발사각 오차는 레일이 설정한 방향에서 두 직각 방향으로 각각 기우는 각도입니다. 낙하산 오차는 한 번의 비행에서 모든 낙하산에 똑같이 적용합니다. 낙하산이 펴지지 않는 고장은 포함하지 않습니다.":
-    "Thrust scales the whole curve and keeps the burn time. The launch angle error tilts the rail from its set direction about each of two perpendicular axes. The parachute errors apply equally to every parachute in one flight. Parachute failure is not included.",
+  "추력은 연소 시간을 유지한 채 곡선 전체가 커지거나 작아집니다. 발사각 오차는 레일이 설정한 방향에서 두 직각 방향으로 각각 기우는 각도입니다. 낙하산 오차는 한 번의 비행에서 모든 낙하산에 똑같이 적용합니다. 낙하산이 펴지지 않는 고장은 점화 회로 계산을 켰을 때만 포함합니다.":
+    "Thrust scales the whole curve and keeps the burn time. The launch angle error tilts the rail from its set direction about each of two perpendicular axes. The parachute errors apply equally to every parachute in one flight. Parachute failure is included only when the ignition circuit calculation is on.",
   "최대 가속도 · 상승 중": "Maximum acceleration · ascent",
   "비행 시간": "Flight time",
   "이 실행은 레일 이탈 속도와 최대 가속도를 저장하기 전 버전의 결과입니다. 동일 입력으로 재실행하면 표시됩니다.":
@@ -1060,6 +1060,40 @@ export const en: Record<string, string> = {
     "{0} · {1} observations · Apogee {2} m · Climb {3} s",
   "비행 기록 CSV 가져오기": "Import flight record CSV",
   "비행 기록 제거": "Remove flight record",
+
+  // features/rocket/IgnitionCircuit.tsx
+  "점화 회로 하나의 계산 결과": "Result for one ignition circuit",
+  "편차가 없어도 필요한 점화 전류에 못 미칩니다. 배터리, 전선, 점화기를 다시 확인하세요.":
+    "The current is below the required value even without any deviation. Check the battery, wire and igniter.",
+  "낙하산 점화 회로": "Parachute ignition circuit",
+  "점화 전류 여유 계산": "Calculate the ignition current margin",
+  "처음 값은 예시입니다. 실제 회로에서 잰 값과 점화기 자료의 권장 점화 전류를 넣으세요. 접촉 저항에는 납땜, 커넥터, 스위치, 기판 저항을 모두 더합니다. 오래되거나 차가운 배터리는 내부 저항이 더 큽니다.":
+    "The starting values are examples. Enter values measured on your circuit and the recommended firing current from the igniter's data. The joint resistance adds up solder joints, connectors, switches and board traces. An old or cold battery has a higher internal resistance.",
+  "낙하산마다 점화기 하나가 있는 회로를 쓰고, 배터리는 함께 쓴다고 가정합니다. 몬테카를로를 켜면 전류가 부족한 비행에서는 그 낙하산이 펴지지 않습니다. 모터 사출이나 예비 회로는 계산하지 않습니다. 결과가 좋아도 실제 회로로 지상 점화 시험을 하세요.":
+    "Each parachute is assumed to have its own circuit with one igniter, and all circuits share one battery. With Monte Carlo on, a parachute stays closed in trials where its current is too low. Motor ejection and backup circuits are not modelled. Test the real circuit on the ground even if the result looks good.",
+  "{0}번 중 0번": "0 of {0}",
+  "{0}번 중 {1}번 ({2}%)": "{1} of {0} ({2}%)",
+  "점화 전류": "Firing current",
+  "점화 전류 하위 5%": "Firing current, 5th percentile",
+  "필요한 전류": "Required current",
+  "전체 저항 (전선)": "Total resistance (wire)",
+  "더 늘어도 되는 저항": "Spare resistance",
+  "점화 중 배터리 전압": "Battery voltage while firing",
+  "전류가 부족한 표본": "Samples with too little current",
+  "배터리 전압": "Battery voltage",
+  "배터리 전압 표준편차": "Battery voltage standard deviation",
+  "배터리 내부 저항": "Battery internal resistance",
+  "점화기까지 전선 길이 (한 방향)": "Wire length to the igniter (one way)",
+  "전선 굵기 (AWG)": "Wire gauge (AWG)",
+  "납땜·커넥터·스위치 저항 합계":
+    "Joint, connector and switch resistance, total",
+  "납땜·커넥터·스위치 저항 표준편차":
+    "Joint, connector and switch resistance standard deviation",
+  "점화기 저항": "Igniter resistance",
+  "점화기 저항 표준편차": "Igniter resistance standard deviation",
+  "필요한 점화 전류": "Required firing current",
+  "{0}회 중 {1}회는 점화 전류가 부족해 낙하산이 펴지지 않았습니다. 이 비행의 착지점도 분포에 들어 있으며 그림에서 빈 원으로 표시합니다.":
+    "In {1} of {0} trials the firing current was too low and a parachute stayed closed. Their landing points are included in the distribution and drawn as open circles.",
 
   // features/rocket/FlightAnalysis.tsx
   "몬테카를로 분석": "Monte Carlo analysis",

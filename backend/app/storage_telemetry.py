@@ -169,7 +169,11 @@ def write_csv_stream(
         writer = csv.DictWriter(stream, fieldnames=list(MonteCarloTrial.model_fields))
         writer.writeheader()
         for trial in report["trials"]:
-            writer.writerow(MonteCarloTrial.model_validate(trial).model_dump())
+            row = MonteCarloTrial.model_validate(trial).model_dump()
+            row["unopened_parachutes"] = " ".join(
+                map(str, row.get("unopened_parachutes", []))
+            )
+            writer.writerow(row)
     elif source == "telemetry":
         data = np.load(directory / "telemetry.npy", mmap_mode="r", allow_pickle=False)
         if data.ndim != 2 or data.shape[1] != len(TELEMETRY_COLUMNS):

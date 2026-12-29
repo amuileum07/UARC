@@ -19,6 +19,7 @@ from app.simulation.engine import (
     sample_flight,
     summarize_flight,
 )
+from app.simulation.ignition import unopened_parachutes
 
 
 def _factor(std_pct: float, normal: float) -> float:
@@ -114,10 +115,19 @@ def run_monte_carlo(
     flight = config.flight.model_copy(update={"sensors": None, "monte_carlo": None})
     base = config.model_copy(update={"flight": flight})
     trials = []
+    unopened: list[list[int]] = [[] for _ in range(settings.samples)]
+    if flight.ignition is not None:
+        unopened = unopened_parachutes(
+            flight.ignition,
+            seed=settings.seed,
+            samples=settings.samples,
+            parachutes=len(config.rocket.parachutes),
+        )
     state = np.random.get_state()
     try:
         for draw in sample_inputs(settings):
             progress(draw.trial, settings.samples)
+            draw.unopened_parachutes = unopened[draw.trial - 1]
             try:
                 trials.append(_run_trial(base, draw))
             except (ArithmeticError, RuntimeError, ValueError) as error:

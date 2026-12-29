@@ -203,6 +203,10 @@ class MonteCarloDraw(EngineConfig):
     rail_side_offset_deg: Number = 0.0
     parachute_drag_factor: Positive = 1.0
     parachute_delay_offset_s: Number = 0.0
+    # Positions in design order, from 1, whose igniter circuit had too little current.
+    unopened_parachutes: list[Annotated[int, Field(ge=1)]] = Field(
+        default_factory=list, exclude_if=lambda v: not v
+    )
 
 
 class MonteCarloTrial(MonteCarloDraw):

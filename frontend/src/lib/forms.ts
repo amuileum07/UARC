@@ -200,6 +200,16 @@ export const fieldLabels: Record<string, string> = {
   rail_angle_std_deg: "발사각 표준편차",
   parachute_drag_std_pct: "낙하산 항력 면적 표준편차",
   parachute_delay_std_s: "낙하산 전개 지연 표준편차",
+  battery_voltage_v: "배터리 전압",
+  battery_voltage_std_v: "배터리 전압 표준편차",
+  battery_resistance_ohm: "배터리 내부 저항",
+  wire_length_m: "점화기까지 전선 길이 (한 방향)",
+  wire_awg: "전선 굵기 (AWG)",
+  connection_resistance_ohm: "납땜·커넥터·스위치 저항 합계",
+  connection_std_pct: "납땜·커넥터·스위치 저항 표준편차",
+  igniter_resistance_ohm: "점화기 저항",
+  igniter_std_pct: "점화기 저항 표준편차",
+  required_current_a: "필요한 점화 전류",
   thrust_source: "추력",
   nozzle_radius: "노즐 반경",
   nozzle_position: "노즐 위치",
@@ -252,6 +262,9 @@ export const fieldLabels: Record<string, string> = {
 export function fieldUnit(key: string) {
   if (key.endsWith("_std_pct")) return "%";
   if (key.endsWith("_std_deg")) return "°";
+  if (key.endsWith("_ohm")) return "Ω";
+  if (/^battery_voltage.*_v$/.test(key)) return "V";
+  if (key.endsWith("_current_a")) return "A";
   if (key.endsWith("_std_s") && !key.endsWith("_m_s")) return "s";
   if (key === "gravity") return "m/s²";
   if (key.includes("inertia")) return "kg·m²";

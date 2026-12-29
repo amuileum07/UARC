@@ -69,6 +69,7 @@ def _solve(directory: Path) -> None:
         sensor_readings,
         summarize_flight,
     )
+    from app.simulation.ignition import ignition_report
     from app.simulation.monte_carlo import run_monte_carlo
     from app.storage import atomic_json, save_result
 
@@ -109,6 +110,8 @@ def _solve(directory: Path) -> None:
             )
             for kind, rows in readings.items()
         ]
+    if config.flight.ignition is not None:
+        summary.ignition = ignition_report(config.flight.ignition)
     solution = flight.solution_array
     del flight, rocket, environment
     if config.flight.record is not None:

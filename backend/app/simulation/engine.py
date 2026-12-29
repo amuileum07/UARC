@@ -467,7 +467,7 @@ def run_simulation(
     environment during/after a run. max_time is simulated time, not a timeout.
     """
     options = config.model_dump(
-        exclude={"max_time_step", "sensors", "monte_carlo", "record"}
+        exclude={"max_time_step", "sensors", "monte_carlo", "record", "ignition"}
     )
     ground = getattr(environment, "uarc_ground", None)
     flight_type = Flight
@@ -700,7 +700,7 @@ def _scale_thrust(config: MotorConfig, factor: float) -> MotorConfig:
 
 
 def sample_parachutes(body: RocketConfig, draw: MonteCarloDraw) -> RocketConfig:
-    """Apply one canopy drag factor and delay to every parachute in a trial."""
+    """Apply one canopy drag factor and delay, and drop canopies that never fired."""
     return body.model_copy(
         update={
             "parachutes": [
@@ -710,7 +710,8 @@ def sample_parachutes(body: RocketConfig, draw: MonteCarloDraw) -> RocketConfig:
                         "lag": max(0.0, parachute.lag + draw.parachute_delay_offset_s),
                     }
                 )
-                for parachute in body.parachutes
+                for position, parachute in enumerate(body.parachutes, 1)
+                if position not in draw.unopened_parachutes
             ]
         }
     )

@@ -23,13 +23,14 @@ export function toggleSensor(
 }
 
 export function landingPlot(trials: MonteCarloTrial[]) {
-  const points = trials.flatMap(({ trial, impact_x_m: x, impact_y_m: y }) =>
-    typeof x !== "number" ||
-    typeof y !== "number" ||
-    !Number.isFinite(x) ||
-    !Number.isFinite(y)
-      ? []
-      : [{ trial, x, y }],
+  const points = trials.flatMap(
+    ({ trial, impact_x_m: x, impact_y_m: y, unopened_parachutes: unopened }) =>
+      typeof x !== "number" ||
+      typeof y !== "number" ||
+      !Number.isFinite(x) ||
+      !Number.isFinite(y)
+        ? []
+        : [{ trial, x, y, unopened: !!unopened?.length }],
   );
   if (!points.length) return null;
   const xs = points.map(({ x }) => x);

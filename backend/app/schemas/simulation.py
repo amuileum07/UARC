@@ -18,6 +18,7 @@ from .analysis import (
 )
 from .common import EngineConfig, NonNegative, Number, Positive, Tolerance
 from .environment import EnvironmentConfig
+from .ignition import IgnitionConfig, IgnitionReport
 from .propulsion import (
     HybridMotorConfig,
     LiquidMotorConfig,
@@ -52,6 +53,9 @@ class FlightConfig(EngineConfig):
         default=None, exclude_if=lambda v: v is None
     )
     record: FlightRecord | None = Field(default=None, exclude_if=lambda v: v is None)
+    ignition: IgnitionConfig | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
 
     @model_validator(mode="after")
     def consistent_flight(self):
@@ -287,6 +291,9 @@ class FlightSummary(EngineConfig):
         default=None, exclude_if=lambda v: v is None
     )
     flight_fit: FlightFit | None = Field(default=None, exclude_if=lambda v: v is None)
+    ignition: IgnitionReport | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
 
 
 class TelemetryResult(EngineConfig):

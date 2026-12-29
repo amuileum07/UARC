@@ -30,7 +30,7 @@ _UARC 0.7.0에서 기본 예제 기체와 무풍 표준대기를 사용했습니
 - 한글·영문 지명 검색, 지도 클릭 또는 좌표 입력으로 발사장을 정합니다. Open-Meteo의 NOAA GFS·ECMWF IFS 예보, 와이오밍대 고층기상 관측 자료, CSV·Excel(`.xlsx`) 파일을 사용할 수 있습니다.
 - AWS 공개 수치표고모델(DEM), 로컬 GeoTIFF·IMG 파일 또는 OpenTopography에서 지형을 불러옵니다. 적용한 지형과 궤적이 처음 만나는 지점을 계산하고 Cesium 지도에 비행 경로와 예상 착륙 지점을 표시합니다.
 - [기체 형상에 따른 항력](./docs/AERODYNAMICS.md)을 추정하거나, Gmsh와 SU2로 기체 전체의 압력 항력을 계산합니다. 부품 장착 전후의 CFD 결과로 [추가 항력](./docs/DESIGN_INPUTS_KO.md)을 입력할 수도 있습니다.
-- 실행 이력과 그래프를 확인하고 비행 데이터를 CSV로 내보냅니다. [몬테카를로 분석](./docs/FLIGHT_ANALYSIS.md#monte-carlo-trials)으로 질량, 추력, 항력, 바람 등의 차이가 결과에 미치는 영향을 살펴봅니다. 시드를 저장하면 같은 조건을 재현할 수 있습니다.
+- 실행 이력과 그래프를 확인하고 비행 데이터를 CSV로 내보냅니다. [몬테카를로 분석](./docs/FLIGHT_ANALYSIS.md#monte-carlo-trials)으로 질량, 추력, 항력, 바람 등의 차이가 결과에 미치는 영향을 살펴봅니다. 배터리, 전선, 납땜 저항으로 [낙하산 점화 전류의 여유](./docs/FLIGHT_ANALYSIS.md#parachute-ignition-circuit)도 계산합니다. 시드를 저장하면 같은 조건을 재현할 수 있습니다.
 - [비행 기록과 비교](./docs/FLIGHT_ANALYSIS.md#comparing-with-a-flight-record)에서 실제 기압고도계 CSV를 불러오면 상승 곡선에 맞는 항력·추력 배율을 추정합니다. 결과를 검토한 뒤 다음 설계에 적용할 수 있습니다.
 
 ### 에비오닉스와 원격 측정

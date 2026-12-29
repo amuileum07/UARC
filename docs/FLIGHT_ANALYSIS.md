@@ -94,6 +94,46 @@ the run. The thrust factor also absorbs mass and launch angle errors.
 The [checks on published flights](VALIDATION.md#drag-and-thrust-fitted-to-a-flight-record-2026-12-29)
 describe the accuracy and what is still unverified.
 
+## Parachute ignition circuit
+
+**비행 설정 → 낙하산 점화 회로** estimates the current through a recovery igniter
+from the resistance around it. Set `flight.ignition` for the same calculation in a
+design file. The values the app starts with are examples; measure your own circuit.
+
+| Field | Meaning |
+| --- | --- |
+| `battery_voltage_v`, `battery_voltage_std_v` | Voltage without load at the time of firing, and its standard deviation. |
+| `battery_resistance_ohm` | Internal resistance. It rises in an old or cold battery. |
+| `wire_length_m`, `wire_awg` | Distance to the igniter and gauge. The current passes the distance twice. |
+| `connection_resistance_ohm`, `connection_std_pct` | Solder joints, connectors, switches and board traces added up, and their relative deviation. |
+| `igniter_resistance_ohm`, `igniter_std_pct` | Igniter resistance and its relative deviation. |
+| `required_current_a` | Current below which the circuit counts as failed. Use the recommended firing current. |
+
+The current is `voltage / total resistance`. Wire is solid copper at 20 °C, 17.241
+Ω·mm²/km from [NBS Handbook 100](https://nvlpubs.nist.gov/nistpubs/Legacy/hb/nbshandbook100.pdf),
+within 0.6% of a [published wire table](https://hyperphysics.gsu.edu/hbase/Tables/wirega.html).
+Stranded and warm wire has more. As an example of igniter data, the
+[MJG Firewire](https://www.cobrafiringsystems.com/initiator_3ft) lists 1 ± 0.2 Ω, 0.6 A
+minimum all-fire current and 1 A recommended firing current.
+
+- **Spare resistance** is how much the circuit can gain, for example at a poor solder
+  joint, before the nominal current drops to the required one.
+- **Samples with too little current** counts 100,000 draws. The voltage is normal, the
+  joint and igniter resistances lognormal. The result is only as good as the deviations
+  you enter, and zero failures does not mean the circuit cannot fail.
+- **Battery voltage while firing** is at the battery terminals. Compare it with the
+  input range of the regulator if the flight computer shares the battery.
+
+With Monte Carlo on, every trial draws one battery voltage and separate resistances for
+each parachute. A parachute whose current is too low stays closed. The CSV column
+`unopened_parachutes` lists them by design order from 1. The nominal flight always opens
+its parachutes, and the other draws of a seed do not change.
+
+Each parachute has one circuit with one igniter. Backup circuits, igniters in parallel,
+motor ejection, open circuits, battery protection, current limits of the switch, resets
+of the flight computer and a charge that fails to burn are not modelled. Test the real
+circuit on the ground.
+
 ## Monte Carlo trials
 
 The desktop app starts with the deviations used in the
@@ -124,9 +164,9 @@ factor positive. Wind offsets preserve the shape of the existing wind profile.
 
 The thrust, rail and parachute draws use a separate random stream. Adding them
 does not change the wind, mass and drag draws of an existing seed. The rail
-error has no effect on a flight that starts from a given state. The trials do
-not model a parachute that fails to open, a motor that fails to ignite, or
-burn time variation. Use spreads measured for your own motor, rail and
+error has no effect on a flight that starts from a given state. A parachute
+fails to open only through the [ignition circuit](#parachute-ignition-circuit).
+The trials do not model a motor that fails to ignite or burn time variation. Use spreads measured for your own motor, rail and
 parachute. The example values in the interface are starting points only.
 
 UARC draws inputs with a local NumPy generator and builds a fresh RocketPy

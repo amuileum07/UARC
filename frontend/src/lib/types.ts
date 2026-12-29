@@ -136,6 +136,7 @@ export type DesignPreview = {
   mass_properties: DesignReport;
   stability: StabilityReport | null;
   stability_error?: string;
+  ignition?: IgnitionReport | null;
 };
 
 export type DesignReport = {
@@ -354,6 +355,7 @@ export type FlightConfig = {
   sensors?: SensorSuite | null;
   monte_carlo?: MonteCarloConfig | null;
   record?: FlightRecord | null;
+  ignition?: IgnitionConfig | null;
 };
 
 export type FlightFit = {
@@ -413,6 +415,7 @@ export type FlightSummary = {
   sensor_samples?: Array<SensorSummary>;
   monte_carlo?: MonteCarloReport | null;
   flight_fit?: FlightFit | null;
+  ignition?: IgnitionReport | null;
 };
 
 export type FluidConfig = {
@@ -494,6 +497,31 @@ export type HybridMotorConfig = {
   throat_radius?: number;
   only_radial_burn?: boolean;
   motor_type?: "hybrid";
+};
+
+export type IgnitionConfig = {
+  battery_voltage_v: number;
+  battery_voltage_std_v?: number;
+  battery_resistance_ohm?: number;
+  wire_length_m?: number;
+  wire_awg?: number;
+  connection_resistance_ohm?: number;
+  connection_std_pct?: number;
+  igniter_resistance_ohm: number;
+  igniter_std_pct?: number;
+  required_current_a: number;
+};
+
+export type IgnitionReport = {
+  wire_resistance_ohm: number;
+  total_resistance_ohm: number;
+  current_a: number;
+  p05_current_a: number;
+  required_current_a: number;
+  spare_resistance_ohm: number;
+  battery_terminal_v: number;
+  samples: number;
+  failures: number;
 };
 
 export type ImportedFile = {
@@ -774,6 +802,7 @@ export type MonteCarloTrial = {
   rail_side_offset_deg?: number;
   parachute_drag_factor?: number;
   parachute_delay_offset_s?: number;
+  unopened_parachutes?: Array<number>;
   termination_reason: "impact" | "apogee" | "time_limit" | "stopped";
   apogee_agl_m: number | null;
   impact_x_m: number | null;

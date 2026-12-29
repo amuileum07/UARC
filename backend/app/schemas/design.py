@@ -26,6 +26,7 @@ from .common import (
     _inertia,
 )
 from .environment import EnvironmentConfig
+from .ignition import IgnitionReport
 from .propulsion import (
     HybridMotorConfig,
     LiquidMotorConfig,
@@ -581,6 +582,7 @@ class DesignPreview(EngineConfig):
     stability_error: str = Field(
         default="", description="Why the margin is missing; the preview stays usable."
     )
+    ignition: IgnitionReport | None = None
 
 
 class AssemblyBody(EngineConfig):

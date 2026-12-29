@@ -4,6 +4,8 @@ import { landingPlot, sensorOptions } from "../../lib/analysis";
 import { desktopApi } from "../../lib/bridge";
 import type { FlightSummary, MonteCarloReport } from "../../lib/types";
 import { useWorkspaceActions } from "../../workspace";
+import { unopenedTrials } from "../../lib/ignition";
+import { IgnitionMargin } from "../rocket/IgnitionCircuit";
 import { FlightFitResults } from "./FlightFit";
 
 const metrics = [
@@ -15,6 +17,7 @@ const metrics = [
 
 function Dispersion({ report }: { report: MonteCarloReport }) {
   const plot = landingPlot(report.trials);
+  const unopened = unopenedTrials(report.trials);
   return (
     <>
       <div className="dispersion">
@@ -92,8 +95,19 @@ function Dispersion({ report }: { report: MonteCarloReport }) {
             <text x="175" y="198" textAnchor="middle">
               {t("동쪽 (m)")}
             </text>
-            {plot.points.map(({ trial, x, y, px, py }) => (
-              <circle key={trial} cx={px} cy={py} r="3" opacity="0.7">
+            {plot.points.map(({ trial, x, y, px, py, unopened }) => (
+              <circle
+                key={trial}
+                cx={px}
+                cy={py}
+                r="3"
+                opacity="0.7"
+                style={
+                  unopened
+                    ? { fill: "none", stroke: "currentColor" }
+                    : undefined
+                }
+              >
                 <title>
                   {t(
                     "{0}회 · 동쪽 {1} m · 북쪽 {2} m",
@@ -107,6 +121,15 @@ function Dispersion({ report }: { report: MonteCarloReport }) {
           </svg>
         )}
       </div>
+      {unopened > 0 && (
+        <p className="notice">
+          {t(
+            "{0}회 중 {1}회는 점화 전류가 부족해 낙하산이 펴지지 않았습니다. 이 비행의 착지점도 분포에 들어 있으며 그림에서 빈 원으로 표시합니다.",
+            report.trials.length,
+            unopened,
+          )}
+        </p>
+      )}
       <p className="caption">
         {t(
           "기준 비행은 통계에서 제외합니다. 5%와 95%는 각 항목의 백분위수입니다. 최고점 또는 착륙에 도달하지 않은 비행은 해당 항목에서 제외합니다.",
@@ -148,6 +171,12 @@ export const AnalysisResults = memo(function AnalysisResults({
             </button>
           </div>
           <Dispersion report={report} />
+        </section>
+      )}
+      {summary.ignition && (
+        <section className="ignition-result">
+          <h2>{t("낙하산 점화 회로")}</h2>
+          <IgnitionMargin report={summary.ignition} />
         </section>
       )}
       {devices && devices.length > 0 && (

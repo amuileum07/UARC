@@ -6,6 +6,7 @@ import { useWorkspace } from "../../workspace";
 import { SensorSettings } from "./SensorSettings";
 import { MeasurementImport } from "./DesignTables";
 import { FlightRecordImport } from "./FlightRecord";
+import { IgnitionCircuit } from "./IgnitionCircuit";
 
 // Same values as SPREAD in backend/scripts/validate_team_flights.py.
 const RECOMMENDED_SPREAD = {
@@ -30,6 +31,7 @@ export function FlightAnalysis() {
   return (
     <>
       <FlightRecordImport />
+      <IgnitionCircuit />
       <fieldset>
         <legend>{t("몬테카를로 분석")}</legend>
         <label className="check">
@@ -71,7 +73,7 @@ export function FlightAnalysis() {
             </p>
             <p className="muted">
               {t(
-                "추력은 연소 시간을 유지한 채 곡선 전체가 커지거나 작아집니다. 발사각 오차는 레일이 설정한 방향에서 두 직각 방향으로 각각 기우는 각도입니다. 낙하산 오차는 한 번의 비행에서 모든 낙하산에 똑같이 적용합니다. 낙하산이 펴지지 않는 고장은 포함하지 않습니다.",
+                "추력은 연소 시간을 유지한 채 곡선 전체가 커지거나 작아집니다. 발사각 오차는 레일이 설정한 방향에서 두 직각 방향으로 각각 기우는 각도입니다. 낙하산 오차는 한 번의 비행에서 모든 낙하산에 똑같이 적용합니다. 낙하산이 펴지지 않는 고장은 점화 회로 계산을 켰을 때만 포함합니다.",
               )}
             </p>
             <ConfigFields

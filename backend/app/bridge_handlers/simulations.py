@@ -36,11 +36,18 @@ class SimulationBridgeMixin:
         try:
             config, report = compile_design(design)
             stability, problem = self._stability(config)
+            circuit = config.flight.ignition
+            ignition = None
+            if circuit is not None:
+                from app.simulation.ignition import ignition_report
+
+                ignition = ignition_report(circuit).model_dump(mode="json")
             return {
                 "simulation": config.model_dump(mode="json"),
                 "mass_properties": report,
                 "stability": stability,
                 "stability_error": problem,
+                "ignition": ignition,
             }
         finally:
             self._preview_slots.release()
