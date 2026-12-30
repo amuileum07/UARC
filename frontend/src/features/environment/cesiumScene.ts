@@ -36,6 +36,9 @@ export function createCesiumViewer(container: HTMLElement): Cesium.Viewer {
   viewer.scene.canvas.dataset.msaaSamples = String(viewer.scene.msaaSamples);
   viewer.scene.globe.depthTestAgainstTerrain = true;
   if (viewer.scene.skyAtmosphere) viewer.scene.skyAtmosphere.show = false;
+  // Distance fog takes its tint from the atmosphere; keep the relief neutral.
+  viewer.scene.globe.atmosphereSaturationShift = -1;
+  viewer.scene.atmosphere.saturationShift = -1;
   return viewer;
 }
 
@@ -237,22 +240,18 @@ export function renderMapEntities(
         position: positionAt(peak),
         point: {
           pixelSize: 8,
-          color: Cesium.Color.fromCssColorString("#203d54"),
+          color: Cesium.Color.WHITE,
+          outlineColor: Cesium.Color.BLACK,
           outlineWidth: 2,
-          outlineColor: Cesium.Color.WHITE,
           disableDepthTestDistance: Infinity,
         },
         label: {
-          text: t(
-            "최고점 {0} m AGL · {1} s",
-            result.summary.apogee_agl_m.toFixed(1),
-            peak.toFixed(2),
-          ),
+          text: `${t("최고점")} ${result.summary.apogee_agl_m.toFixed(1)} m`,
           font: "12px sans-serif",
           pixelOffset: new Cesium.Cartesian2(0, -18),
+          fillColor: Cesium.Color.BLACK,
           showBackground: true,
-          backgroundColor:
-            Cesium.Color.fromCssColorString("#173044").withAlpha(0.92),
+          backgroundColor: Cesium.Color.WHITE.withAlpha(0.8),
           disableDepthTestDistance: Infinity,
         },
       });
@@ -309,25 +308,10 @@ export function flightPosition(points: Cesium.Cartesian3[], s: Segment) {
 }
 
 function phaseLine(phase: Phase) {
-  const color = Cesium.Color.fromCssColorString(phases[phase].color);
-  if (!phases[phase].dash)
-    return new Cesium.PolylineOutlineMaterialProperty({
-      color,
-      outlineColor: Cesium.Color.WHITE,
-      outlineWidth: 1,
-    });
-  const patterns = {
-    power: 65535,
-    coast: 0xfff0,
-    fall: 0xcccc,
-    canopy: 0xfc30,
-    unknown: 65535,
-  };
-  return new Cesium.PolylineDashMaterialProperty({
-    color,
-    dashLength: 18,
-    dashPattern: patterns[phase],
-    gapColor: Cesium.Color.WHITE.withAlpha(0.7),
+  return new Cesium.PolylineOutlineMaterialProperty({
+    color: Cesium.Color.fromCssColorString(phases[phase].color),
+    outlineColor: Cesium.Color.WHITE,
+    outlineWidth: 1,
   });
 }
 

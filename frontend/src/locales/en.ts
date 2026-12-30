@@ -3,7 +3,6 @@
  * `i18n.test.mjs` reports missing, unused and mismatched entries.
  */
 export const en: Record<string, string> = {
-  "발사점에서 수평 거리": "Horizontal distance from launch",
   "착륙 속도": "Landing speed",
   "추진 상승": "Powered ascent",
   "관성 상승": "Coast",
@@ -18,17 +17,16 @@ export const en: Record<string, string> = {
   "{0} 전개": "{0} opens",
   착륙: "Landing",
   "계산 종료": "End of simulation",
-  "최고점 {0} m AGL · {1} s": "Apogee {0} m AGL · {1} s",
   "비행 시점": "Flight camera",
   측면: "Side",
   상공: "Overhead",
   "기체 추적": "Follow",
   "기체 시점": "Onboard",
-  "낙하산 {0}개 전개": "Open parachutes · {0}",
-  "기체 확대 표시": "Enlarged rocket",
+  "기체와 낙하산은 실제 크기보다 확대해 표시합니다.":
+    "The rocket and parachutes are drawn larger than life.",
   "기체 형상을 표시할 수 없어 위치를 점으로 표시합니다.":
     "Unable to display the rocket model. A dot marks its position.",
-  "발사점 기준": "Above launch",
+  "발사점 기준 고도": "Height above launch",
   지표면까지: "Terrain clearance",
   "지면 속도": "Ground speed",
   "수직 속도": "Vertical speed",
@@ -50,8 +48,9 @@ export const en: Record<string, string> = {
   "낙하산 전개 후 자세는 마지막 계산값입니다. 낙하산 모양은 전개 상태를 나타냅니다.":
     "After deployment the model holds the last computed attitude. The canopy illustrates deployment status.",
   "비행 이벤트": "Flight events",
-  "그래프 확대": "Zoom in on graph",
-  "그래프 축소": "Zoom out on graph",
+  "비행 그래프": "Flight graph",
+  확대: "Zoom in",
+  축소: "Zoom out",
   "전 구간": "Full range",
   "비교점 지정": "Set reference",
   "비교점 해제": "Clear reference",

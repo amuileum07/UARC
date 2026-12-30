@@ -14,11 +14,10 @@ import { telemetryLabels } from "../../lib/telemetry";
 import { usePlayback } from "../../workspace";
 import type { Workspace } from "../../workspaceContexts";
 import { TelemetryQuery } from "./Query";
-import "./replay.css";
 
 type Run = NonNullable<Workspace["result"]>;
 const gauges = [
-  ["altitude_agl_m", "발사점 기준", "m", 1],
+  ["altitude_agl_m", "발사점 기준 고도", "m", 1],
   ["ground_clearance_m", "지표면까지", "m", 1],
   ["speed_m_s", "지면 속도", "m/s", 1],
   ["vz_m_s", "수직 속도", "m/s", 1],
@@ -47,59 +46,18 @@ export function FlightReplay({ run }: { run: Run }) {
   const s = run.summary;
   const v = frame?.values;
   if (!replay || !frame || !v) return null;
-  const phase = phases[frame.phase];
   const previous = replay.events.filter((e) => e.time < time - 1e-5).at(-1);
   const next = replay.events.find((e) => e.time > time + 1e-5);
   return (
-    <div className="flight-replay">
-      <section className="replay-clock" aria-label={t("비행 재생")}>
-        <div className="clock-head">
-          <strong style={{ color: phase.color }}>
-            {time >= s.end_time_s
-              ? eventName({ kind: "end", time }, s.landed)
-              : t(phase.label)}
-          </strong>
-          <span>{run.design.name}</span>
-          <output>
-            {time.toFixed(2)} <small>/ {s.end_time_s.toFixed(2)} s</small>
-          </output>
-        </div>
-        <div className="clock-controls">
-          <button
-            type="button"
-            aria-label={t("이전 이벤트")}
-            disabled={!previous}
-            onClick={() => previous && setTime(previous.time)}
-          >
-            ‹
-          </button>
-          <button
-            type="button"
-            className="primary replay-toggle"
-            aria-pressed={playing}
-            onClick={toggle}
-          >
-            {playing ? t("일시 정지") : t("재생")}
-          </button>
-          <button
-            type="button"
-            aria-label={t("다음 이벤트")}
-            disabled={!next}
-            onClick={() => next && setTime(next.time)}
-          >
-            ›
-          </button>
-          <input
-            aria-label={t("선택 시간")}
-            type="range"
-            min={s.start_time_s}
-            max={s.end_time_s}
-            step="any"
-            value={time}
-            onChange={(e) => setTime(e.target.valueAsNumber)}
-          />
+    <>
+      <FlightGraph run={run} />
+      <section className="panel-toolbar" aria-label={t("비행 재생")}>
+        <button type="button" aria-pressed={playing} onClick={toggle}>
+          {playing ? t("일시 정지") : t("재생")}
+        </button>
+        <label>
+          {t("재생 속도")}{" "}
           <select
-            aria-label={t("재생 속도")}
             value={rate}
             onChange={(e) => setRate(Number(e.target.value))}
           >
@@ -109,23 +67,37 @@ export function FlightReplay({ run }: { run: Run }) {
               </option>
             ))}
           </select>
-        </div>
+        </label>
+        <output className="replay-phase">
+          {time >= s.end_time_s
+            ? eventName({ kind: "end", time }, s.landed)
+            : t(phases[frame.phase].label)}
+        </output>
+        <label className="time-slider">
+          {t("선택 시간")}
+          <input
+            type="range"
+            min={s.start_time_s}
+            max={s.end_time_s}
+            step="any"
+            value={time}
+            onChange={(e) => setTime(e.target.valueAsNumber)}
+          />
+          <output>{time.toFixed(2)} s</output>
+        </label>
       </section>
-      <div className="live-gauges">
+      <div className="metrics live-gauges">
         {gauges.map(([key, label, unit, digits]) => (
-          <div key={key}>
-            <small>
-              {key === "ground_clearance_m" && s.ground_model !== "terrain"
-                ? t("기준 평면까지")
-                : t(label)}
-            </small>
-            <div>
-              <strong>
-                {Number.isFinite(v[key]) ? v[key].toFixed(digits) : "—"}
-              </strong>{" "}
-              <small>{unit}</small>
-            </div>
-          </div>
+          <span key={key}>
+            {key === "ground_clearance_m" && s.ground_model !== "terrain"
+              ? t("기준 평면까지")
+              : t(label)}{" "}
+            <strong>
+              {Number.isFinite(v[key])
+                ? `${v[key].toFixed(digits)} ${unit}`
+                : "—"}
+            </strong>
+          </span>
         ))}
       </div>
       {!run.telemetry.columns.includes("mach") && (
@@ -144,19 +116,50 @@ export function FlightReplay({ run }: { run: Run }) {
               )}
         </p>
       )}
-      <section className="event-list" aria-label={t("비행 이벤트")}>
-        {replay.events.map((e) => (
+      <section aria-label={t("비행 이벤트")}>
+        <div className="panel-toolbar">
+          <h3>{t("비행 이벤트")}</h3>
           <button
             type="button"
-            key={e.kind + e.name + e.time}
-            aria-pressed={Math.abs(e.time - time) < 0.001}
-            onClick={() => setTime(e.time)}
+            disabled={!previous}
+            onClick={() => previous && setTime(previous.time)}
           >
-            <span>{eventName(e, s.landed)}</span> <b>{e.time.toFixed(2)} s</b>
+            {t("이전 이벤트")}
           </button>
-        ))}
+          <button
+            type="button"
+            disabled={!next}
+            onClick={() => next && setTime(next.time)}
+          >
+            {t("다음 이벤트")}
+          </button>
+        </div>
+        <table className="event-list">
+          <tbody>
+            {replay.events.map((e) => {
+              const selected = Math.abs(e.time - time) < 0.001;
+              return (
+                <tr
+                  key={e.kind + e.name + e.time}
+                  className={selected ? "active-row" : undefined}
+                >
+                  <td>
+                    <button
+                      type="button"
+                      className="text-button"
+                      aria-pressed={selected}
+                      onClick={() => setTime(e.time)}
+                    >
+                      {eventName(e, s.landed)}
+                    </button>
+                  </td>
+                  <td>{e.time.toFixed(2)} s</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       </section>
-      <FlightGraph run={run} />
       <details className="replay-values">
         <summary>{t("선택 시간의 수치 / 키보드 접근")}</summary>
         <table>
@@ -170,7 +173,7 @@ export function FlightReplay({ run }: { run: Run }) {
           </tbody>
         </table>
       </details>
-    </div>
+    </>
   );
 }
 
@@ -266,54 +269,34 @@ function FlightGraph({ run }: { run: Run }) {
   const show = (x: number) =>
     Math.abs(x) < 1e-6 ? "0" : Number(x.toPrecision(5)).toString();
   return (
-    <section className="replay-graph">
-      <div className="graph-tools">
-        <select
-          aria-label={t("그래프 변수")}
-          value={key}
-          onChange={(e) => choose(e.target.value)}
-        >
+    <section aria-label={t("비행 그래프")}>
+      <label className="field chart-select">
+        {t("그래프 변수")}
+        <select value={key} onChange={(e) => choose(e.target.value)}>
           {keys.map((k) => (
             <option key={k} value={k}>
               {graphName(k, run)}
             </option>
           ))}
         </select>
-        <button
-          type="button"
-          aria-label={t("그래프 확대")}
-          onClick={() => zoom(0.5)}
-          disabled={span <= 0.05}
-        >
-          ＋
-        </button>
-        <button
-          type="button"
-          aria-label={t("그래프 축소")}
-          onClick={() => zoom(2)}
-          disabled={!windowRange}
-        >
-          −
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setWindow(null);
-            setQuery(null);
-            resetQuery((n) => n + 1);
-            setReference(null);
-          }}
-        >
-          {t("전 구간")}
-        </button>
-      </div>
+      </label>
+      <TelemetryQuery
+        key={queryKey}
+        onResult={(id, value) => {
+          if (id !== run.runId) return;
+          setQuery(value);
+          if (!value) resetQuery((n) => n + 1);
+          setWindow(null);
+          setReference(null);
+        }}
+      />
       {!plot.count && (
         <p role="status">
           {t("선택한 구간에 자료가 없습니다. 조회 범위를 변경하세요.")}
         </p>
       )}
       <svg
-        className="chart"
+        className="chart replay-chart"
         viewBox="0 0 760 278"
         role="img"
         aria-label={t("{0} 시계열", graphName(key, run))}
@@ -332,7 +315,7 @@ function FlightGraph({ run }: { run: Run }) {
               x2="690"
               y1={38 + i * 48.5}
               y2={38 + i * 48.5}
-              stroke="#dfe5e9"
+              stroke={i === 4 ? "#bcbcbc" : "#e4e4e4"}
             />
             <text x="89" y={44 + i * 48.5} textAnchor="end">
               {plot.max !== plot.min || i === 2
@@ -357,9 +340,9 @@ function FlightGraph({ run }: { run: Run }) {
             <rect
               key={section.start}
               x={plot.x(from)}
-              y="14"
+              y="22"
               width={plot.x(to) - plot.x(from)}
-              height="6"
+              height="4"
               fill={phases[section.phase].color}
             />
           );
@@ -367,16 +350,15 @@ function FlightGraph({ run }: { run: Run }) {
         <polyline
           points={plot.points}
           fill="none"
-          stroke="#203d54"
-          strokeWidth="2.8"
-          strokeLinejoin="round"
+          stroke="#333333"
+          strokeWidth="2"
         />
         {plot.single && (
           <circle
             cx={plot.x(plot.single.time)}
             cy={plot.y(plot.single.y)}
             r="4"
-            fill="#203d54"
+            fill="#333333"
           />
         )}
         {reference != null && reference >= start && reference <= end && (
@@ -385,9 +367,7 @@ function FlightGraph({ run }: { run: Run }) {
             x2={plot.x(reference)}
             y1="26"
             y2="237"
-            stroke="#9e672b"
-            strokeWidth="2"
-            strokeDasharray="6 4"
+            stroke="#333333"
           />
         )}
         {visible && plot.count > 0 && (
@@ -397,8 +377,8 @@ function FlightGraph({ run }: { run: Run }) {
               x2={plot.x(time)}
               y1="26"
               y2="237"
-              stroke="#007972"
-              strokeWidth="2"
+              stroke="#777777"
+              strokeDasharray="4 4"
             />
             {current != null &&
               current >= plot.min - 1e-6 &&
@@ -406,51 +386,59 @@ function FlightGraph({ run }: { run: Run }) {
                 <circle
                   cx={plot.x(time)}
                   cy={plot.y(current)}
-                  r="6"
-                  fill="#007972"
-                  stroke="white"
+                  r="5"
+                  fill="#ffffff"
+                  stroke="#222222"
                   strokeWidth="2"
                 />
               )}
           </g>
         )}
       </svg>
-      <div className="graph-tools">
-        <b>
-          {current?.toFixed(digits) ?? "—"} {unit}
-        </b>
+      <div className="button-row">
+        <button type="button" onClick={() => zoom(0.5)} disabled={span <= 0.05}>
+          {t("확대")}
+        </button>
+        <button type="button" onClick={() => zoom(2)} disabled={!windowRange}>
+          {t("축소")}
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setWindow(null);
+            setQuery(null);
+            resetQuery((n) => n + 1);
+            setReference(null);
+          }}
+        >
+          {t("전 구간")}
+        </button>
         <button
           type="button"
           onClick={() => setReference(reference == null ? time : null)}
         >
           {reference == null ? t("비교점 지정") : t("비교점 해제")}
         </button>
-        {reference != null && (
-          <span>
-            {reference.toFixed(2)} s → {time.toFixed(2)} s · Δt{" "}
-            {(time - reference).toFixed(2)} s · Δ{" "}
-            {base != null && current != null
-              ? (current - base).toFixed(digits)
-              : "—"}{" "}
-            {unit}
-          </span>
-        )}
         {!visible && (
           <button type="button" onClick={() => setTime(start)}>
             {t("표시 구간으로 이동")}
           </button>
         )}
       </div>
-      <TelemetryQuery
-        key={queryKey}
-        onResult={(id, value) => {
-          if (id !== run.runId) return;
-          setQuery(value);
-          if (!value) resetQuery((n) => n + 1);
-          setWindow(null);
-          setReference(null);
-        }}
-      />
+      <p className="muted replay-reading">
+        {graphName(key, run)}: {current?.toFixed(digits) ?? "—"}
+        {reference != null && (
+          <>
+            {" "}
+            · {reference.toFixed(2)} s → {time.toFixed(2)} s · Δt{" "}
+            {(time - reference).toFixed(2)} s · Δ{" "}
+            {base != null && current != null
+              ? (current - base).toFixed(digits)
+              : "—"}{" "}
+            {unit}
+          </>
+        )}
+      </p>
     </section>
   );
 }

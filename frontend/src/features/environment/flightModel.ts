@@ -25,7 +25,7 @@ function canopy() {
     const panel = new THREE.Mesh(
       shell,
       new THREE.MeshStandardMaterial({
-        color: i % 2 ? "#f0f6ef" : "#009876",
+        color: i % 2 ? "#ffffff" : "#8a8a8a",
         side: THREE.DoubleSide,
       }),
     );
@@ -40,9 +40,7 @@ function canopy() {
       new THREE.Line(
         line,
         new THREE.LineBasicMaterial({
-          color: "#314357",
-          transparent: true,
-          opacity: 0.74,
+          color: "#444444",
         }),
       ),
     );
@@ -71,23 +69,12 @@ export function createFlightModel(
     throw Error("Empty flight model");
   }
   shell.position.copy(box.getCenter(new THREE.Vector3())).negate();
-  shell.traverse((o) => {
-    if (
-      !(o instanceof THREE.Mesh) ||
-      !(o.material instanceof THREE.MeshStandardMaterial)
-    )
-      return;
-    const part = design.components.find((c) => c.id === o.userData.componentId);
-    if (part && "surface" in part)
-      o.material.color.set("n" in part.surface ? "#134365" : "#d9512c");
-    else if (part?.component_type !== "cad") o.material.color.set("#ecf0f1");
-  });
   body.scale.setScalar(1 / size);
   body.add(shell);
   root.add(body);
   const chutes = [canopy(), canopy()];
   root.add(...chutes);
-  scene.add(root, new THREE.HemisphereLight(0xffffff, 0x657787, 1.95));
+  scene.add(root, new THREE.HemisphereLight(0xffffff, 0x777777, 1.95));
   const light = new THREE.DirectionalLight(0xffffff, 2.4);
   light.position.set(-2, 4, 3);
   scene.add(light);
@@ -156,7 +143,6 @@ export function createFlightModel(
         c.scale.setScalar(n > 1 ? 0.88 : 1);
       });
       canvas.dataset.canopies = String(n);
-      canvas.dataset.tracking = String(tracking);
       const length = tracking
         ? Math.min(170, viewer.scene.canvas.clientHeight * (n ? 0.28 : 0.45))
         : 55;

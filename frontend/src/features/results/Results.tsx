@@ -150,7 +150,7 @@ export function Results() {
       ? null
       : ((Math.atan2(east, north) * 180) / Math.PI + 360) % 360;
   return (
-    <div className="panel scroll result-panel">
+    <div className="panel scroll">
       <div className="panel-toolbar">
         <h2>{t("비행 결과 · {0}", w.selectedRun.slice(0, 8))}</h2>
         <button
@@ -192,13 +192,9 @@ export function Results() {
           {t("이 설계 불러오기")}
         </button>
       </div>
-      <FlightReplay key={w.result.runId} run={w.result} />
       <div className="metrics">
         <span>
-          Max Q <strong>{measure(summary.max_q_pa, "Pa")}</strong>
-        </span>
-        <span>
-          {t("최고 고도")} AGL{" "}
+          {t("최고 고도")}{" "}
           <strong>{summary.max_altitude_agl_m.toFixed(1)} m</strong>
         </span>
         <span>
@@ -220,6 +216,9 @@ export function Results() {
         <span>
           {t("비행 시간")} <strong>{summary.duration_s.toFixed(2)} s</strong>
         </span>
+        <span>
+          Max Q <strong>{measure(summary.max_q_pa, "Pa")}</strong>
+        </span>
       </div>
       <p className="muted">
         {summary.max_acceleration_m_s2 === undefined
@@ -237,6 +236,8 @@ export function Results() {
           )}
         </p>
       )}
+      <AnalysisResults runId={w.result.runId} summary={summary} />
+      <FlightReplay key={w.result.runId} run={w.result} />
       <p className="notice">
         {summary.landed
           ? t(
@@ -257,7 +258,6 @@ export function Results() {
           </span>
         )}
       </p>
-      <AnalysisResults runId={w.result.runId} summary={summary} />
       {extendedBelow >= 1 && (
         <p className="notice">
           {t(

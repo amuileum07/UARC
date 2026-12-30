@@ -6,7 +6,6 @@ import { useEnvironment, usePlayback, useSimulation } from "../../workspace";
 import type { MapImagery } from "./cesiumScene";
 import { useCesiumMap } from "./useCesiumMap";
 import { phases } from "../../lib/replay";
-import "./replayMap.css";
 
 export function TerrainMap() {
   const w = { ...useEnvironment(), ...useSimulation(), ...usePlayback() };
@@ -93,14 +92,31 @@ export function TerrainMap() {
           {t("발사장 맞춤")}
         </button>
         {result && (
-          <button
-            type="button"
-            disabled={!map.ready}
-            aria-pressed={map.view === "whole"}
-            onClick={map.frameAll}
-          >
+          <button type="button" disabled={!map.ready} onClick={map.frameAll}>
             {t("전체 궤적")}
           </button>
+        )}
+        {result && w.replay && mode === "3D" && (
+          <fieldset className="segmented" aria-label={t("비행 시점")}>
+            {(
+              [
+                ["side", t("측면")],
+                ["overhead", t("상공")],
+                ["follow", t("기체 추적")],
+                ["body", t("기체 시점")],
+              ] as const
+            ).map(([view, label]) => (
+              <button
+                key={view}
+                type="button"
+                aria-pressed={map.view === view}
+                disabled={!map.ready || (view === "body" && !w.frame?.attitude)}
+                onClick={() => map.selectView(view)}
+              >
+                {label}
+              </button>
+            ))}
+          </fieldset>
         )}
         <label>
           <input
@@ -185,49 +201,27 @@ export function TerrainMap() {
         )}
       </div>
       {result && w.replay && (
-        <div className="camera-tools">
-          {mode === "3D" && (
-            <fieldset className="segmented" aria-label={t("비행 시점")}>
-              {(["side", "overhead", "follow", "body"] as const).map(
-                (key, i) => (
-                  <button
-                    key={key}
-                    type="button"
-                    aria-pressed={map.view === key}
-                    disabled={
-                      !map.ready || (key === "body" && !w.frame?.attitude)
-                    }
-                    onClick={() => map.selectView(key)}
-                  >
-                    {[t("측면"), t("상공"), t("기체 추적"), t("기체 시점")][i]}
-                  </button>
-                ),
-              )}
-            </fieldset>
-          )}
-          <div className="phase-key">
-            {w.replay.sections.map((s) => (
-              <button
-                key={s.start}
-                type="button"
-                onClick={() => w.setTime(s.start)}
-                aria-current={w.frame?.phase === s.phase ? "step" : undefined}
-              >
-                <svg width="21" height="8" aria-hidden="true">
-                  <line
-                    x1="0"
-                    y1="4"
-                    x2="21"
-                    y2="4"
-                    stroke={phases[s.phase].color}
-                    strokeDasharray={phases[s.phase].dash || undefined}
-                    strokeWidth="3"
-                  />
-                </svg>
-                {t(phases[s.phase].label)}
-              </button>
-            ))}
-          </div>
+        <div className="phase-key">
+          {w.replay.sections.map((section) => (
+            <button
+              key={section.start}
+              type="button"
+              className="text-button"
+              onClick={() => w.setTime(section.start)}
+              aria-current={
+                w.frame?.phase === section.phase ? "step" : undefined
+              }
+            >
+              <svg width="16" height="4" aria-hidden="true">
+                <rect
+                  width="16"
+                  height="4"
+                  fill={phases[section.phase].color}
+                />
+              </svg>
+              {t(phases[section.phase].label)}
+            </button>
+          ))}
         </div>
       )}
       {imagery === "vworld" && (
@@ -299,33 +293,9 @@ export function TerrainMap() {
         />
         {result && w.frame && (
           <div className="flight-hud">
-            {w.time >= result.summary.end_time_s && (
-              <span>
-                {result.summary.landed ? t("예측 착륙") : t("계산 종료")}
-              </span>
-            )}
             <span>{w.time.toFixed(2)} s</span>
             <span>{w.frame.values.altitude_agl_m.toFixed(1)} m AGL</span>
             <span>{w.frame.values.speed_m_s.toFixed(1)} m/s</span>
-            {result.summary.landed && w.time >= result.summary.end_time_s && (
-              <span>
-                {t("발사점에서 수평 거리")}{" "}
-                {Math.hypot(w.frame.values.x_m, w.frame.values.y_m).toFixed(1)}{" "}
-                m
-              </span>
-            )}
-            {w.frame.canopies > 0 && (
-              <span>{t("낙하산 {0}개 전개", w.frame.canopies)}</span>
-            )}
-            {mode === "3D" &&
-              w.frame.attitude &&
-              map.view !== "body" &&
-              !map.modelError && <small>{t("기체 확대 표시")}</small>}
-          </div>
-        )}
-        {result && map.view === "body" && (
-          <div className="body-sight" aria-hidden="true">
-            ＋
           </div>
         )}
       </div>
@@ -347,6 +317,11 @@ export function TerrainMap() {
                 w.time.toFixed(2),
                 result.telemetry.decimated ? t(" · 간추린 궤적") : "",
               )}
+            </p>
+          )}
+          {result && w.frame?.attitude && mode === "3D" && !map.modelError && (
+            <p className="caption">
+              {t("기체와 낙하산은 실제 크기보다 확대해 표시합니다.")}
             </p>
           )}
           <p className="caption">

@@ -5,11 +5,11 @@ import type { FlightSummary, RocketDesign, TelemetryResult } from "./types";
 
 export const rates = [0.25, 0.5, 1, 2, 3, 5, 10, 30];
 export const phases = {
-  power: { label: "추진 상승", color: "#c5530b", dash: "" },
-  coast: { label: "관성 상승", color: "#145cb5", dash: "9 3" },
-  fall: { label: "자유 하강", color: "#ba2448", dash: "2 3" },
-  canopy: { label: "낙하산 하강", color: "#007856", dash: "9 3 2 3" },
-  unknown: { label: "비행", color: "#465767", dash: "" },
+  power: { label: "추진 상승", color: "#b65400" },
+  coast: { label: "관성 상승", color: "#2464a6" },
+  fall: { label: "자유 하강", color: "#222222" },
+  canopy: { label: "낙하산 하강", color: "#137354" },
+  unknown: { label: "비행", color: "#777777" },
 };
 export type Phase = keyof typeof phases;
 export interface FlightEvent {

@@ -388,8 +388,6 @@ export function useCesiumMap({
     if (!ready || !current) return;
     setDataError(trajectory.error);
     if (current.scene.skyBox) current.scene.skyBox.show = !result;
-    if (current.scene.skyAtmosphere)
-      current.scene.skyAtmosphere.show = !!result;
     marker.current = renderMapEntities(current, {
       replay,
       launch,

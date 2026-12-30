@@ -314,9 +314,9 @@ together in separate dock groups, restoring closed panels and leaving already
 separated groups in place. Result selection returns the map to 3D and frames the
 whole flight, including short flights, at its actual size. **발사장 맞춤** still
 frames the wider site. The flight line follows absolute saved altitudes. Orange
-shows powered ascent, blue shows coast, red shows free descent and green shows
-descent under canopy. Each uses a distinct stroke. Select a phase to jump to its
-start, or use the event buttons to inspect rail exit, burnout, maximum speed,
+shows powered ascent, blue shows coast, black shows free descent and green shows
+descent under canopy. The map key names each color. Select a phase to jump to its
+start, or use the event table to inspect rail exit, burnout, maximum speed,
 Max Q, apogee, parachute trigger and opening, and landing when available.
 
 In 3D, **측면** gives a shallow side view and **상공** looks straight down.

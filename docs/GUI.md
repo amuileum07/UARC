@@ -244,7 +244,9 @@ retained. Re-selecting the same execution also focuses both views and restores
 3D. The map frames the complete saved flight at its actual scale; short flights
 must remain visible rather than inheriting the site's wide minimum camera range.
 The flight line retains absolute heights and distinguishes powered ascent,
-coast, free descent and parachute descent by color and stroke. Only the
+coast, free descent and parachute descent by color. These four colors are the
+only ones in the result views; controls, gauges and events reuse the shared
+monochrome toolbar, metric and table styles. Only the
 vehicle glyph is magnified. A point marks a 3 DOF flight or a run with
 unavailable geometry. Pending or failed selections show their own state.
 

@@ -530,6 +530,52 @@ legend {
   min-height: 150px;
   position: relative;
 }
+.flight-viewport {
+  flex: 1;
+  min-height: 150px;
+  position: relative;
+  overflow: hidden;
+}
+.flight-viewport .map-host {
+  position: absolute;
+  inset: 0;
+}
+.flight-model {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  filter: drop-shadow(0 0 1px #000);
+}
+.flight-hud {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  gap: 10px;
+  padding: 4px 14px;
+  background: #ffffffcc;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.phase-key {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  padding: 6px 14px;
+  border-bottom: 1px solid #d6d6d6;
+  font-size: 10px;
+}
+.phase-key button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.phase-key button[aria-current] {
+  font-weight: 600;
+}
 .map-host[data-picking="true"] canvas {
   cursor: crosshair;
 }
@@ -568,6 +614,32 @@ legend {
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
+.metrics.live-gauges {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(82px, 1fr));
+  gap: 14px 20px;
+  border-top: 0;
+}
+.replay-phase {
+  margin-left: auto;
+}
+.time-slider output {
+  min-width: 52px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.replay-reading {
+  font-variant-numeric: tabular-nums;
+}
+.panel-toolbar h3 {
+  margin: 0 auto 0 0;
+}
+.event-list td:last-child {
+  text-align: right;
+}
+.replay-values {
+  margin-top: 14px;
+}
 .caption {
   padding: 0 14px;
   font-size: 10px;
@@ -603,6 +675,17 @@ legend {
   fill: var(--muted);
   font-size: 10px;
 }
+.replay-chart {
+  display: block;
+  height: auto;
+  margin-bottom: 10px;
+  cursor: crosshair;
+  touch-action: none;
+}
+.replay-chart text {
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
 .chart-select {
   max-width: 250px;
 }
@@ -637,6 +720,9 @@ legend {
 }
 .time-slider input {
   flex: 1;
+}
+.panel-toolbar > .time-slider {
+  flex-basis: 100%;
 }
 table {
   width: 100%;
@@ -768,4 +854,8 @@ th {
 /* Cesium widget icons and external imagery follow the monochrome workspace. */
 .cesium-viewer {
   filter: grayscale(1);
+}
+/* Imagery is already desaturated; keep the flight phase colors on a result. */
+.view-panel[data-flight="true"] .cesium-viewer {
+  filter: none;
 }
