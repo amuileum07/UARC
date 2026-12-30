@@ -221,6 +221,20 @@ function trajectoryView(
   return new Cesium.HeadingPitchRange(heading, pitch, range);
 }
 
+/**
+ * Coarse tiles can briefly stand above a framed camera. Cesium would push the
+ * camera up and leave it there, so ignore collisions until the terrain is ready.
+ */
+export function holdCameraWhileTerrainLoads(viewer: Cesium.Viewer) {
+  const { scene } = viewer;
+  scene.screenSpaceCameraController.enableCollisionDetection = false;
+  const release = scene.postRender.addEventListener(() => {
+    if (!scene.globe.tilesLoaded) return;
+    release();
+    scene.screenSpaceCameraController.enableCollisionDetection = true;
+  });
+}
+
 export function frameMap(
   viewer: Cesium.Viewer,
   mode: "2D" | "3D",

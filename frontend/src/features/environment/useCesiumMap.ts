@@ -24,6 +24,7 @@ import {
 import type { MapImagery } from "./cesiumScene";
 import {
   frameMap,
+  holdCameraWhileTerrainLoads,
   terrainBounds,
   terrainMaterial,
   terrainProvider,
@@ -318,6 +319,7 @@ export function useCesiumMap({
     const current = viewer.current;
     if (!current) return;
     fittedView.current = null;
+    holdCameraWhileTerrainLoads(current);
     if (view === "site") return frameMap(current, mode, sitePoints);
     if (follow(current)) return;
     frameMap(

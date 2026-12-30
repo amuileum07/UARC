@@ -14,6 +14,7 @@ import { automaticWeatherRequest, weatherRequest } from "./weather.ts";
 import {
   terrainProvider,
   frameMap,
+  holdCameraWhileTerrainLoads,
   terrainBounds,
   terrainWire,
 } from "../features/environment/mapTerrain.ts";
@@ -345,6 +346,23 @@ test("site and 2D framing retain north-up views, range and free navigation", () 
     -4931 + calls[12].offset.range * -Math.sin(calls[12].offset.pitch) >=
       750 - 0.0001,
   );
+});
+
+test("camera collisions pause only until the terrain around a framed view loads", () => {
+  const controller = { enableCollisionDetection: true };
+  const postRender = new Cesium.Event();
+  const globe = { tilesLoaded: false };
+  const viewer = {
+    scene: { screenSpaceCameraController: controller, postRender, globe },
+  };
+  holdCameraWhileTerrainLoads(viewer);
+  holdCameraWhileTerrainLoads(viewer); // A resize can refit before a render.
+  postRender.raiseEvent();
+  assert.equal(controller.enableCollisionDetection, false);
+  globe.tilesLoaded = true;
+  postRender.raiseEvent();
+  assert.equal(controller.enableCollisionDetection, true);
+  assert.equal(postRender.numberOfListeners, 0);
 });
 
 // Exercise Cesium's camera and perspective division without a WebGL context.
