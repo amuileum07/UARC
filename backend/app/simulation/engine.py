@@ -625,6 +625,56 @@ def _ascent_acceleration(flight: Flight) -> dict[str, float]:
     }
 
 
+def flight_instruments(flight: Flight) -> np.ndarray:
+    """Nominal replay channels in INSTRUMENT_COLUMNS order on the raw time grid."""
+    rows = flight.solution_array
+    times = rows[:, 0]
+    ground = getattr(flight.env, "uarc_ground", None)
+    clearance = rows[:, 3] - flight.env.elevation
+    if ground is not None:
+        clearance = np.array([z - ground.at(x, y) for x, y, z in rows[:, 1:4]])
+
+    def history(signal: Function) -> np.ndarray:
+        source = np.asarray(signal.source)
+        if np.array_equal(source[:, 0], times):
+            return source[:, 1]
+        return np.interp(times, source[:, 0], source[:, 1])
+
+    airspeed = history(flight.free_stream_speed)
+    trend = getattr(flight.env, "uarc_pad_trend", None)
+    if trend is not None and flight.parachute_events:
+        # RocketPy samples the static wind outside u_dot_parachute. Restore
+        # the same height/time blend used during recovery for the readouts.
+        signal, chute = flight.parachute_events[0]
+        weight = np.clip((times - signal - chute.lag) / trend.change_duration_s, 0, 1)
+        weight *= np.clip(
+            1 - (rows[:, 3] - flight.env.elevation) / trend.blend_height_m, 0, 1
+        )
+        airspeed = np.sqrt(
+            (history(flight.stream_velocity_x) + weight * trend.change_east_m_s) ** 2
+            + (history(flight.stream_velocity_y) + weight * trend.change_north_m_s) ** 2
+            + rows[:, 6] ** 2
+        )
+
+    # Mass functions can be constant, tabulated, or callables on scalar times.
+    rocket = flight.rocket
+    values = np.column_stack(
+        (
+            history(flight.acceleration),
+            airspeed,
+            airspeed / history(flight.speed_of_sound),
+            0.5 * history(flight.density) * airspeed**2,
+            history(flight.angle_of_attack),
+            [rocket.total_mass(t) for t in times],
+            [rocket.center_of_mass(t) for t in times],
+            clearance,
+        )
+    )
+    if not np.isfinite(values).all():
+        raise RuntimeError("Non-finite flight instrument history.")
+    return values
+
+
 def altimeter_height(pressure: float, pad_pressure: float) -> float:
     """Height shown by an altimeter that assumes ISA and is zeroed on the pad, m."""
 
@@ -704,7 +754,11 @@ def summarize_flight(flight: Flight, *, loads: bool = True) -> dict[str, Any]:
         else None,
         "weather_extended_below_m": extended if extended > 1e-3 else None,
         "parachute_events": [
-            {"name": parachute.name, "trigger_time_s": _result_number(time)}
+            {
+                "name": parachute.name,
+                "trigger_time_s": _result_number(time),
+                "open_time_s": _result_number(time + parachute.lag),
+            }
             for time, parachute in flight.parachute_events
         ],
     }

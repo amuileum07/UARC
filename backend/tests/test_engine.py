@@ -33,11 +33,13 @@ from app.schemas import (
     RocketConfig,
     SolidMotorConfig,
 )
+from app.schemas.simulation import INSTRUMENT_COLUMNS
 from app.simulation.engine import (
     altimeter_height,
     build_environment,
     build_motor,
     build_rocket,
+    flight_instruments,
     run_simulation,
     summarize_flight,
 )
@@ -156,8 +158,26 @@ class GeneralEngineTests(unittest.TestCase):
         self.assertAlmostEqual(summary["apogee_asl_m"] - summary["apogee_agl_m"], 120)
         self.assertGreater(summary["impact_speed_m_s"], 0)
         self.assertEqual(summary["parachute_events"][0]["name"], "recovery")
+        event = summary["parachute_events"][0]
+        self.assertAlmostEqual(event["open_time_s"], event["trigger_time_s"] + 0.1)
+        instruments = flight_instruments(flight)
+        for key, reference in (
+            ("mach", expected.mach_number),
+            ("dynamic_pressure_pa", expected.dynamic_pressure),
+            ("airspeed_m_s", expected.free_stream_speed),
+        ):
+            np.testing.assert_allclose(
+                instruments[:, INSTRUMENT_COLUMNS.index(key)], reference[:, 1]
+            )
         self.assertEqual(self.rocket.parachutes[0].clean_pressure_signal, [])
         json.dumps(summary, allow_nan=False)
+
+    def test_point_mass_replay_instruments_follow_the_solution_grid(self):
+        flight = self.run_flight(simulation_mode="3 DOF")
+        replay = flight_instruments(flight)
+        self.assertTrue(np.isfinite(replay).all())
+        self.assertEqual(len(replay), len(flight.solution_array))
+        np.testing.assert_allclose(replay[:, -1], flight.solution_array[:, 3] - 120)
 
     def test_altimeter_reading_follows_the_standard_atmosphere(self):
         # ICAO standard atmosphere pressures at 1000, 5000 and 15000 m.

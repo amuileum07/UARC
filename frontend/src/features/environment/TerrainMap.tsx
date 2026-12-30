@@ -5,6 +5,8 @@ import { runStateLabels } from "../../lib/telemetry";
 import { useEnvironment, usePlayback, useSimulation } from "../../workspace";
 import type { MapImagery } from "./cesiumScene";
 import { useCesiumMap } from "./useCesiumMap";
+import { phases } from "../../lib/replay";
+import "./replayMap.css";
 
 export function TerrainMap() {
   const w = { ...useEnvironment(), ...useSimulation(), ...usePlayback() };
@@ -39,7 +41,8 @@ export function TerrainMap() {
     terrainSource: w.terrainSource,
     vworldKey: w.vworldKey,
     pickingSite: picking,
-    time: w.time,
+    frame: result ? w.frame : null,
+    replay: result ? w.replay : null,
     placeSite: pickingGround ? placeGround : w.placeSite,
     setPickingSite: pickingGround ? setPickingGround : w.setPickingSite,
     mode,
@@ -51,7 +54,7 @@ export function TerrainMap() {
   const { env, grid, streamAWS } = map;
 
   return (
-    <section className="view-panel">
+    <section className="view-panel" data-flight={!!result}>
       <div className="panel-toolbar">
         <label>
           {t("표시 자료")}{" "}
@@ -77,7 +80,10 @@ export function TerrainMap() {
               type="button"
               key={view}
               aria-pressed={mode === view}
-              onClick={() => setMode(view)}
+              onClick={() => {
+                map.frameAll();
+                setMode(view);
+              }}
             >
               {view}
             </button>
@@ -87,7 +93,12 @@ export function TerrainMap() {
           {t("발사장 맞춤")}
         </button>
         {result && (
-          <button type="button" disabled={!map.ready} onClick={map.frameAll}>
+          <button
+            type="button"
+            disabled={!map.ready}
+            aria-pressed={map.view === "whole"}
+            onClick={map.frameAll}
+          >
             {t("전체 궤적")}
           </button>
         )}
@@ -173,6 +184,52 @@ export function TerrainMap() {
           </>
         )}
       </div>
+      {result && w.replay && (
+        <div className="camera-tools">
+          {mode === "3D" && (
+            <fieldset className="segmented" aria-label={t("비행 시점")}>
+              {(["side", "overhead", "follow", "body"] as const).map(
+                (key, i) => (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-pressed={map.view === key}
+                    disabled={
+                      !map.ready || (key === "body" && !w.frame?.attitude)
+                    }
+                    onClick={() => map.selectView(key)}
+                  >
+                    {[t("측면"), t("상공"), t("기체 추적"), t("기체 시점")][i]}
+                  </button>
+                ),
+              )}
+            </fieldset>
+          )}
+          <div className="phase-key">
+            {w.replay.sections.map((s) => (
+              <button
+                key={s.start}
+                type="button"
+                onClick={() => w.setTime(s.start)}
+                aria-current={w.frame?.phase === s.phase ? "step" : undefined}
+              >
+                <svg width="21" height="8" aria-hidden="true">
+                  <line
+                    x1="0"
+                    y1="4"
+                    x2="21"
+                    y2="4"
+                    stroke={phases[s.phase].color}
+                    strokeDasharray={phases[s.phase].dash || undefined}
+                    strokeWidth="3"
+                  />
+                </svg>
+                {t(phases[s.phase].label)}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       {imagery === "vworld" && (
         <p className="caption">
           {t(
@@ -194,6 +251,7 @@ export function TerrainMap() {
       )}
       {[
         map.renderError,
+        map.modelError,
         map.imageryError,
         map.terrainError,
         map.streamError,
@@ -230,14 +288,47 @@ export function TerrainMap() {
           {t("AWS/선택한 소스의 계산용 고도를 가져오는 중…")}
         </p>
       )}
-      <div
-        ref={map.container}
-        className="map-host"
-        hidden={waiting}
-        data-picking={picking}
-        role="img"
-        aria-label={t("발사장 지형과 비행 궤적")}
-      />
+      <div className="flight-viewport" hidden={waiting}>
+        <div
+          ref={map.container}
+          className="map-host"
+          hidden={waiting}
+          data-picking={picking}
+          role="img"
+          aria-label={t("발사장 지형과 비행 궤적")}
+        />
+        {result && w.frame && (
+          <div className="flight-hud">
+            {w.time >= result.summary.end_time_s && (
+              <span>
+                {result.summary.landed ? t("예측 착륙") : t("계산 종료")}
+              </span>
+            )}
+            <span>{w.time.toFixed(2)} s</span>
+            <span>{w.frame.values.altitude_agl_m.toFixed(1)} m AGL</span>
+            <span>{w.frame.values.speed_m_s.toFixed(1)} m/s</span>
+            {result.summary.landed && w.time >= result.summary.end_time_s && (
+              <span>
+                {t("발사점에서 수평 거리")}{" "}
+                {Math.hypot(w.frame.values.x_m, w.frame.values.y_m).toFixed(1)}{" "}
+                m
+              </span>
+            )}
+            {w.frame.canopies > 0 && (
+              <span>{t("낙하산 {0}개 전개", w.frame.canopies)}</span>
+            )}
+            {mode === "3D" &&
+              w.frame.attitude &&
+              map.view !== "body" &&
+              !map.modelError && <small>{t("기체 확대 표시")}</small>}
+          </div>
+        )}
+        {result && map.view === "body" && (
+          <div className="body-sight" aria-hidden="true">
+            ＋
+          </div>
+        )}
+      </div>
       {!waiting && (
         <details className="map-info">
           <summary>

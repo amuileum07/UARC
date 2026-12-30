@@ -16,9 +16,11 @@ from app.schemas import (
     TerrainGrid,
     TerrainRequest,
 )
+from app.schemas.simulation import INSTRUMENT_COLUMNS
 from app.simulation.engine import (
     build_environment,
     build_rocket,
+    flight_instruments,
     run_simulation,
     summarize_flight,
 )
@@ -209,6 +211,10 @@ class TerrainTests(unittest.TestCase):
             places=3,
         )
         self.assertGreater(flight.z_impact, 120)
+        clearance = flight_instruments(flight)[
+            :, INSTRUMENT_COLUMNS.index("ground_clearance_m")
+        ]
+        self.assertAlmostEqual(clearance[-1], 0, places=5)
 
     def test_liftoff_is_not_an_immediate_ground_contact(self):
         flight = ballistic(environment(grid()), altitude=120)

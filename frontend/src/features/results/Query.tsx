@@ -1,7 +1,8 @@
 import { t } from "../../lib/i18n";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { NumberField } from "../../components/Fields";
 import { desktopApi } from "../../lib/bridge";
+import { requiresAttitude } from "../../lib/replay";
 import { telemetryColumns, telemetryLabels } from "../../lib/telemetry";
 import type { TelemetryResult } from "../../lib/types";
 import { useWorkspaceActions, useSimulation } from "../../workspace";
@@ -13,8 +14,18 @@ export function TelemetryQuery({
 }) {
   const w = { ...useWorkspaceActions(), ...useSimulation() };
   const latestRun = useRef(w.selectedRun);
-  latestRun.current = w.selectedRun;
-  const [columns, setColumns] = useState(telemetryColumns);
+  useEffect(() => {
+    latestRun.current = w.selectedRun;
+    return () => {
+      latestRun.current = "";
+    };
+  }, [w.selectedRun]);
+  const available = telemetryColumns.filter(
+    (key) =>
+      w.result?.design.flight.simulation_mode !== "3 DOF" ||
+      !requiresAttitude(key),
+  );
+  const [columns, setColumns] = useState(available);
   const [start, setStart] = useState<number | null>(null);
   const [end, setEnd] = useState<number | null>(null);
   const [points, setPoints] = useState(2000);
@@ -72,7 +83,7 @@ export function TelemetryQuery({
       />
       <fieldset>
         <legend>{t("조회 변수 · 시간은 항상 포함")}</legend>
-        {telemetryColumns.slice(1).map((key) => (
+        {available.slice(1).map((key) => (
           <label className="check" key={key}>
             <input
               type="checkbox"
@@ -113,6 +124,7 @@ export function TelemetryQuery({
                     start_time: start,
                     end_time: end,
                     max_points: points,
+                    instruments: true,
                   }),
                 );
                 if (latestRun.current === id) {

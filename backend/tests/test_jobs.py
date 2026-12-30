@@ -37,6 +37,7 @@ from app.schemas import (
     TelemetryQuery,
     TrapezoidalFinsConfig,
 )
+from app.schemas.simulation import INSTRUMENT_COLUMNS
 from app.simulation.engine import build_simulation
 from app.simulation.jobs import JobManager
 from app.storage import TERMINAL_STATES, RunStore, atomic_json, read_json, save_result
@@ -293,6 +294,57 @@ class RunStoreTests(unittest.TestCase):
         self.assertLessEqual(result["returned_rows"], 32)
         result = self.store.get_telemetry(run_id, TelemetryQuery(start_time=200))
         self.assertEqual(result["data"], [])
+        # Old runs with no instrument file still support replay.
+        replay = self.store.get_telemetry(run_id, TelemetryQuery(instruments=True))
+        self.assertEqual(replay["columns"], ["time_s", "x_m", "y_m", "z_asl_m"])
+
+    def test_replay_decimation_covers_time_and_keeps_channels_aligned(self):
+        run_id = self.store.create(simulation_config())
+        directory = self.store.run_directory(run_id)
+        times = np.arange(10_001) * 0.01
+        data = np.column_stack([times] * len(TELEMETRY_COLUMNS))
+        extra = np.column_stack([times * 2] * len(INSTRUMENT_COLUMNS))
+        extra[321, INSTRUMENT_COLUMNS.index("dynamic_pressure_pa")] = 800
+        save_result(directory, data, {"max_q_time_s": times[321]}, instruments=extra)
+        self.store.update(run_id, "succeeded")
+        query = TelemetryQuery(
+            columns=list(TELEMETRY_COLUMNS), instruments=True, max_points=2000
+        )
+        replay = self.store.get_telemetry(run_id, query)
+        rows = np.array(replay["data"])
+        self.assertLessEqual(len(rows), 2000)
+        self.assertLess(np.diff(rows[:, 0]).max(), 0.07)
+        np.testing.assert_array_equal(rows[:, -1], rows[:, 0] * 2)
+        self.assertEqual(
+            rows[
+                rows[:, 0] == times[321], replay["columns"].index("dynamic_pressure_pa")
+            ].item(),
+            800,
+        )
+        np.save(directory / "instruments.npy", extra[:-1])
+        with self.assertRaisesRegex(RuntimeError, "do not match"):
+            self.store.get_telemetry(run_id, query)
+
+    def test_minimum_replay_budget_prioritizes_events_over_other_extrema(self):
+        run_id = self.store.create(simulation_config())
+        random = np.random.default_rng(17)
+        data = random.normal(size=(1000, len(TELEMETRY_COLUMNS)))
+        data[:, 0] = np.arange(1000)
+        extra = random.normal(size=(1000, len(INSTRUMENT_COLUMNS)))
+        summary = {
+            "apogee_time_s": 290,
+            "max_q_time_s": 112,
+            "parachute_events": [{"trigger_time_s": 300, "open_time_s": 305}],
+        }
+        save_result(self.store.run_directory(run_id), data, summary, instruments=extra)
+        self.store.update(run_id, "succeeded")
+        query = TelemetryQuery(
+            columns=list(TELEMETRY_COLUMNS), instruments=True, max_points=32
+        )
+        result = self.store.get_telemetry(run_id, query)
+        self.assertEqual(result["returned_rows"], 32)
+        times = {row[0] for row in result["data"]}
+        self.assertTrue({0, 112, 290, 300, 305, 999}.issubset(times))
 
 
 class JobManagerTests(unittest.TestCase):
@@ -319,6 +371,22 @@ class JobManagerTests(unittest.TestCase):
         self.assertEqual(bridge.get_summary(run_id)["termination_reason"], "impact")
         rows = bridge.get_telemetry(run_id, '{"max_points":32}')
         self.assertLessEqual(rows["returned_rows"], 32)
+        self.assertNotIn("mach", rows["columns"])
+        replay = bridge.get_telemetry(run_id, '{"max_points":100,"instruments":true}')
+        summary = bridge.get_summary(run_id)
+        columns = replay["columns"]
+        self.assertEqual(columns[-len(INSTRUMENT_COLUMNS) :], list(INSTRUMENT_COLUMNS))
+        values = np.array(replay["data"])
+        self.assertTrue(np.isfinite(values).all())
+        peak = values[np.argmax(values[:, columns.index("dynamic_pressure_pa")])]
+        self.assertAlmostEqual(peak[0], summary["max_q_time_s"])
+        self.assertAlmostEqual(
+            peak[columns.index("dynamic_pressure_pa")], summary["max_q_pa"]
+        )
+        self.assertGreater(summary["burn_end_time_s"], summary["burn_start_time_s"])
+        self.assertAlmostEqual(
+            values[-1, columns.index("ground_clearance_m")], 0, places=3
+        )
         self.assertEqual(bridge.list_runs()[0]["run_id"], run_id)
         self.assertEqual(bridge.cancel_run(run_id)["state"], "succeeded")
         self.assertTrue((self.root / "runs" / run_id / "complete.json").exists())

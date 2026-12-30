@@ -48,7 +48,7 @@ export function useRunHistory({
     let active = true;
     void act(async () => {
       const api = await desktopApi();
-      const [snapshot, summary, telemetry] = await Promise.all([
+      const [snapshot, summary, telemetry, report] = await Promise.all([
         api.get_design(selectedRun),
         api.get_summary(selectedRun),
         api.get_telemetry(
@@ -56,11 +56,20 @@ export function useRunHistory({
           JSON.stringify({
             columns: telemetryColumns,
             max_points: 2000,
+            instruments: true,
           }),
         ),
+        // Older runs may have no saved geometry. Keep their numerical replay usable.
+        api.get_design_report(selectedRun).catch(() => null),
       ]);
       if (active) {
-        setResult({ runId: selectedRun, design: snapshot, summary, telemetry });
+        setResult({
+          runId: selectedRun,
+          design: snapshot,
+          summary,
+          telemetry,
+          report,
+        });
       }
     });
     return () => {

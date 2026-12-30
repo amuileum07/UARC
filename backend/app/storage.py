@@ -76,29 +76,36 @@ def read_json(path: Path) -> dict:
         return json.load(stream)
 
 
+def _save_array(path: Path, values: np.ndarray) -> None:
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            dir=path.parent, prefix=f".{path.stem}.", suffix=".tmp", delete=False
+        ) as stream:
+            temporary = Path(stream.name)
+            np.save(stream, values, allow_pickle=False)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+
 def save_result(
     directory: Path,
     solution: np.ndarray,
     summary: dict,
     *,
     sensors: dict[SensorKind, np.ndarray] | None = None,
+    instruments: np.ndarray | None = None,
 ) -> None:
     """Publish the completion marker only after all result files are durable."""
     if (directory / "complete.json").exists():
         raise FileExistsError("A published run cannot be overwritten.")
-    temporary = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            dir=directory, prefix=".telemetry.", suffix=".tmp", delete=False
-        ) as stream:
-            temporary = Path(stream.name)
-            np.save(stream, solution, allow_pickle=False)
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(temporary, directory / "telemetry.npy")
-    finally:
-        if temporary is not None:
-            temporary.unlink(missing_ok=True)
+    _save_array(directory / "telemetry.npy", solution)
+    if instruments is not None:
+        _save_array(directory / "instruments.npy", instruments)
     if sensors:
         save_sensors(directory, sensors)
     atomic_json(directory / "summary.json", summary)

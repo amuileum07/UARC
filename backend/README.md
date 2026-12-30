@@ -352,6 +352,8 @@ By default, data is stored under `$XDG_DATA_HOME/uarc` (or
 and `%LOCALAPPDATA%/uarc` on Windows. `--data-dir` overrides this location.
 SQLite contains metadata only. Each `runs/<run-id>/` directory contains
 `input.json`, `runtime.json`, `telemetry.npy`, `summary.json`, and `complete.json`.
+New nominal runs also save `instruments.npy` on the same time grid as
+`telemetry.npy`. The original 14 columns and their CSV export stay unchanged.
 Sensor runs also include `sensors.csv`. Stage/error diagnostics and copied
 input files may also be present. A completion
 marker is published only after results are saved, and the scheduler additionally
@@ -371,10 +373,20 @@ these local-file snapshots.
 
 Telemetry queries accept known unique column names, inclusive `start_time` and
 `end_time` bounds, and `max_points` between 32 and 10000 (default 2000).
+Add `"instruments": true` to append acceleration, airspeed, Mach, dynamic
+pressure, angle of attack, mass, center of mass and ground clearance in
+`INSTRUMENT_COLUMNS` order. Older runs return only their available columns.
+The UI hides angle of attack in 3 DOF, at zero airspeed and under canopy.
+The replay summary records motor burn times, Max Q and its time, and separates
+the parachute signal from deployment after the configured lag.
 Results contain `columns`, row-major `data`, `total_rows`, `matched_rows`,
 `returned_rows`, and `decimated`. Full arrays stay in `.npy` files and are read
 with memory mapping. Larger requests use bucket min/max sampling, preserving
-endpoints and samples nearest apogee/parachute event times. At most two telemetry
+endpoints and samples nearest apogee/parachute event times. Replay queries
+also retain samples near rail exit, burn limits, peak loads and canopy openings.
+When the display budget is small, event times take priority over channel extrema.
+Unused capacity supplies samples at near-uniform times to reduce interpolation gaps.
+At most two telemetry
 reads run concurrently; an additional request is rejected for retry. Output and
 scan buffers are bounded, but a wide time range still scans its source rows;
 very large interactive histories may need precomputed multiresolution data.

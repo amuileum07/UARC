@@ -156,10 +156,19 @@ export function terrainProvider(
   });
 }
 
+export type FlightView =
+  | "whole"
+  | "side"
+  | "overhead"
+  | "follow"
+  | "body"
+  | "site";
+
 function trajectoryView(
   points: Cesium.Cartesian3[],
   sphere: Cesium.BoundingSphere,
   projection: Cesium.Matrix4,
+  view: FlightView,
 ) {
   // Cesium applies heading and pitch in the east-north-up frame of the target.
   const toLocal = Cesium.Matrix4.inverseTransformation(
@@ -183,7 +192,12 @@ function trajectoryView(
     }
   }
 
-  const pitch = Cesium.Math.toRadians(-32);
+  let pitch = Cesium.Math.toRadians(-32);
+  if (view === "side") pitch = Cesium.Math.toRadians(-10);
+  if (view === "overhead") {
+    pitch = -Math.PI / 2;
+    heading = 0;
+  }
   const sinH = Math.sin(heading),
     cosH = Math.cos(heading);
   const sinP = Math.sin(pitch),
@@ -212,6 +226,7 @@ export function frameMap(
   mode: "2D" | "3D",
   points: Cesium.Cartesian3[],
   target: "site" | "trajectory" = "site",
+  view: FlightView = "whole",
 ) {
   const sphere = Cesium.BoundingSphere.fromPoints(points);
   sphere.radius = Math.max(sphere.radius, target === "trajectory" ? 30 : 750);
@@ -221,7 +236,7 @@ export function frameMap(
     mode === "3D" &&
     target === "trajectory" &&
     frustum instanceof Cesium.PerspectiveFrustum
-      ? trajectoryView(points, sphere, frustum.projectionMatrix)
+      ? trajectoryView(points, sphere, frustum.projectionMatrix, view)
       : new Cesium.HeadingPitchRange(
           0,
           mode === "3D" ? Cesium.Math.toRadians(-65) : -Math.PI / 2,
@@ -234,7 +249,7 @@ export function frameMap(
   // Start above it so loading cannot push the camera away from its framed view.
   offset.range = Math.max(
     offset.range,
-    (sphere.radius - height) / -Math.sin(offset.pitch),
+    ((view === "side" ? 30 : sphere.radius) - height) / -Math.sin(offset.pitch),
   );
   viewer.camera.viewBoundingSphere(sphere, offset);
   // Restore free camera navigation after framing in the local ENU frame.

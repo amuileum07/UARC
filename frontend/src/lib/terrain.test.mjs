@@ -348,7 +348,7 @@ test("site and 2D framing retain north-up views, range and free navigation", () 
 });
 
 // Exercise Cesium's camera and perspective division without a WebGL context.
-function projectFlight(path, width, height) {
+function projectFlight(path, width, height, view = "whole") {
   const scene = {
     canvas: { clientWidth: width, clientHeight: height },
     drawingBufferWidth: width,
@@ -368,7 +368,7 @@ function projectFlight(path, width, height) {
       new Cesium.Cartesian3(),
     ),
   );
-  frameMap({ scene, camera }, "3D", points, "trajectory");
+  frameMap({ scene, camera }, "3D", points, "trajectory", view);
   assert.deepEqual(camera.transform, Cesium.Matrix4.IDENTITY);
   const matrix = Cesium.Matrix4.multiply(
     camera.frustum.projectionMatrix,
@@ -387,6 +387,19 @@ function projectFlight(path, width, height) {
     return point;
   });
 }
+
+test("side and overhead replay presets keep the path in frame", () => {
+  const path = [
+    [0, 0, 0],
+    [0, 0, 250],
+    [300, 0, 0],
+  ];
+  const [start, high] = projectFlight(path, 670, 410, "side");
+  assert.ok(high.y - start.y > 0.9);
+  const [pad, peak, end] = projectFlight(path, 670, 410, "overhead");
+  assert.ok(Math.abs(peak.y - pad.y) < 0.001);
+  assert.ok(end.x - pad.x > 0.25);
+});
 
 test("3D results show the flight side-on for any direction of travel", () => {
   for (const [east, north] of [

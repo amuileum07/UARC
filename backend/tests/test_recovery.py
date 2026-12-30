@@ -22,8 +22,10 @@ from app.schemas import (
     SimulationConfig,
 )
 from app.schemas.recovery import MAX_SAMPLES, RecoveryReport
+from app.schemas.simulation import INSTRUMENT_COLUMNS
 from app.simulation.engine import (
     build_simulation,
+    flight_instruments,
     run_simulation,
     sample_parachutes,
     summarize_flight,
@@ -445,6 +447,14 @@ class WeatherAndRegionTests(unittest.TestCase):
         b = sim(self.setup_flight())
         self.assertAlmostEqual(a.apogee, b.apogee, places=5)
         self.assertGreater(a.x_impact, b.x_impact + 10)
+        instruments = flight_instruments(a)
+        airspeed = instruments[:, INSTRUMENT_COLUMNS.index("airspeed_m_s")]
+        # After 15 s under canopy the pad wind is (2 + 4, -1) m/s.
+        velocity = a.solution_array[-1, 4:7]
+        self.assertAlmostEqual(
+            airspeed[-1], np.linalg.norm(velocity - [6, -1, 0]), places=4
+        )
+        self.assertAlmostEqual(airspeed[0], a.free_stream_speed(a.t_initial))
         descent = simulated_descent(a, "barometric")
         self.assertEqual(len(descent.stages), 2)
         summary = summarize_flight(a, loads=False)

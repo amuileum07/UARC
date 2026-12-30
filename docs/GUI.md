@@ -243,10 +243,18 @@ separate dock groups, reopening closed panels. Existing separate placements are
 retained. Re-selecting the same execution also focuses both views and restores
 3D. The map frames the complete saved flight at its actual scale; short flights
 must remain visible rather than inheriting the site's wide minimum camera range.
-The flight line retains absolute heights above the terrain with an outlined
-monochrome stroke. Pending/failed selections show their state without presenting
-an earlier flight. The full map trajectory remains independent of plot query
-filters, with selected time shared by both views.
+The flight line retains absolute heights and distinguishes powered ascent,
+coast, free descent and parachute descent by color and stroke. Only the
+vehicle glyph is magnified. A point marks a 3 DOF flight or a run with
+unavailable geometry. Pending or failed selections show their own state.
+
+The map, time slider, gauges, chart cursor and selected-time table share a
+single replay clock. Interpolate positions and numerical channels between
+display samples and use shortest-arc spherical interpolation for orientation.
+The full trajectory stays available when a plot query limits the interval.
+Hide the cursor outside the visible interval and keep the selected-time
+readouts at the actual replay time. Separate launch-relative height, absolute
+altitude and clearance above the simulated ground surface.
 
 If terrain becomes unavailable along the path, mark terrain impact as unresolved.
 Do not extrapolate silently or relabel a flat-plane result as terrain-aware.

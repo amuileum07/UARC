@@ -1,10 +1,12 @@
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useContext } from "react";
+import { useFlightPlayback } from "./useFlightPlayback";
 import type { ReactNode } from "react";
 import type { ElevationCheck } from "./lib/bridge";
 import type { InputSchema } from "./lib/forms";
 import type { RunStatus } from "./lib/runStatus";
 import type {
   DesignPreview,
+  DesignReport,
   FlightSummary,
   RocketDesign,
   RunRecord,
@@ -58,6 +60,7 @@ export interface Workspace {
     design: RocketDesign;
     summary: FlightSummary;
     telemetry: TelemetryResult;
+    report?: DesignReport | null;
   } | null;
   elevation: ElevationCheck | null;
   elevationIssue: string;
@@ -79,8 +82,6 @@ export interface Workspace {
   pickingSite: boolean;
   setPickingSite: (picking: boolean) => void;
   placeSite: (latitude: number, longitude: number) => void;
-  time: number;
-  setTime: (time: number) => void;
 }
 type DesignWorkspace = Pick<
   Workspace,
@@ -159,9 +160,8 @@ export const EnvironmentContext = createContext<EnvironmentWorkspace | null>(
   null,
 );
 export const ActionsContext = createContext<WorkspaceActions | null>(null);
-const PlaybackContext = createContext<Pick<
-  Workspace,
-  "time" | "setTime"
+const PlaybackContext = createContext<ReturnType<
+  typeof useFlightPlayback
 > | null>(null);
 export function useWorkspace() {
   const value = useContext(DesignContext);
@@ -190,8 +190,6 @@ export function usePlayback() {
 }
 export function PlaybackProvider({ children }: { children: ReactNode }) {
   const { result } = useSimulation();
-  const [time, setTime] = useState(0);
-  useEffect(() => setTime(result?.summary.start_time_s ?? 0), [result]);
-  const value = useMemo(() => ({ time, setTime }), [time]);
+  const value = useFlightPlayback(result);
   return <PlaybackContext value={value}>{children}</PlaybackContext>;
 }

@@ -1,15 +1,13 @@
 import { currentLanguage, t, translateMessage } from "../../lib/i18n";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { desktopApi } from "../../lib/bridge";
 import {
   useWorkspace,
   useWorkspaceActions,
   useSimulation,
-  usePlayback,
 } from "../../workspace";
-import type { TelemetryResult } from "../../lib/types";
-import { runStateLabels, telemetryLabels } from "../../lib/telemetry";
-import { TelemetryQuery } from "./Query";
+import { runStateLabels } from "../../lib/telemetry";
+import { FlightReplay } from "./FlightReplay";
 import { AnalysisResults } from "./AnalysisResults";
 
 const measure = (value: number | null | undefined, unit: string) =>
@@ -83,9 +81,7 @@ export function Jobs() {
                   </button>
                 ) : (
                   <span className="muted">
-                    {new Date(run.created_at).toLocaleTimeString(
-                      currentLanguage(),
-                    )}
+                    {new Date(run.created_at).toLocaleString(currentLanguage())}
                   </span>
                 )}
               </td>
@@ -111,34 +107,8 @@ export function Jobs() {
   );
 }
 export function Results() {
-  const w = { ...useWorkspaceActions(), ...useSimulation(), ...usePlayback() };
-  const [variable, setVariable] = useState("z_asl_m");
-  const [query, setQuery] = useState<{
-    id: string;
-    value: TelemetryResult;
-  } | null>(null);
-  const [playing, setPlaying] = useState(false);
+  const w = { ...useWorkspaceActions(), ...useSimulation() };
   const [rerunning, setRerunning] = useState(false);
-  const selectedTime = useRef(w.time);
-  selectedTime.current = w.time;
-  useEffect(() => {
-    if (!playing || !w.result) return;
-    const result = w.result;
-    let frame: number;
-    let last = performance.now();
-    const tick = (now: number) => {
-      const next = Math.min(
-        result.summary.end_time_s,
-        selectedTime.current + ((now - last) / 1000) * 3,
-      );
-      last = now;
-      w.setTime(next);
-      if (next >= result.summary.end_time_s) setPlaying(false);
-      else frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [playing, w.result, w.setTime]);
   const failure = w.runs.find((run) => run.run_id === w.selectedRun)?.error;
   if (!w.result)
     return (
@@ -165,32 +135,22 @@ export function Results() {
       </div>
     );
   const { summary } = w.result;
-  const telemetry =
-    query?.id === w.selectedRun ? query.value : w.result.telemetry;
-  const data = telemetry.data;
-  const column = Math.max(1, telemetry.columns.indexOf(variable));
-  const values = data.map((row) => row[column]);
-  const min = data.length ? Math.min(...values) : 0,
-    max = data.length ? Math.max(...values) : 0;
-  const range = Math.max(max - min, 1);
   const extendedBelow = Math.max(
     summary.weather_extended_below_m ?? 0,
     ...(summary.monte_carlo?.trials ?? []).map(
       (trial) => trial.weather_extended_below_m ?? 0,
     ),
   );
-  const duration = Math.max(summary.duration_s, 0.001);
-  const points = data
-    .map(
-      (row) =>
-        `${45 + ((row[0] - summary.start_time_s) / duration) * 680},${260 - ((row[column] - min) / range) * 220}`,
-    )
-    .join(" ");
-  const label = t(
-    telemetryLabels[telemetry.columns[column]] || telemetry.columns[column],
-  );
+  const east = summary.impact_x_m,
+    north = summary.impact_y_m;
+  const distance =
+    east == null || north == null ? null : Math.hypot(east, north);
+  const bearing =
+    east == null || north == null || !distance
+      ? null
+      : ((Math.atan2(east, north) * 180) / Math.PI + 360) % 360;
   return (
-    <div className="panel scroll">
+    <div className="panel scroll result-panel">
       <div className="panel-toolbar">
         <h2>{t("비행 결과 · {0}", w.selectedRun.slice(0, 8))}</h2>
         <button
@@ -232,9 +192,13 @@ export function Results() {
           {t("이 설계 불러오기")}
         </button>
       </div>
+      <FlightReplay key={w.result.runId} run={w.result} />
       <div className="metrics">
         <span>
-          {t("최고 고도")}{" "}
+          Max Q <strong>{measure(summary.max_q_pa, "Pa")}</strong>
+        </span>
+        <span>
+          {t("최고 고도")} AGL{" "}
           <strong>{summary.max_altitude_agl_m.toFixed(1)} m</strong>
         </span>
         <span>
@@ -273,91 +237,6 @@ export function Results() {
           )}
         </p>
       )}
-      <AnalysisResults runId={w.result.runId} summary={summary} />
-      <label className="field chart-select">
-        {t("그래프 변수")}
-        <select
-          value={telemetry.columns[column]}
-          onChange={(e) => setVariable(e.target.value)}
-        >
-          {telemetry.columns.slice(1).map((key) => (
-            <option value={key} key={key}>
-              {t(telemetryLabels[key] || key)}
-            </option>
-          ))}
-        </select>
-      </label>
-      <TelemetryQuery
-        key={w.selectedRun}
-        onResult={(id, value) => setQuery(value ? { id, value } : null)}
-      />
-      {data.length === 0 && (
-        <p role="status">
-          {t("선택한 구간에 자료가 없습니다. 조회 범위를 변경하세요.")}
-        </p>
-      )}
-      <svg
-        className="chart"
-        viewBox="0 0 760 300"
-        role="img"
-        aria-label={t("{0} 시계열", label)}
-      >
-        <line x1="45" y1="260" x2="725" y2="260" stroke="#bcbcbc" />
-        <line x1="45" y1="40" x2="45" y2="260" stroke="#bcbcbc" />
-        <polyline
-          points={points}
-          fill="none"
-          stroke="#333333"
-          strokeWidth="2"
-        />
-        <line
-          x1={45 + ((w.time - summary.start_time_s) / duration) * 680}
-          x2={45 + ((w.time - summary.start_time_s) / duration) * 680}
-          y1="35"
-          y2="265"
-          stroke="#777777"
-          strokeDasharray="4 4"
-        />
-        <text x="5" y="45">
-          {max.toFixed(1)}
-        </text>
-        <text x="5" y="260">
-          {min.toFixed(1)}
-        </text>
-        <text x="45" y="285">
-          {summary.start_time_s.toFixed(1)} s
-        </text>
-        <text x="680" y="285">
-          {summary.end_time_s.toFixed(1)} s
-        </text>
-      </svg>
-      <div className="panel-toolbar">
-        <button
-          type="button"
-          aria-pressed={playing}
-          onClick={() => {
-            if (w.time >= summary.end_time_s) w.setTime(summary.start_time_s);
-            setPlaying(!playing);
-          }}
-        >
-          {playing ? t("일시 정지") : t("재생")}
-        </button>
-        <label className="time-slider">
-          {t("선택 시간")}
-          <input
-            type="range"
-            min={summary.start_time_s}
-            max={summary.end_time_s}
-            step="0.01"
-            value={w.time}
-            onChange={(e) => {
-              setPlaying(false);
-              w.setTime(Number(e.target.value));
-            }}
-          />
-        </label>
-        <output>{w.time.toFixed(2)} s</output>
-      </div>
       <p className="notice">
         {summary.landed
           ? t(
@@ -369,7 +248,16 @@ export function Results() {
               summary.impact_longitude?.toFixed(6),
             )
           : t("착륙 위치 없음 · 종료 사유: {0}", summary.termination_reason)}
+        {summary.landed && distance != null && (
+          <span>
+            {" "}
+            · {t("발사점에서 거리·방향")} {distance.toFixed(1)} m
+            {bearing != null && ` · ${bearing.toFixed(1)}°`} · {t("착륙 속도")}{" "}
+            {measure(summary.impact_speed_m_s, "m/s")}
+          </span>
+        )}
       </p>
+      <AnalysisResults runId={w.result.runId} summary={summary} />
       {extendedBelow >= 1 && (
         <p className="notice">
           {t(
@@ -383,28 +271,6 @@ export function Results() {
           "AGL은 발사 고도 기준. 위치는 예측값이며 바람·모델·지형 해상도 오차가 포함됩니다.",
         )}
       </p>
-      <details>
-        <summary>{t("선택 시간의 수치 / 키보드 접근")}</summary>
-        <table>
-          <tbody>
-            {(() => {
-              const row = data.reduce(
-                (best, row) =>
-                  Math.abs(row[0] - w.time) < Math.abs(best[0] - w.time)
-                    ? row
-                    : best,
-                data[0],
-              );
-              return telemetry.columns.map((name, i) => (
-                <tr key={name}>
-                  <th>{name}</th>
-                  <td>{row?.[i].toPrecision(7)}</td>
-                </tr>
-              ));
-            })()}
-          </tbody>
-        </table>
-      </details>
     </div>
   );
 }

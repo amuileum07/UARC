@@ -1,7 +1,11 @@
 import { t } from "./i18n.ts";
 import type { EnvironmentConfig, TelemetryResult } from "./types";
 
-function lowerBoundTime(times: number[], time: number, end = times.length) {
+export function lowerBoundTime(
+  times: number[],
+  time: number,
+  end = times.length,
+) {
   let start = 0;
   while (start < end) {
     const middle = Math.floor((start + end) / 2);

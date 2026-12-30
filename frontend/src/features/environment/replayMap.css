@@ -1,0 +1,99 @@
+.flight-viewport {
+  flex: 1;
+  position: relative;
+  min-height: 150px;
+  overflow: hidden;
+}
+.flight-viewport .map-host {
+  position: absolute;
+  inset: 0;
+}
+.view-panel[data-flight="true"] .cesium-viewer {
+  filter: none;
+}
+.flight-model {
+  pointer-events: none;
+  position: absolute;
+  left: 0;
+  top: 0;
+  filter: drop-shadow(0 0 1px #112338) drop-shadow(0 1px 2px #fff);
+}
+.flight-model[data-tracking="false"] {
+  background: radial-gradient(
+    circle,
+    #f8fcffde 30px,
+    #244964 31px,
+    #fff 32px,
+    transparent 33px
+  );
+}
+.camera-tools,
+.phase-key,
+.camera-tools .segmented,
+.flight-hud {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.camera-tools {
+  padding: 6px 10px;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border);
+  background: #fff;
+}
+.camera-tools .segmented {
+  gap: 0;
+}
+.phase-key button {
+  font-size: 11px;
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  border: 0;
+  background: transparent;
+  padding: 4px;
+}
+.camera-tools .segmented button {
+  font-size: 11px;
+  padding: 4px 7px;
+}
+.camera-tools .segmented button[aria-pressed="true"] {
+  color: #fff;
+  background: #17455d;
+}
+.phase-key button[aria-current] {
+  background: #e7eef0;
+  box-shadow: inset 0 -2px #315061;
+}
+.flight-hud {
+  position: absolute;
+  left: 9px;
+  top: 8px;
+  right: 9px;
+  pointer-events: none;
+  color: #163649;
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+}
+.flight-hud span,
+.flight-hud small {
+  background: #ffffffed;
+  box-shadow: 0 1px 3px #0002;
+  border-radius: 3px;
+  padding: 4px 6px;
+}
+.flight-hud small {
+  color: #464f54;
+  margin-left: auto;
+}
+.body-sight {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: white;
+  text-shadow: 0 1px 2px #000;
+  font-size: 26px;
+  pointer-events: none;
+}

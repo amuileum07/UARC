@@ -188,7 +188,21 @@ TELEMETRY_COLUMNS = (
 )
 
 
+# Optional replay channels stored beside the original 14-column solution.
+INSTRUMENT_COLUMNS = (
+    "acceleration_m_s2",
+    "airspeed_m_s",
+    "mach",
+    "dynamic_pressure_pa",
+    "angle_of_attack_deg",
+    "mass_kg",
+    "center_of_mass_m",
+    "ground_clearance_m",
+)
+
+
 class TelemetryQuery(EngineConfig):
+    instruments: bool = False
     columns: Annotated[list[str], Field(min_length=1, max_length=14)] = Field(
         default_factory=lambda: ["time_s", "x_m", "y_m", "z_asl_m"]
     )
@@ -243,6 +257,7 @@ class RunRecord(EngineConfig):
 class ParachuteEvent(EngineConfig):
     name: str
     trigger_time_s: Number
+    open_time_s: Number | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class FlightSummary(EngineConfig):
@@ -267,6 +282,12 @@ class FlightSummary(EngineConfig):
     max_altitude_agl_m: Number
     max_speed_m_s: NonNegative
     max_speed_time_s: Number
+    burn_start_time_s: Number | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+    burn_end_time_s: Number | None = Field(default=None, exclude_if=lambda v: v is None)
+    max_q_pa: NonNegative | None = Field(default=None, exclude_if=lambda v: v is None)
+    max_q_time_s: Number | None = Field(default=None, exclude_if=lambda v: v is None)
     # None when the flight never left a rail, and in runs saved before this field.
     rail_exit_speed_m_s: NonNegative | None = None
     rail_exit_time_s: Number | None = None

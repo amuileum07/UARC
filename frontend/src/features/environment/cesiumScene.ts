@@ -1,7 +1,9 @@
 import { t } from "../../lib/i18n.ts";
 import * as Cesium from "cesium";
 import type { TerrainGrid } from "../../lib/types";
-import { webglContextAttributes } from "../../lib/webgl";
+import { webglContextAttributes } from "../../lib/webgl.ts";
+import { bracket, phases } from "../../lib/replay.ts";
+import type { Phase, Replay, Segment, Attitude } from "../../lib/replay";
 import type { Workspace } from "../../workspaceContexts";
 
 export type MapImagery = "none" | "osm" | "vworld";
@@ -106,6 +108,7 @@ export function attachImageryLayer(
 }
 
 interface RenderEntitiesOptions {
+  replay: Replay | null;
   launch: Cesium.Cartesian3;
   ground: Cesium.Cartesian3 | undefined;
   grid: TerrainGrid | null | undefined;
@@ -120,6 +123,7 @@ interface RenderEntitiesOptions {
 export function renderMapEntities(
   viewer: Cesium.Viewer,
   {
+    replay,
     launch,
     ground,
     grid,
@@ -203,21 +207,56 @@ export function renderMapEntities(
         arcType: Cesium.ArcType.NONE,
       },
     });
-  if (trajectoryPoints.length > 1) {
-    viewer.entities.add({
-      id: "flight-trajectory",
-      polyline: {
-        positions: trajectoryPoints,
-        width: 4,
-        material: new Cesium.PolylineOutlineMaterialProperty({
-          color: Cesium.Color.WHITE,
-          outlineColor: Cesium.Color.BLACK,
+  if (trajectoryPoints.length > 1 && replay) {
+    const positionAt = (time: number) =>
+      flightPosition(trajectoryPoints, bracket(replay.times, time));
+    for (const [i, section] of replay.sections.entries()) {
+      const line = trajectoryPoints.filter(
+        (_, i) =>
+          replay.times[i] > section.start && replay.times[i] < section.end,
+      );
+      viewer.entities.add({
+        id: i === 0 ? "flight-trajectory" : `flight-trajectory-${i}`,
+        polyline: {
+          positions: [
+            positionAt(section.start),
+            ...line,
+            positionAt(section.end),
+          ],
+          width: 4,
+          material: phaseLine(section.phase),
+          clampToGround: false,
+          arcType: Cesium.ArcType.NONE,
+        },
+      });
+    }
+    const peak = result?.summary.apogee_time_s;
+    if (peak != null && result?.summary.apogee_agl_m != null) {
+      viewer.entities.add({
+        id: "flight-apogee",
+        position: positionAt(peak),
+        point: {
+          pixelSize: 8,
+          color: Cesium.Color.fromCssColorString("#203d54"),
           outlineWidth: 2,
-        }),
-        clampToGround: false,
-        arcType: Cesium.ArcType.NONE,
-      },
-    });
+          outlineColor: Cesium.Color.WHITE,
+          disableDepthTestDistance: Infinity,
+        },
+        label: {
+          text: t(
+            "최고점 {0} m AGL · {1} s",
+            result.summary.apogee_agl_m.toFixed(1),
+            peak.toFixed(2),
+          ),
+          font: "12px sans-serif",
+          pixelOffset: new Cesium.Cartesian2(0, -18),
+          showBackground: true,
+          backgroundColor:
+            Cesium.Color.fromCssColorString("#173044").withAlpha(0.92),
+          disableDepthTestDistance: Infinity,
+        },
+      });
+    }
     marker = viewer.entities.add({
       id: "flight-position",
       position: latestPosition || trajectoryPoints[0],
@@ -258,4 +297,59 @@ export function renderMapEntities(
     });
   viewer.scene.requestRender();
   return marker;
+}
+
+export function flightPosition(points: Cesium.Cartesian3[], s: Segment) {
+  return Cesium.Cartesian3.lerp(
+    points[s.left],
+    points[s.right],
+    s.fraction,
+    new Cesium.Cartesian3(),
+  );
+}
+
+function phaseLine(phase: Phase) {
+  const color = Cesium.Color.fromCssColorString(phases[phase].color);
+  if (!phases[phase].dash)
+    return new Cesium.PolylineOutlineMaterialProperty({
+      color,
+      outlineColor: Cesium.Color.WHITE,
+      outlineWidth: 1,
+    });
+  const patterns = {
+    power: 65535,
+    coast: 0xfff0,
+    fall: 0xcccc,
+    canopy: 0xfc30,
+    unknown: 65535,
+  };
+  return new Cesium.PolylineDashMaterialProperty({
+    color,
+    dashLength: 18,
+    dashPattern: patterns[phase],
+    gapColor: Cesium.Color.WHITE.withAlpha(0.7),
+  });
+}
+
+export function lookFromBody(
+  camera: Cesium.Camera,
+  launch: Cesium.Cartesian3,
+  position: Cesium.Cartesian3,
+  attitude: Attitude,
+) {
+  const [w, x, y, z] = attitude;
+  const rotation = Cesium.Matrix3.fromQuaternion(
+    new Cesium.Quaternion(x, y, z, w),
+  );
+  const enu = Cesium.Transforms.eastNorthUpToFixedFrame(launch);
+  const axis = (i: number) =>
+    Cesium.Matrix4.multiplyByPointAsVector(
+      enu,
+      Cesium.Matrix3.getColumn(rotation, i, new Cesium.Cartesian3()),
+      new Cesium.Cartesian3(),
+    );
+  camera.setView({
+    destination: position,
+    orientation: { direction: axis(2), up: axis(1) },
+  });
 }

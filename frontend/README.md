@@ -111,7 +111,7 @@ controls; Python remains responsible for physical validation.
 | **비행 설정** | Launch/termination plus solver, equations, DOF, time steps, scalar/13-component tolerances, 14-component initial state, log/event flags |
 | **발사장** | Terrain query radius, gravity override, atmosphere height limit, manual vertical curves, forecast/reanalysis/ensemble/Windy file/provider settings and variable mapping |
 | Project → **OpenRocket 가져오기** | Native .ork selection, explicit parachute trigger, warnings and conversion preview before replacing the design |
-| **비행 결과** | Same-input rerun, query time interval, telemetry columns (including attitude/angular velocity), display point limit |
+| **비행 결과** | Playback speed, live instruments, event jumps, graph zoom and interval measurements, time/column filters, display point limit, same-input rerun |
 
 Curve inputs offer a constant, an authorized native-dialog-selected file, or an
 editable numeric two-column table. Table coordinates must strictly increase;
@@ -313,12 +313,27 @@ Submitting a simulation or selecting a run opens **비행 결과** and **지형 
 together in separate dock groups, restoring closed panels and leaving already
 separated groups in place. Result selection returns the map to 3D and frames the
 whole flight, including short flights, at its actual size. **발사장 맞춤** still
-frames the wider site. The outlined monochrome flight line uses absolute saved
-altitudes, not heights clamped onto terrain. The plot time slider/playback moves
-the map marker. Both views use the selected run's frozen site/DEM, even after the
-editable design moves elsewhere. Pending/failed runs show their state without
-displaying a previous run's trajectory; late responses cannot replace a newer
-selection. Plot query filters do not crop the full map trajectory.
+frames the wider site. The flight line follows absolute saved altitudes. Orange
+shows powered ascent, blue shows coast, red shows free descent and green shows
+descent under canopy. Each uses a distinct stroke. Select a phase to jump to its
+start, or use the event buttons to inspect rail exit, burnout, maximum speed,
+Max Q, apogee, parachute trigger and opening, and landing when available.
+
+In 3D, **측면** gives a shallow side view and **상공** looks straight down.
+**기체 추적** centers the moving vehicle and **기체 시점** looks along the nose.
+The enlarged vehicle uses the saved 6 DOF design and interpolated attitude.
+After deployment the solver holds the last attitude. Canopy graphics indicate
+deployment and have illustrative dimensions. A 3 DOF run uses a position dot.
+Both views use the selected run's frozen site and terrain even after the
+editable design changes. Pending or failed runs show their own state.
+
+Choose 0.25× through 30× playback, or drag the slider or graph to pause and
+seek. Zoom centers on the selected time when it lies in the plot. Choose
+**비교점 지정** and seek to see the elapsed time and change in the plotted
+quantity. Plot queries leave the full trajectory, instruments and selected-time
+table available. **표시 구간으로 이동** returns to a filtered interval.
+**전 구간** clears the filter, zoom and reference point.
+
 Hidden map panels pause rendering and resize on return. Dense grid lines are off
 by default; **고도 격자** toggles them. The outline marks calculation coverage.
 **지도 정보 · 도움말** starts collapsed; click its summary or use Enter/Space to

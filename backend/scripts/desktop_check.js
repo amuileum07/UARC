@@ -357,6 +357,20 @@
     if ((await api.list_runs()).length !== 1) throw Error("Unexpected extra simulation runs");
     const summary = await api.get_summary(run.run_id);
     if (!(summary.max_altitude_agl_m > 0) || !(summary.duration_s > 0) || summary.ground_model !== "terrain") throw Error("Invalid flight result");
+    if (!(summary.max_q_pa > 0)) throw Error("Missing flight pressure history");
+    const maxQ = await wait("Max Q event", () => [...document.querySelectorAll(".event-list button")]
+      .find((node) => visible(node) && text(node).startsWith("Max Q")));
+    maxQ.click();
+    await wait("synchronized replay at Max Q", () => {
+      const table = document.querySelector(".replay-values td");
+      const pressure = [...document.querySelectorAll(".live-gauges > div")]
+        .find((node) => text(node).startsWith("동압"))?.querySelector("strong");
+      return maxQ.getAttribute("aria-pressed") === "true" && table && pressure &&
+        Math.abs(Number(text(table)) - summary.max_q_time_s) < 0.0001 &&
+        text(pressure) === summary.max_q_pa.toFixed(0) &&
+        [...document.querySelectorAll(".flight-hud span")].some((node) => text(node) === `${summary.max_q_time_s.toFixed(2)} s`) &&
+        document.querySelector("svg.chart circle");
+    });
     mapInfo.querySelector("summary").click();
     await painted();
     return {ok: true, phase: scenario.phase, name: scenario.name, run_id: run.run_id, summary, rocket, terrain, properties, history_notifications: historyNotifications};

@@ -2,7 +2,10 @@ import { t } from "../../lib/i18n.ts";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as Cesium from "cesium";
 import { reportFrontendError } from "../../lib/diagnostics";
-import { flightPath, nearestTimeIndex } from "../../lib/geography";
+import { flightPath } from "../../lib/geography";
+import type { Frame, Replay } from "../../lib/replay";
+import { createFlightModel } from "./flightModel";
+import type { FlightView } from "./mapTerrain";
 import type {
   GroundStation,
   RocketDesign,
@@ -13,6 +16,8 @@ import { awsTerrainProvider } from "./awsTerrain";
 import {
   attachImageryLayer,
   createCesiumViewer,
+  flightPosition,
+  lookFromBody,
   pickLaunchLocation,
   renderMapEntities,
 } from "./cesiumScene";
@@ -34,7 +39,8 @@ interface UseCesiumMapOptions {
   terrainSource: NonNullable<TerrainRequest["provider"]>;
   vworldKey: string;
   pickingSite: boolean;
-  time: number;
+  frame: Frame | null;
+  replay: Replay | null;
   placeSite: (latitude: number, longitude: number) => void;
   setPickingSite: (picking: boolean) => void;
   mode: "2D" | "3D";
@@ -52,7 +58,8 @@ export function useCesiumMap({
   terrainSource,
   vworldKey,
   pickingSite,
-  time,
+  frame,
+  replay,
   placeSite,
   setPickingSite,
   mode,
@@ -63,6 +70,10 @@ export function useCesiumMap({
   const container = useRef<HTMLDivElement>(null);
   const viewer = useRef<Cesium.Viewer | null>(null);
   const marker = useRef<Cesium.Entity | null>(null);
+  const model = useRef<ReturnType<typeof createFlightModel> | null>(null);
+  const [modelError, setModelError] = useState("");
+  const [view, setView] = useState<FlightView>("whole");
+  const inBodyView = view === "body" && mode === "3D";
   const [renderError, setRenderError] = useState("");
   const [imageryError, setImageryError] = useState("");
   const [terrainError, setTerrainError] = useState("");
@@ -121,9 +132,9 @@ export function useCesiumMap({
       const points = path.map(({ latitude, longitude, height }) =>
         Cesium.Cartesian3.fromDegrees(longitude, latitude, height),
       );
-      return { points, times: path.map((point) => point.time), error: "" };
+      return { points, error: "" };
     } catch (reason) {
-      return { points: [], times: [], error: String(reason) };
+      return { points: [], error: String(reason) };
     }
   }, [result]);
   const sitePoints = useMemo(
@@ -137,14 +148,20 @@ export function useCesiumMap({
   );
   const fittedView = useRef<Cesium.Matrix4 | null>(null);
   const selectedPosition = useMemo(
-    () => trajectory.points[nearestTimeIndex(trajectory.times, time)],
-    [time, trajectory],
+    () =>
+      frame && hasTrajectory
+        ? flightPosition(trajectory.points, frame.segment)
+        : undefined,
+    [frame, hasTrajectory, trajectory],
   );
   const latestPosition = useRef(selectedPosition);
   latestPosition.current = selectedPosition;
+  const latestFrame = useRef(frame);
+  latestFrame.current = frame;
 
   useEffect(() => {
     if (mapMode === "result" && resultView > 0) setMode("3D");
+    setView("whole");
   }, [mapMode, resultView, setMode]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: attempt explicitly recreates the Cesium viewer after a render failure.
@@ -273,15 +290,48 @@ export function useCesiumMap({
     };
   }, [ready, pickingSite, mapMode, placeSite, setPickingSite]);
 
-  const frameAll = useCallback(() => {
+  const follow = useCallback(
+    (current: Cesium.Viewer) => {
+      const point = latestPosition.current;
+      const sample = latestFrame.current;
+      if (mode !== "3D" || !point || !sample) return false;
+      if (view === "body" && sample.attitude) {
+        lookFromBody(current.camera, launch, point, sample.attitude);
+      } else if (view === "follow") {
+        current.camera.lookAt(
+          point,
+          new Cesium.HeadingPitchRange(
+            Cesium.Math.toRadians(35),
+            Cesium.Math.toRadians(-22),
+            180,
+          ),
+        );
+        current.camera.lookAtTransform(Cesium.Matrix4.IDENTITY);
+      } else return false;
+      current.scene.requestRender();
+      return true;
+    },
+    [mode, view, launch],
+  );
+
+  const fit = useCallback(() => {
     const current = viewer.current;
     if (!current) return;
-    frameMap(current, mode, allPoints, hasTrajectory ? "trajectory" : "site");
+    fittedView.current = null;
+    if (view === "site") return frameMap(current, mode, sitePoints);
+    if (follow(current)) return;
+    frameMap(
+      current,
+      mode,
+      allPoints,
+      hasTrajectory ? "trajectory" : "site",
+      view,
+    );
     fittedView.current =
       mode === "3D" && hasTrajectory
         ? Cesium.Matrix4.clone(current.camera.viewMatrix)
         : null;
-  }, [mode, allPoints, hasTrajectory]);
+  }, [mode, allPoints, hasTrajectory, view, sitePoints, follow]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: reselecting the same run requests a fresh fit.
   useEffect(() => {
@@ -310,13 +360,13 @@ export function useCesiumMap({
             Cesium.Math.EPSILON6,
           ))
       ) {
-        frameAll();
+        fit();
         pending = false;
       } else current.scene.requestRender();
     });
     observer.observe(host);
     return () => observer.disconnect();
-  }, [mode, ready, frameAll, resultView]);
+  }, [mode, ready, fit, resultView]);
 
   useEffect(() => {
     const current = viewer.current;
@@ -337,7 +387,11 @@ export function useCesiumMap({
     const current = viewer.current;
     if (!ready || !current) return;
     setDataError(trajectory.error);
+    if (current.scene.skyBox) current.scene.skyBox.show = !result;
+    if (current.scene.skyAtmosphere)
+      current.scene.skyAtmosphere.show = !!result;
     marker.current = renderMapEntities(current, {
+      replay,
       launch,
       ground,
       grid,
@@ -348,7 +402,14 @@ export function useCesiumMap({
       result,
       flightOffset,
     });
+    if (marker.current)
+      marker.current.show =
+        !inBodyView &&
+        (!!modelError || !model.current || !latestFrame.current?.attitude);
   }, [
+    replay,
+    modelError,
+    inBodyView,
     launch,
     ground,
     meshLines,
@@ -362,17 +423,59 @@ export function useCesiumMap({
 
   useEffect(() => {
     const current = viewer.current;
-    if (!ready || !current || !marker.current || !selectedPosition) return;
+    setModelError("");
+    if (
+      !ready ||
+      !current ||
+      !result ||
+      mode !== "3D" ||
+      !replay?.sixDof ||
+      !hasTrajectory ||
+      inBodyView
+    )
+      return;
+    const fallback = () =>
+      setModelError(t("기체 형상을 표시할 수 없어 위치를 점으로 표시합니다."));
+    if (!result.report) {
+      fallback();
+      return;
+    }
+    try {
+      model.current = createFlightModel(
+        current,
+        result.design,
+        result.report,
+        launch,
+        fallback,
+      );
+    } catch (reason) {
+      fallback();
+      reportFrontendError("renderer", reason, "Flight model");
+    }
+    return () => {
+      model.current?.destroy();
+      model.current = null;
+    };
+  }, [ready, result, mode, replay, hasTrajectory, launch, inBodyView]);
+
+  useEffect(() => {
+    const current = viewer.current;
+    if (!ready || !current || !marker.current || !selectedPosition || !frame)
+      return;
+    follow(current);
+    const glyph = modelError ? null : model.current;
+    marker.current.show = view !== "body" && (!glyph || !frame.attitude);
+    glyph?.show(frame, selectedPosition, view === "follow");
     marker.current.position = new Cesium.ConstantPositionProperty(
       selectedPosition,
     );
     current.scene.requestRender();
-  }, [selectedPosition, ready]);
+  }, [selectedPosition, ready, frame, follow, view, modelError]);
 
-  const frameSite = useCallback(() => {
-    fittedView.current = null;
-    if (viewer.current) frameMap(viewer.current, mode, sitePoints);
-  }, [mode, sitePoints]);
+  function selectView(next: FlightView) {
+    if (view === next) fit();
+    else setView(next);
+  }
 
   const retryViewer = useCallback(() => {
     setReady(false);
@@ -404,8 +507,11 @@ export function useCesiumMap({
     streamError,
     streamFallback,
     dataError,
-    frameSite,
-    frameAll,
+    view,
+    selectView,
+    modelError,
+    frameSite: () => selectView("site"),
+    frameAll: () => selectView("whole"),
     retryViewer,
   };
 }

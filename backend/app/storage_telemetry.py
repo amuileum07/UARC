@@ -22,6 +22,7 @@ from app.schemas import (
     TelemetryQuery,
     TelemetryResult,
 )
+from app.schemas.simulation import INSTRUMENT_COLUMNS
 from app.storage_snapshots import sync_directory
 
 _SENSOR_COLUMNS: dict[SensorKind, tuple[str, ...]] = {
@@ -96,6 +97,15 @@ def query_telemetry(directory: Path, summary: dict, query: TelemetryQuery) -> di
         else bisect_right(range(len(data)), query.end_time, key=key)
     )
     columns = [TELEMETRY_COLUMNS.index(name) for name in query.columns]
+    names = list(query.columns)
+    instruments = None
+    if query.instruments and (directory / "instruments.npy").is_file():
+        instruments = np.load(
+            directory / "instruments.npy", mmap_mode="r", allow_pickle=False
+        )
+        if instruments.shape != (len(data), len(INSTRUMENT_COLUMNS)):
+            raise RuntimeError("Stored instruments do not match the flight.")
+        names.extend(INSTRUMENT_COLUMNS)
     count = right - left
     if count <= query.max_points:
         indices = list(range(left, right))
@@ -105,38 +115,68 @@ def query_telemetry(directory: Path, summary: dict, query: TelemetryQuery) -> di
         events.extend(
             event["trigger_time_s"] for event in summary.get("parachute_events", [])
         )
+        if query.instruments:
+            events.extend(
+                summary.get(name)
+                for name in (
+                    "rail_exit_time_s",
+                    "burn_start_time_s",
+                    "burn_end_time_s",
+                    "max_q_time_s",
+                    "max_speed_time_s",
+                    "max_acceleration_time_s",
+                )
+            )
+            events.extend(
+                event.get("open_time_s")
+                for event in summary.get("parachute_events", [])
+            )
         for time in events:
             if time is not None and key(left) <= time <= key(right - 1):
                 index = min(bisect_left(range(len(data)), time, key=key), right - 1)
                 if index > left and abs(key(index - 1) - time) < abs(key(index) - time):
                     index -= 1
                 required.add(index)
-        signals = [column for column in columns if column != 0]
+        signals = [data[:, column] for column in columns if column != 0]
         if not signals:
-            signals = [3]
-        buckets = (query.max_points - len(required)) // (2 * len(signals))
-        if buckets < 1:
-            raise ValueError("Increase max_points to preserve events and extrema.")
+            signals = [data[:, 3]]
+        if instruments is not None:
+            signals.extend(instruments[:, i] for i in range(instruments.shape[1]))
+        buckets = max(1, (query.max_points - len(required)) // (2 * len(signals)))
         # Min/max per bucket preserves envelopes; scans use bounded chunks.
         # Very large interactive histories can later add a disk-backed pyramid.
         boundaries = np.linspace(left, right, buckets + 1, dtype=int)
         for start, stop in zip(boundaries, boundaries[1:], strict=False):
-            for column in signals:
+            for signal in signals:
                 low = high = int(start)
                 for chunk_start in range(int(start), int(stop), 65_536):
-                    chunk = data[chunk_start : min(chunk_start + 65_536, stop), column]
+                    chunk = signal[chunk_start : min(chunk_start + 65_536, stop)]
                     minimum = chunk_start + int(np.argmin(chunk))
                     maximum = chunk_start + int(np.argmax(chunk))
-                    if data[minimum, column] < data[low, column]:
+                    if signal[minimum] < signal[low]:
                         low = minimum
-                    if data[maximum, column] > data[high, column]:
+                    if signal[maximum] > signal[high]:
                         high = maximum
-                required.update((low, high))
+                # With every instrument enabled a 32-point query may not fit
+                # every extremum. Reserve events first, then the raw channels.
+                for index in (low, high):
+                    if len(required) < query.max_points or not query.instruments:
+                        required.add(index)
+        # Several channels often share extrema. Spend the spare budget on time
+        # coverage instead of letting long gaps accumulate during descent.
+        spare = query.max_points - len(required)
+        if spare < 0:
+            raise ValueError("Increase max_points to preserve events and extrema.")
+        for time in np.linspace(key(left), key(right - 1), spare + 2)[1:-1]:
+            required.add(bisect_left(range(len(data)), time, left, right, key=key))
         indices = sorted(required)
+    values = data[indices][:, columns]
+    if instruments is not None:
+        values = np.column_stack((values, instruments[indices]))
     return TelemetryResult.model_validate(
         {
-            "columns": query.columns,
-            "data": data[indices][:, columns].tolist(),
+            "columns": names,
+            "data": values.tolist(),
             "total_rows": len(data),
             "matched_rows": count,
             "returned_rows": len(indices),

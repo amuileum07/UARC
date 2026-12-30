@@ -1,0 +1,196 @@
+.flight-replay {
+  --replay-accent: #066b66;
+  --replay-ink: #173044;
+  --replay-edge: #d6dfe3;
+  color: var(--replay-ink);
+  background: #fff;
+  border-block: 1px solid var(--replay-edge);
+  font-variant-numeric: tabular-nums;
+  container-type: inline-size;
+}
+.flight-replay button,
+.flight-replay select {
+  background: #fff;
+  border: 1px solid var(--replay-edge);
+  border-radius: 4px;
+  padding: 5px 8px;
+  min-height: 28px;
+  font-size: 11px;
+}
+.flight-replay button:hover:not(:disabled),
+.flight-replay button[aria-pressed="true"] {
+  color: #075d59;
+  background: #e7f5f2;
+  border-color: #79b9ad;
+}
+.replay-clock {
+  padding: 10px 12px 11px;
+  background: #f5f8f9;
+  border-bottom: 1px solid var(--replay-edge);
+}
+.clock-head,
+.clock-controls,
+.graph-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.clock-head {
+  margin-bottom: 8px;
+  gap: 10px;
+}
+.clock-head strong,
+.clock-head output {
+  white-space: nowrap;
+}
+.clock-head span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: #536472;
+}
+.clock-head output {
+  margin-left: auto;
+  font-size: 15px;
+  font-weight: 650;
+}
+.clock-head small,
+.live-gauges small {
+  font-size: 10.5px;
+  color: #536472;
+  font-weight: 450;
+}
+.clock-controls input {
+  flex: 1;
+  min-width: 36px;
+  accent-color: var(--replay-accent);
+  width: 100%;
+  cursor: pointer;
+  margin: 0 3px;
+}
+.clock-controls .replay-toggle {
+  min-width: 65px;
+  background: var(--replay-accent);
+  border-color: var(--replay-accent);
+  color: white;
+}
+.clock-controls button[aria-label] {
+  font-size: 17px;
+  line-height: 16px;
+}
+.live-gauges {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  background: var(--replay-edge);
+  gap: 1px;
+  border-bottom: 1px solid var(--replay-edge);
+}
+.live-gauges > div {
+  background: white;
+  padding: 7px 10px;
+  overflow-wrap: anywhere;
+}
+.live-gauges strong {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.3px;
+}
+.live-gauges > div > div {
+  margin-top: 2px;
+}
+.event-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: stretch;
+  padding: 9px 11px;
+  border-bottom: 1px solid var(--replay-edge);
+}
+.event-list button {
+  flex: 1 0 auto;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: left;
+  display: grid;
+  gap: 3px;
+}
+.event-list b {
+  font-size: 10px;
+  color: var(--replay-accent);
+}
+.graph-tools {
+  padding: 8px 12px;
+  flex-wrap: wrap;
+  font-size: 11px;
+}
+.graph-tools select {
+  flex: 1;
+  min-width: 90px;
+}
+.graph-tools b {
+  font-size: 13px;
+  color: var(--replay-accent);
+}
+.replay-graph .chart {
+  display: block;
+  cursor: crosshair;
+  touch-action: none;
+  width: 100%;
+  height: auto;
+  max-height: 295px;
+}
+.replay-graph .chart text {
+  font-size: 16px;
+  fill: #40515d;
+}
+.replay-graph details,
+.replay-values {
+  border-top: 1px solid var(--replay-edge);
+  padding: 7px 12px;
+  font-size: 11px;
+}
+.flight-replay summary {
+  cursor: pointer;
+  color: #425767;
+}
+.result-panel .metrics {
+  gap: 10px 20px;
+  background: #f6f8fa;
+}
+@container (max-width:440px) {
+  .live-gauges {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .live-gauges > div {
+    padding: 5px 7px;
+  }
+  .live-gauges strong {
+    font-size: 13px;
+  }
+  .clock-controls {
+    gap: 3px;
+  }
+  .clock-controls button,
+  .clock-controls select {
+    padding-inline: 6px;
+  }
+  .replay-graph .chart text {
+    font-size: 19px;
+  }
+}
+@container (max-width:300px) {
+  .live-gauges {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .clock-controls {
+    flex-wrap: wrap;
+  }
+  .clock-controls input {
+    order: 1;
+    flex: 0 0 97%;
+  }
+  .clock-controls select {
+    margin-left: auto;
+  }
+}

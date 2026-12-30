@@ -413,6 +413,10 @@ export type FlightSummary = {
   max_altitude_agl_m: number;
   max_speed_m_s: number;
   max_speed_time_s: number;
+  burn_start_time_s?: number | null;
+  burn_end_time_s?: number | null;
+  max_q_pa?: number | null;
+  max_q_time_s?: number | null;
   rail_exit_speed_m_s?: number | null;
   rail_exit_time_s?: number | null;
   max_acceleration_m_s2?: number | null;
@@ -1003,6 +1007,7 @@ export type ParachuteDesign = {
 export type ParachuteEvent = {
   name: string;
   trigger_time_s: number;
+  open_time_s?: number | null;
 };
 
 export type RailButtonsConfig = {

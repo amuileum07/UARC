@@ -62,9 +62,11 @@ def _solve(directory: Path) -> None:
     import numpy as np
 
     from app.schemas import FlightSummary, SensorSummary, SimulationConfig
+    from app.schemas.simulation import INSTRUMENT_COLUMNS
     from app.simulation.calibration import fit_flight
     from app.simulation.engine import (
         build_simulation,
+        flight_instruments,
         run_simulation,
         sensor_readings,
         summarize_flight,
@@ -103,6 +105,14 @@ def _solve(directory: Path) -> None:
     _write_stage(directory, "simulating")
     flight = run_simulation(rocket, environment, config.flight)
     summary = FlightSummary.model_validate(summarize_flight(flight))
+    instruments = flight_instruments(flight)
+    pressure = instruments[:, INSTRUMENT_COLUMNS.index("dynamic_pressure_pa")]
+    peak = int(np.argmax(pressure))
+    summary.max_q_time_s = float(flight.solution_array[peak, 0])
+    summary.max_q_pa = float(pressure[peak])
+    if config.motor is not None:
+        summary.burn_start_time_s = float(flight.rocket.motor.burn_start_time)
+        summary.burn_end_time_s = float(flight.rocket.motor.burn_out_time)
     if config.flight.record is not None and config.flight.record.recovery:
         track = config.flight.record.recovery
         descent = simulated_descent(flight, track.reference)
@@ -138,4 +148,10 @@ def _solve(directory: Path) -> None:
 
         summary.monte_carlo = run_monte_carlo(config, progress=progress)
     _write_stage(directory, "saving")
-    save_result(directory, solution, summary.model_dump(mode="json"), sensors=readings)
+    save_result(
+        directory,
+        solution,
+        summary.model_dump(mode="json"),
+        sensors=readings,
+        instruments=instruments,
+    )
