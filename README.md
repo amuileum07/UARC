@@ -11,7 +11,7 @@ It combines a dockable design workspace with RocketPy flight calculations,
 
 ![UARC in use: rotating the rocket in 3D, shortening the fins, opening the UNIST launch site, running the simulation, then replaying the flight with the rocket, parachute, live values and event list](./.github/media/uarc-demo.webp)
 
-_Recorded in UARC 0.10.0 with the built-in example rocket and a windless standard
+_Recorded in UARC 0.10.1 with the built-in example rocket and a windless standard
 atmosphere. Changing the fin span updates the stability margin before the run.
 The flight is replayed at 2× speed._
 
