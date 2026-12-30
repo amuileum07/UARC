@@ -9,10 +9,11 @@ UARC is a desktop rocket simulator for AERO, UNIST's undergraduate rocket club.
 It combines a dockable design workspace with RocketPy flight calculations,
 2D/3D rocket previews, weather profiles and terrain maps.
 
-![UARC in use: rotating the rocket in 3D, shortening the fins, opening the UNIST launch site, running the simulation and replaying the flight](./.github/media/uarc-demo.webp)
+![UARC in use: rotating the rocket in 3D, shortening the fins, opening the UNIST launch site, running the simulation, then replaying the flight with the rocket, parachute, live values and event list](./.github/media/uarc-demo.webp)
 
-_Recorded in UARC 0.7.0 with the built-in example rocket and a windless standard
-atmosphere. Changing the fin span updates the stability margin before the run._
+_Recorded in UARC 0.10.0 with the built-in example rocket and a windless standard
+atmosphere. Changing the fin span updates the stability margin before the run.
+The flight is replayed at 2× speed._
 
 The version badge follows the latest published **uarc-simulator** release on
 PyPI; it updates after publication without editing this README.
