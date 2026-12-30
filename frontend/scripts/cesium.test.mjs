@@ -46,3 +46,15 @@ test("Cesium zero-error terrain leaves remain terminal at zero camera distance",
     );
   }
 });
+
+test("Cesium still refreshes the camera's ground height from its dirty flag", () => {
+  // holdCameraWhileTerrainLoads sets this private flag after terrain loads.
+  const scene = readFileSync(
+    new URL("./Source/Scene/Scene.js", pathToFileURL(engine)),
+    "utf8",
+  );
+  assert.match(
+    scene,
+    /if \(this\._globeHeightDirty\) \{[\s\S]*?this\._globeHeight = getGlobeHeight\(this\);/,
+  );
+});

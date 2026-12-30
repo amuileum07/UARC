@@ -231,6 +231,10 @@ export function holdCameraWhileTerrainLoads(viewer: Cesium.Viewer) {
   const release = scene.postRender.addEventListener(() => {
     if (!scene.globe.tilesLoaded) return;
     release();
+    // Cesium can keep the ground height of a coarse tile after finer ones load.
+    // It has no public refresh, and a stale value would still push the camera up.
+    (scene as Cesium.Scene & { _globeHeightDirty: boolean })._globeHeightDirty =
+      true;
     scene.screenSpaceCameraController.enableCollisionDetection = true;
   });
 }

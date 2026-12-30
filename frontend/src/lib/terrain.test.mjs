@@ -353,14 +353,21 @@ test("camera collisions pause only until the terrain around a framed view loads"
   const postRender = new Cesium.Event();
   const globe = { tilesLoaded: false };
   const viewer = {
-    scene: { screenSpaceCameraController: controller, postRender, globe },
+    scene: {
+      screenSpaceCameraController: controller,
+      postRender,
+      globe,
+      _globeHeightDirty: false,
+    },
   };
   holdCameraWhileTerrainLoads(viewer);
   holdCameraWhileTerrainLoads(viewer); // A resize can refit before a render.
   postRender.raiseEvent();
   assert.equal(controller.enableCollisionDetection, false);
+  assert.equal(viewer.scene._globeHeightDirty, false);
   globe.tilesLoaded = true;
   postRender.raiseEvent();
+  assert.equal(viewer.scene._globeHeightDirty, true);
   assert.equal(controller.enableCollisionDetection, true);
   assert.equal(postRender.numberOfListeners, 0);
 });
