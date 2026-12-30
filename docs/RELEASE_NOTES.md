@@ -27,6 +27,8 @@ replace a test with the real boards. See the
 - **Landing at sea.** Online terrain used the sea floor as the ground near coasts. New
   downloads use the water surface. Saved designs keep their terrain: load it again
   under Launch site to correct them.
+- **3D flight view.** Selecting a result shows the whole flight from the side, and it
+  stays in view when the panel changes size.
 - `Wire.write(0)` compiles in the firmware test.
 
 Other saved designs calculate as before. See the
