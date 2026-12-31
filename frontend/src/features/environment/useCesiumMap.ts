@@ -17,6 +17,7 @@ import type {
 import type { Workspace } from "../../workspaceContexts";
 import { awsTerrainProvider } from "./awsTerrain";
 import {
+  keepMapWithoutStars,
   attachImageryLayer,
   createCesiumViewer,
   flightPosition,
@@ -249,6 +250,9 @@ export function useCesiumMap({
         reportFrontendError("renderer", reason, "Cesium render");
         setRenderError(t("지도 렌더링 실패: {0}", String(reason)));
       },
+    );
+    keepMapWithoutStars(current.scene, (reason) =>
+      reportFrontendError("renderer", reason, "Cesium star background"),
     );
     const removeRendered = current.scene.postRender.addEventListener(() => {
       current.scene.canvas.dataset.rendered = "true";

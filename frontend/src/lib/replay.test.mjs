@@ -4,6 +4,7 @@ import * as Cesium from "cesium";
 import {
   flightPosition,
   lookFromBody,
+  keepMapWithoutStars,
 } from "../features/environment/cesiumScene.ts";
 import {
   bracket,
@@ -205,4 +206,41 @@ test("samples clamp to the flight interval, including duplicate and single times
     replaySource(design, summary, { ...data, data: [] }).sample(0),
     null,
   );
+});
+
+test("a failed star image never stops the map and is loaded again twice", () => {
+  const sky = Cesium.SkyBox.createEarthSkyBox();
+  const frame = {
+    mode: Cesium.SceneMode.SCENE3D,
+    passes: { render: true },
+    context: {},
+  };
+  // Cesium keeps an asynchronous load error and throws it from the next frame.
+  const fail = () => {
+    sky._sources = sky.sources;
+    sky._hasError = true;
+    sky._error = new Error("Request has failed.");
+  };
+  fail();
+  assert.throws(() => sky.update(frame, false), /Request has failed/);
+
+  let renders = 0;
+  const errors = [];
+  const scene = { skyBox: sky, requestRender: () => renders++ };
+  keepMapWithoutStars(scene, (reason) => errors.push(reason.message));
+  for (const [reloaded, total] of [
+    [true, 1],
+    [true, 2],
+    [false, 2],
+  ]) {
+    fail();
+    const before = sky.sources;
+    assert.equal(sky.update(frame, false), undefined);
+    assert.equal(sky.sources !== before, reloaded);
+    assert.deepEqual(sky.sources, before);
+    assert.equal(renders, total);
+  }
+  assert.equal(errors.length, 3);
+  // The panel also works in views that have no star background.
+  keepMapWithoutStars({ skyBox: undefined }, assert.fail);
 });

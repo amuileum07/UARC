@@ -42,6 +42,35 @@ export function createCesiumViewer(container: HTMLElement): Cesium.Viewer {
   return viewer;
 }
 
+/**
+ * Cesium throws a failed star image from the next frame, which drops that frame
+ * and looks like a broken map. Load the images again, then go on without stars.
+ */
+export function keepMapWithoutStars(
+  scene: Cesium.Scene,
+  onError: (reason: unknown) => void,
+) {
+  const sky = scene.skyBox as
+    | (Cesium.SkyBox & { update: (...args: unknown[]) => unknown })
+    | undefined;
+  if (!sky) return;
+  const update = sky.update;
+  let retries = 2;
+  sky.update = (...args) => {
+    try {
+      return update.apply(sky, args);
+    } catch (reason) {
+      onError(reason);
+      if (retries > 0) {
+        retries--;
+        sky.sources = { ...sky.sources }; // A new object makes Cesium load again.
+        scene.requestRender();
+      }
+      return undefined;
+    }
+  };
+}
+
 export function pickLaunchLocation(
   viewer: Cesium.Viewer,
   position: Cesium.Cartesian2,
