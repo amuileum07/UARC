@@ -15,9 +15,12 @@ from typing import TextIO
 import numpy as np
 
 from app.schemas import (
+    STAGE_TRACK_COLUMNS,
     TELEMETRY_COLUMNS,
+    TETHER_TRACK_COLUMNS,
     CsvSource,
     MonteCarloTrial,
+    MultiStageTelemetry,
     SensorKind,
     TelemetryQuery,
     TelemetryResult,
@@ -185,12 +188,130 @@ def query_telemetry(directory: Path, summary: dict, query: TelemetryQuery) -> di
     ).model_dump(mode="json")
 
 
+def _decimate_series(
+    data: np.ndarray,
+    pinned_times: list[float | None],
+    max_points: int,
+) -> np.ndarray:
+    """Extrema- and event-preserving min/max bucket decimation on column 0 time."""
+    total = len(data)
+    if total <= max_points:
+        return data
+    required = {0, total - 1}
+
+    def key(index: int) -> float:
+        return float(data[index, 0])
+
+    for time_val in pinned_times:
+        if time_val is not None and key(0) <= time_val <= key(total - 1):
+            idx = min(bisect_left(range(total), time_val, key=key), total - 1)
+            if idx > 0 and abs(key(idx - 1) - time_val) < abs(key(idx) - time_val):
+                idx -= 1
+            required.add(idx)
+    signals = [data[:, col] for col in range(1, data.shape[1])] or [data[:, 0]]
+    for sig in signals:
+        required.add(int(np.argmin(sig)))
+        required.add(int(np.argmax(sig)))
+    buckets = max(1, (max_points - len(required)) // (2 * len(signals)))
+    boundaries = np.linspace(0, total, buckets + 1, dtype=int)
+    for start, stop in zip(boundaries, boundaries[1:], strict=False):
+        if stop <= start:
+            continue
+        for sig in signals:
+            chunk = sig[int(start) : int(stop)]
+            low = int(start) + int(np.argmin(chunk))
+            high = int(start) + int(np.argmax(chunk))
+            for idx in (low, high):
+                if len(required) < max_points:
+                    required.add(idx)
+    spare = max_points - len(required)
+    if spare > 0:
+        for time_val in np.linspace(key(0), key(total - 1), spare + 2)[1:-1]:
+            required.add(
+                min(bisect_left(range(total), float(time_val), key=key), total - 1)
+            )
+    return data[sorted(required)]
+
+
+def query_multistage_telemetry(
+    directory: Path, summary: dict, max_points: int = 1500
+) -> dict:
+    """Return bounded stage trajectories and tether load curves with exact peaks."""
+    if type(max_points) is not int or not 64 <= max_points <= 10_000:
+        raise ValueError("max_points must be an integer between 64 and 10000.")
+    manifest_path = directory / "multistage.json"
+    if not manifest_path.is_file():
+        return MultiStageTelemetry().model_dump(mode="json")
+    import json
+
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    stage_meta = {s["stage_id"]: s for s in summary.get("stages", ())}
+    tether_meta = {
+        (t["lower_stage_id"], t["upper_stage_id"]): t
+        for t in summary.get("tethers", ())
+    }
+    stages_out = []
+    for entry in manifest.get("stages", ()):
+        arr = np.load(directory / entry["file"], mmap_mode="r", allow_pickle=False)
+        if arr.ndim != 2 or arr.shape[1] != len(STAGE_TRACK_COLUMNS):
+            raise RuntimeError("Stored stage track has an invalid shape.")
+        meta = stage_meta.get(entry["stage_id"], {})
+        pinned = [
+            meta.get("separation_time_s"),
+            meta.get("ignition_time_s"),
+            meta.get("burn_end_time_s"),
+            meta.get("apogee_time_s"),
+            meta.get("max_speed_time_s"),
+            *(ev.get("trigger_time_s") for ev in meta.get("parachute_events", ())),
+            *(ev.get("open_time_s") for ev in meta.get("parachute_events", ())),
+        ]
+        decimated = _decimate_series(np.asarray(arr, dtype=float), pinned, max_points)
+        stages_out.append(
+            {
+                "stage_id": entry["stage_id"],
+                "name": entry["name"],
+                "order": entry["order"],
+                "columns": list(STAGE_TRACK_COLUMNS),
+                "data": decimated.tolist(),
+            }
+        )
+    tethers_out = []
+    for entry in manifest.get("tethers", ()):
+        arr = np.load(directory / entry["file"], mmap_mode="r", allow_pickle=False)
+        if arr.ndim != 2 or arr.shape[1] != len(TETHER_TRACK_COLUMNS):
+            raise RuntimeError("Stored tether track has an invalid shape.")
+        meta = tether_meta.get((entry["lower_stage_id"], entry["upper_stage_id"]), {})
+        pinned = [
+            meta.get("first_taut_time_s"),
+            meta.get("max_tension_time_s"),
+            meta.get("rupture_time_s"),
+        ]
+        decimated = _decimate_series(np.asarray(arr, dtype=float), pinned, max_points)
+        tethers_out.append(
+            {
+                "lower_stage_id": entry["lower_stage_id"],
+                "upper_stage_id": entry["upper_stage_id"],
+                "name": entry["name"],
+                "length_m": entry["length_m"],
+                "columns": list(TETHER_TRACK_COLUMNS),
+                "data": decimated.tolist(),
+            }
+        )
+    return MultiStageTelemetry.model_validate(
+        {"stages": stages_out, "tethers": tethers_out}
+    ).model_dump(mode="json")
+
+
 def validate_csv_source(summary: dict, source: CsvSource) -> None:
     if source == "sensors" and not summary.get("sensor_samples"):
         raise ValueError("This run has no sensor recordings.")
     if source == "monte_carlo" and not summary.get("monte_carlo"):
         raise ValueError("This run has no Monte Carlo trials.")
-    if source not in ("telemetry", "sensors", "monte_carlo"):
+    if source == "tethers" and not summary.get("tethers"):
+        raise ValueError("This run has no tether recordings.")
+    if source == "stages" and not summary.get("stages"):
+        raise ValueError("This run has no multi-stage recordings.")
+    if source not in ("telemetry", "sensors", "monte_carlo", "tethers", "stages"):
         raise ValueError("Unknown CSV source.")
 
 
@@ -222,6 +343,38 @@ def write_csv_stream(
         writer.writerow(TELEMETRY_COLUMNS)
         for start in range(0, len(data), 65_536):
             writer.writerows(data[start : start + 65_536])
+    elif source == "tethers":
+        if not summary.get("tethers") or not (directory / "multistage.json").is_file():
+            raise ValueError("This run has no tether recordings.")
+        import json
+
+        manifest = json.loads((directory / "multistage.json").read_text("utf-8"))
+        writer = csv.writer(stream)
+        writer.writerow(
+            ("tether_name", "lower_stage_id", "upper_stage_id", *TETHER_TRACK_COLUMNS)
+        )
+        for entry in manifest.get("tethers", ()):
+            arr = np.load(directory / entry["file"], mmap_mode="r", allow_pickle=False)
+            prefix = (
+                entry["name"],
+                entry["lower_stage_id"],
+                entry["upper_stage_id"],
+            )
+            for row in arr:
+                writer.writerow((*prefix, *row))
+    elif source == "stages":
+        if not summary.get("stages") or not (directory / "multistage.json").is_file():
+            raise ValueError("This run has no multi-stage recordings.")
+        import json
+
+        manifest = json.loads((directory / "multistage.json").read_text("utf-8"))
+        writer = csv.writer(stream)
+        writer.writerow(("stage_order", "stage_id", "stage_name", *STAGE_TRACK_COLUMNS))
+        for entry in manifest.get("stages", ()):
+            arr = np.load(directory / entry["file"], mmap_mode="r", allow_pickle=False)
+            prefix = (entry["order"], entry["stage_id"], entry["name"])
+            for row in arr:
+                writer.writerow((*prefix, *row))
     else:
         raise ValueError("Unknown CSV source.")
 

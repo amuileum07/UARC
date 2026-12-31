@@ -110,6 +110,15 @@ export function attachImageryLayer(
   return removeError;
 }
 
+export interface SecondaryStageOverlay {
+  stageId: string;
+  name: string;
+  order: number;
+  times: number[];
+  points: Cesium.Cartesian3[];
+  impact: Cesium.Cartesian3 | null;
+}
+
 interface RenderEntitiesOptions {
   replay: Replay | null;
   launch: Cesium.Cartesian3;
@@ -118,6 +127,7 @@ interface RenderEntitiesOptions {
   showGrid: boolean;
   meshLines: Cesium.Cartesian3[][];
   trajectoryPoints: Cesium.Cartesian3[];
+  secondaryStages?: SecondaryStageOverlay[];
   latestPosition: Cesium.Cartesian3 | undefined;
   result: Workspace["result"];
   flightOffset: number;
@@ -133,6 +143,7 @@ export function renderMapEntities(
     showGrid,
     meshLines,
     trajectoryPoints,
+    secondaryStages = [],
     latestPosition,
     result,
     flightOffset,
@@ -294,6 +305,58 @@ export function renderMapEntities(
         disableDepthTestDistance: Infinity,
       },
     });
+  const stageColors = ["#8e5a1d", "#6c3e99", "#2a7185"];
+  for (const [idx, stage] of secondaryStages.entries()) {
+    if (stage.points.length < 2) continue;
+    const color = Cesium.Color.fromCssColorString(
+      stageColors[idx % stageColors.length],
+    );
+    viewer.entities.add({
+      id: `stage-trajectory-${stage.order}`,
+      polyline: {
+        positions: stage.points,
+        width: 3,
+        material: new Cesium.PolylineDashMaterialProperty({
+          color,
+          dashLength: 14,
+          gapColor: Cesium.Color.WHITE.withAlpha(0.65),
+        }),
+        clampToGround: false,
+        arcType: Cesium.ArcType.NONE,
+      },
+    });
+    viewer.entities.add({
+      id: `stage-position-${stage.stageId}`,
+      position: stage.points[0],
+      point: {
+        pixelSize: 7,
+        color,
+        outlineColor: Cesium.Color.WHITE,
+        outlineWidth: 2,
+        disableDepthTestDistance: Infinity,
+      },
+    });
+    if (stage.impact)
+      viewer.entities.add({
+        id: `stage-impact-${stage.order}`,
+        position: stage.impact,
+        point: {
+          pixelSize: 9,
+          color,
+          outlineColor: Cesium.Color.WHITE,
+          outlineWidth: 1.5,
+          disableDepthTestDistance: Infinity,
+        },
+        label: {
+          text: t("{0} 예측 착륙", stage.name),
+          font: "12px sans-serif",
+          // Stages often land close together, so each label gets its own row.
+          pixelOffset: new Cesium.Cartesian2(0, 40 + 22 * idx),
+          showBackground: true,
+          disableDepthTestDistance: Infinity,
+        },
+      });
+  }
   viewer.scene.requestRender();
   return marker;
 }

@@ -58,6 +58,7 @@ export type BodySolution = {
 export type BodyTubeDesign = {
   id: string;
   name?: string;
+  stage_id?: string | null;
   material: string;
   mass_override?: number | null;
   component_type?: "body_tube";
@@ -71,6 +72,7 @@ export type BodyTubeDesign = {
 export type CadPartDesign = {
   id: string;
   name?: string;
+  stage_id?: string | null;
   material: string;
   mass_override?: number | null;
   component_type?: "cad";
@@ -111,6 +113,36 @@ export type CircuitPart = {
   role: "barometer" | "imu" | "radio" | "gps" | "power" | "board" | "other";
   signals: Array<string>;
   added?: boolean;
+};
+
+export type CompiledStackConfig = {
+  from_stage_index: number;
+  rocket: RocketConfig;
+  surfaces?: Array<
+    NoseConeConfig | TrapezoidalFinsConfig | EllipticalFinsConfig | TailConfig
+  >;
+};
+
+export type CompiledStageConfig = {
+  id: string;
+  name: string;
+  rocket: RocketConfig;
+  surfaces?: Array<
+    NoseConeConfig | TrapezoidalFinsConfig | EllipticalFinsConfig | TailConfig
+  >;
+  motor?:
+    | (
+        | SolidMotorConfig
+        | LiquidMotorConfig
+        | HybridMotorConfig
+        | GenericMotorConfig
+      )
+    | null;
+  tanks?: Array<MassBasedTankConfig>;
+  separation?: SeparationConfig | null;
+  ignition_delay_s?: number;
+  max_ignition_tilt_deg?: number | null;
+  parachute_indices?: Array<number>;
 };
 
 export type ComponentDrag = {
@@ -158,6 +190,7 @@ export type DesignReport = {
   effective: MassProperties;
   sources: MassPropertySources;
   components: Array<ComponentMassProperties>;
+  stages?: Array<StageMassReport>;
   joints?: Array<ResolvedPose>;
   notes: Array<string>;
   fitted_factors?: Array<number>;
@@ -435,6 +468,8 @@ export type FlightSummary = {
   flight_fit?: FlightFit | null;
   ignition?: IgnitionReport | null;
   recovery?: RecoveryReport | null;
+  stages?: Array<StageFlightSummary>;
+  tethers?: Array<TetherSummary>;
 };
 
 export type FluidConfig = {
@@ -614,6 +649,7 @@ export type LibraryRelease = {
 export type LineDesign = {
   id: string;
   name?: string;
+  stage_id?: string | null;
   material: string;
   mass_override?: number | null;
   component_type?: "line";
@@ -724,6 +760,7 @@ export type MassBasedTankConfig = {
 export type MassComponentDesign = {
   id: string;
   name?: string;
+  stage_id?: string | null;
   component_type?: "mass";
   position: number;
   offset_m?: [number, number];
@@ -907,6 +944,11 @@ export type MonteCarloTrial = {
   weather_extended_below_m?: number | null;
 };
 
+export type MultiStageTelemetry = {
+  stages?: Array<StageTrack>;
+  tethers?: Array<TetherTrack>;
+};
+
 export type NoseConeConfig = {
   position: number | [number, number, number];
   rocket_radius: number;
@@ -988,6 +1030,7 @@ export type ParachuteDeployment = {
 export type ParachuteDesign = {
   id: string;
   name?: string;
+  stage_id?: string | null;
   material: string;
   mass_override?: number | null;
   component_type?: "parachute";
@@ -1129,6 +1172,7 @@ export type RocketDesign = {
     | LineDesign
     | CadPartDesign
   >;
+  stages?: Array<StageDesign>;
   joints?: Array<JointConfig>;
   environment: EnvironmentConfig;
   flight: FlightConfig;
@@ -1212,6 +1256,14 @@ export type SensorSummary = {
   rows: number;
 };
 
+export type SeparationConfig = {
+  trigger?: "burnout" | "time" | "apogee" | "altitude_descent";
+  trigger_value?: number;
+  delay_s?: number;
+  impulse_n_s?: number;
+  tether?: StageTetherConfig | null;
+};
+
 export type SiK = {
   period_ms?: number;
   baud?: 1200 | 2400 | 4800 | 9600 | 19200 | 38400 | 57600 | 115200;
@@ -1250,6 +1302,8 @@ export type SimulationConfig = {
     NoseConeConfig | TrapezoidalFinsConfig | EllipticalFinsConfig | TailConfig
   >;
   tanks?: Array<MassBasedTankConfig>;
+  stages?: Array<CompiledStageConfig>;
+  upper_stacks?: Array<CompiledStackConfig>;
   calibration?: FlightCalibration | null;
 };
 
@@ -1296,6 +1350,104 @@ export type StabilityReport = {
   burnout: StabilityPoint;
   minimum_margin_calibers: number | null;
   status: "stable" | "marginal" | "unstable" | "undefined";
+  stages?: Array<StageStabilityReport>;
+};
+
+export type StageDesign = {
+  id: string;
+  name: string;
+  separation?: SeparationConfig | null;
+  motor?:
+    | (
+        | SolidMotorConfig
+        | LiquidMotorConfig
+        | HybridMotorConfig
+        | GenericMotorConfig
+      )
+    | null;
+  motor_position?: number;
+  tanks?: Array<MassBasedTankConfig>;
+  ignition_delay_s?: number;
+  max_ignition_tilt_deg?: number | null;
+  power_off_drag?: number | string | Array<[number, number]> | null;
+  power_on_drag?: number | string | Array<[number, number]> | null;
+};
+
+export type StageFlightSummary = {
+  stage_id: string;
+  name: string;
+  order: number;
+  initial_mass_kg: number;
+  final_mass_kg: number;
+  separated: boolean;
+  separation_time_s?: number | null;
+  separation_altitude_agl_m?: number | null;
+  ignition_time_s?: number | null;
+  ignition_inhibited?: boolean;
+  burn_end_time_s?: number | null;
+  apogee_agl_m?: number | null;
+  apogee_time_s?: number | null;
+  max_speed_m_s: number;
+  max_speed_time_s: number;
+  max_acceleration_m_s2?: number | null;
+  landed: boolean;
+  end_time_s: number;
+  impact_x_m?: number | null;
+  impact_y_m?: number | null;
+  impact_speed_m_s?: number | null;
+  impact_latitude?: number | null;
+  impact_longitude?: number | null;
+  impact_elevation_m?: number | null;
+  parachute_events?: Array<StageParachuteEvent>;
+};
+
+export type StageMassReport = {
+  mass_kg: number;
+  center_of_mass_m: number;
+  center_of_mass_lateral_m?: [number, number];
+  inertia_kg_m2: Array<number>;
+  id: string;
+  name: string;
+  order: number;
+  component_count: number;
+};
+
+export type StageParachuteEvent = {
+  name: string;
+  trigger_time_s: number;
+  open_time_s?: number | null;
+};
+
+export type StageStabilityReport = {
+  stage_id: string;
+  name: string;
+  order: number;
+  reference_diameter_m: number;
+  includes_motor: boolean;
+  center_of_pressure_m: number | null;
+  lift_slope_per_rad: number;
+  ignition: StabilityPoint;
+  burnout: StabilityPoint;
+  minimum_margin_calibers: number | null;
+  status: "stable" | "marginal" | "unstable" | "undefined";
+};
+
+export type StageTetherConfig = {
+  length_m: number;
+  stiffness_n_m: number;
+  damping_ratio?: number;
+  lower_attachment_m: number;
+  upper_attachment_m: number;
+  breaking_tension_n?: number | null;
+  rupture_on_exceed?: boolean;
+};
+
+export type StageTrack = {
+  stage_id: string;
+  name: string;
+  order: number;
+  columns: Array<string>;
+  data: Array<Array<number>>;
 };
 
 export type StepAirframe = {
@@ -1365,6 +1517,7 @@ export type SupersonicPressure = {
 export type SurfaceDesign = {
   id: string;
   name?: string;
+  stage_id?: string | null;
   material: string;
   mass_override?: number | null;
   component_type?: "surface";
@@ -1440,6 +1593,37 @@ export type TerrainRequest = {
   provider?: "aws" | "local" | "opentopography" | "opentopodata";
   dataset?: "SRTMGL1" | "SRTMGL3" | "COP30";
   api_key?: string;
+};
+
+export type TetherSummary = {
+  lower_stage_id: string;
+  upper_stage_id: string;
+  name: string;
+  length_m: number;
+  stiffness_n_m: number;
+  damping_ratio: number;
+  first_taut_time_s?: number | null;
+  taut_event_count?: number;
+  max_tension_n?: number;
+  max_tension_time_s?: number | null;
+  max_distance_m?: number;
+  max_elongation_m?: number;
+  max_strain_pct?: number;
+  max_snatch_speed_m_s?: number;
+  total_impulse_n_s?: number;
+  breaking_tension_n?: number | null;
+  safety_factor?: number | null;
+  ruptured?: boolean;
+  rupture_time_s?: number | null;
+};
+
+export type TetherTrack = {
+  lower_stage_id: string;
+  upper_stage_id: string;
+  name: string;
+  length_m: number;
+  columns: Array<string>;
+  data: Array<Array<number>>;
 };
 
 export type TransonicGeometry = {

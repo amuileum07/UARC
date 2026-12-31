@@ -475,6 +475,15 @@ export function RocketView() {
                     {t(stabilityLabels[stability.status])}
                   </strong>
                 </span>
+                {(stability.stages ?? []).slice(1).map((st) => (
+                  <span key={st.stage_id}>
+                    {t("{0} 안정 여유", st.name)}
+                    <strong>
+                      {marginText({ mach: stability.mach, ...st })} ·{" "}
+                      {t(stabilityLabels[st.status])}
+                    </strong>
+                  </span>
+                ))}
               </>
             )}
           </div>

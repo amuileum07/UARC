@@ -62,6 +62,12 @@ export function useRunHistory({
         // Older runs may have no saved geometry. Keep their numerical replay usable.
         api.get_design_report(selectedRun).catch(() => null),
       ]);
+      const multistage =
+        summary.stages?.length || summary.tethers?.length
+          ? await api
+              .get_multistage_telemetry(selectedRun, 1500)
+              .catch(() => null)
+          : null;
       if (active) {
         setResult({
           runId: selectedRun,
@@ -69,6 +75,7 @@ export function useRunHistory({
           summary,
           telemetry,
           report,
+          multistage,
         });
       }
     });

@@ -150,13 +150,29 @@ positions are axial scalars. `mass`, `cad`, `line` and `parachute` components
 also accept `offset_m: [x, y]`, their lateral distance from the body axis.
 Fin 1 lies on +x and fins are numbered toward +y.
 
-The current editable model is a single rocket with one motor and at most 64
-components. Stage separation, strap-on boosters and asymmetric airframes are
-outside this contract; unsupported OpenRocket stages/pods and off-axis surfaces
-are rejected rather than approximated silently. Adding these features requires
-explicit topology, separation events and verified physical models before changing
-the schema. Compilation remains separate from RocketPy assembly/integration; a
-future design-model extension does not by itself justify rewriting the integrator.
+The default editable model is a single rocket with one motor and at most 64
+components. Optional axial staging (`stages`, 2 to 4 stages ordered from launch
+booster to uppermost stage) assigns every component a `stage_id`, compiles
+sub-stage airframes and per-stage static margins separately from solver
+integration, and models discrete separation impulses (`burnout`, `time`,
+`apogee` or `altitude_descent` triggers plus delay), optional upper-stage motor
+ignition with tilt-gate inhibition (`max_ignition_tilt_deg`), and optional
+unilateral viscoelastic tether connections (`StageTetherConfig`). When tethered,
+all separated bodies are integrated simultaneously with tension
+`T = max(0, k * (d - L0) + c * d_dot)` (`c = 2 * zeta * sqrt(k * mu)`) applied
+at the declared axial attachment stations (`lower_attachment_m`,
+`upper_attachment_m`), including 6-DOF restoring/whipping moments about each
+body's instantaneous CG and optional cord rupture at `breaking_tension_n`.
+RocketPy flies the joined stack to its apogee, or to an earlier separation with a
+known time; every later phase, including recovery of a stack that is still joined,
+uses the coupled integrator. Parachutes stay with their own stage. The Monte Carlo
+landing region covers the uppermost stage only. Tumbling tethered stages are
+sensitive to small changes, so treat one landing point as a sample, not a forecast.
+Distributed tether mass/air-drag, cord tangling, parachute opening-shock canopy
+inflation dynamics, and near-field aerodynamic wake/plume impingement between
+closely spaced separating stages are not modelled. Strap-on boosters, pods and
+off-axis aerodynamic surfaces remain outside this contract and are rejected
+explicitly by importers.
 
 | Position field | Reference point |
 | --- | --- |

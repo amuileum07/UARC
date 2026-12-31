@@ -477,6 +477,7 @@ export function ConfigFields({
           ([key]) =>
             ![
               "id",
+              "stage_id",
               "schema_version",
               "component_type",
               "surface_type",

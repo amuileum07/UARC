@@ -101,41 +101,75 @@ def _solve(directory: Path) -> None:
     ):
         # Keep nominal recovery noise independent of both analysis seeds.
         np.random.seed(0)
-    rocket, environment = build_simulation(config)
-    _write_stage(directory, "simulating")
-    flight = run_simulation(rocket, environment, config.flight)
-    summary = FlightSummary.model_validate(summarize_flight(flight))
-    instruments = flight_instruments(flight)
-    pressure = instruments[:, INSTRUMENT_COLUMNS.index("dynamic_pressure_pa")]
-    peak = int(np.argmax(pressure))
-    summary.max_q_time_s = float(flight.solution_array[peak, 0])
-    summary.max_q_pa = float(pressure[peak])
-    if config.motor is not None:
-        summary.burn_start_time_s = float(flight.rocket.motor.burn_start_time)
-        summary.burn_end_time_s = float(flight.rocket.motor.burn_out_time)
-    if config.flight.record is not None and config.flight.record.recovery:
-        track = config.flight.record.recovery
-        descent = simulated_descent(flight, track.reference)
-        if descent is not None:
-            summary.recovery = assess_recovery(
-                track, descent, ground_m=observed_ground(flight, track)
-            )
     readings = {}
-    if suite is not None:
-        _write_stage(directory, "sensors")
-        readings = sensor_readings(flight, suite)
-        summary.sensor_samples = [
-            SensorSummary(
-                kind=kind,
-                sampling_rate_hz=getattr(suite, kind).sampling_rate_hz,
-                rows=len(rows),
-            )
-            for kind, rows in readings.items()
+    stage_tracks = None
+    tether_tracks = None
+    if config.stages:
+        from app.simulation.engine import sensor_readings_from_arrays
+        from app.simulation.multistage import run_multistage_simulation
+
+        _write_stage(directory, "simulating")
+        multi = run_multistage_simulation(config)
+        summary = FlightSummary.model_validate(multi.summary)
+        solution = multi.solution
+        instruments = multi.instruments
+        stage_tracks = [
+            (st.id, st.name, order, arr) for st, order, arr in multi.stage_tracks
         ]
+        tether_tracks = multi.tether_tracks
+        if suite is not None:
+            _write_stage(directory, "sensors")
+            readings = sensor_readings_from_arrays(
+                solution,
+                multi.derivatives,
+                multi.primary_rocket,
+                multi.environment,
+                suite,
+            )
+            summary.sensor_samples = [
+                SensorSummary(
+                    kind=kind,
+                    sampling_rate_hz=getattr(suite, kind).sampling_rate_hz,
+                    rows=len(rows),
+                )
+                for kind, rows in readings.items()
+            ]
+        del multi
+    else:
+        rocket, environment = build_simulation(config)
+        _write_stage(directory, "simulating")
+        flight = run_simulation(rocket, environment, config.flight)
+        summary = FlightSummary.model_validate(summarize_flight(flight))
+        instruments = flight_instruments(flight)
+        pressure = instruments[:, INSTRUMENT_COLUMNS.index("dynamic_pressure_pa")]
+        peak = int(np.argmax(pressure))
+        summary.max_q_time_s = float(flight.solution_array[peak, 0])
+        summary.max_q_pa = float(pressure[peak])
+        if config.motor is not None:
+            summary.burn_start_time_s = float(flight.rocket.motor.burn_start_time)
+            summary.burn_end_time_s = float(flight.rocket.motor.burn_out_time)
+        if config.flight.record is not None and config.flight.record.recovery:
+            track = config.flight.record.recovery
+            descent = simulated_descent(flight, track.reference)
+            if descent is not None:
+                summary.recovery = assess_recovery(
+                    track, descent, ground_m=observed_ground(flight, track)
+                )
+        if suite is not None:
+            _write_stage(directory, "sensors")
+            readings = sensor_readings(flight, suite)
+            summary.sensor_samples = [
+                SensorSummary(
+                    kind=kind,
+                    sampling_rate_hz=getattr(suite, kind).sampling_rate_hz,
+                    rows=len(rows),
+                )
+                for kind, rows in readings.items()
+            ]
+        solution = flight.solution_array
+        del flight, rocket, environment
     if config.flight.ignition is not None:
         summary.ignition = ignition_report(config.flight.ignition)
-    solution = flight.solution_array
-    del flight, rocket, environment
     if config.flight.record is not None:
         summary.flight_fit = fit_flight(
             config,
@@ -154,4 +188,6 @@ def _solve(directory: Path) -> None:
         summary.model_dump(mode="json"),
         sensors=readings,
         instruments=instruments,
+        stage_tracks=stage_tracks,
+        tether_tracks=tether_tracks,
     )

@@ -8,6 +8,7 @@ import type {
   DesignPreview,
   DesignReport,
   FlightSummary,
+  MultiStageTelemetry,
   RocketDesign,
   RunRecord,
   SavedDesignRecord,
@@ -61,6 +62,7 @@ export interface Workspace {
     summary: FlightSummary;
     telemetry: TelemetryResult;
     report?: DesignReport | null;
+    multistage?: MultiStageTelemetry | null;
   } | null;
   elevation: ElevationCheck | null;
   elevationIssue: string;

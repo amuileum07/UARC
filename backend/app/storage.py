@@ -32,6 +32,7 @@ from app.storage_snapshots import (
 )
 from app.storage_telemetry import (
     export_csv_file,
+    query_multistage_telemetry,
     query_telemetry,
     save_sensors,
     validate_csv_source,
@@ -99,6 +100,8 @@ def save_result(
     *,
     sensors: dict[SensorKind, np.ndarray] | None = None,
     instruments: np.ndarray | None = None,
+    stage_tracks: list[tuple[str, str, int, np.ndarray]] | None = None,
+    tether_tracks: list[tuple[str, str, str, float, np.ndarray]] | None = None,
 ) -> None:
     """Publish the completion marker only after all result files are durable."""
     if (directory / "complete.json").exists():
@@ -108,6 +111,36 @@ def save_result(
         _save_array(directory / "instruments.npy", instruments)
     if sensors:
         save_sensors(directory, sensors)
+    if stage_tracks or tether_tracks:
+        stages_manifest = []
+        for idx, (stage_id, name, order, arr) in enumerate(stage_tracks or ()):
+            filename = f"stage_{idx}.npy"
+            _save_array(directory / filename, arr)
+            stages_manifest.append(
+                {
+                    "stage_id": stage_id,
+                    "name": name,
+                    "order": order,
+                    "file": filename,
+                }
+            )
+        tethers_manifest = []
+        for idx, (low_id, up_id, name, length_m, arr) in enumerate(tether_tracks or ()):
+            filename = f"tether_{idx}.npy"
+            _save_array(directory / filename, arr)
+            tethers_manifest.append(
+                {
+                    "lower_stage_id": low_id,
+                    "upper_stage_id": up_id,
+                    "name": name,
+                    "length_m": length_m,
+                    "file": filename,
+                }
+            )
+        atomic_json(
+            directory / "multistage.json",
+            {"stages": stages_manifest, "tethers": tethers_manifest},
+        )
     atomic_json(directory / "summary.json", summary)
     atomic_json(
         directory / "complete.json",
@@ -448,6 +481,19 @@ class RunStore:
             )
         try:
             return query_telemetry(self.run_directory(run_id), summary, query)
+        finally:
+            self._read_slots.release()
+
+    def get_multistage_telemetry(self, run_id: str, max_points: int = 1500) -> dict:
+        summary = self.get_summary(run_id)
+        if not self._read_slots.acquire(blocking=False):
+            raise RuntimeError(
+                "Too many telemetry reads; retry after a request completes."
+            )
+        try:
+            return query_multistage_telemetry(
+                self.run_directory(run_id), summary, max_points=max_points
+            )
         finally:
             self._read_slots.release()
 

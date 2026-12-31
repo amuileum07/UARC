@@ -25,6 +25,15 @@ def editable_design_payload(design: RocketDesign, payload: dict) -> dict:
         editable[field] = payload[field]
     for field in ("power_off_drag", "power_on_drag"):
         editable[field] = payload["rocket"][field]
+    if editable.get("stages") and payload.get("stages"):
+        for dst, src in zip(editable["stages"], payload["stages"], strict=False):
+            if dst.get("motor") is not None and src.get("motor") is not None:
+                dst["motor"] = src["motor"]
+            if dst.get("tanks") and src.get("tanks"):
+                dst["tanks"] = src["tanks"]
+            for drag_field in ("power_off_drag", "power_on_drag"):
+                if dst.get(drag_field) is not None and src.get("rocket"):
+                    dst[drag_field] = src["rocket"][drag_field]
     return editable
 
 
@@ -86,6 +95,18 @@ def collect_input_references(payload: dict) -> list[tuple[dict, str]]:
         references.append((payload["motor"], "thrust_source"))
     for tank in payload["tanks"]:
         references.extend((tank, key) for key in ("liquid_mass", "gas_mass"))
+    for stage in payload.get("stages", ()):
+        references.extend(
+            (stage["rocket"], key) for key in ("power_off_drag", "power_on_drag")
+        )
+        if stage.get("motor") is not None:
+            references.append((stage["motor"], "thrust_source"))
+        for tank in stage.get("tanks", ()):
+            references.extend((tank, key) for key in ("liquid_mass", "gas_mass"))
+    for stack in payload.get("upper_stacks", ()):
+        references.extend(
+            (stack["rocket"], key) for key in ("power_off_drag", "power_on_drag")
+        )
     weather = payload["environment"]
     profile = weather.get("weather_profile")
     if profile and profile.get("source_asset"):

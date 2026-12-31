@@ -108,7 +108,14 @@ export function CadImporter() {
               );
             },
             (part) => {
-              edit(["components"], [...design.components, part]);
+              const stageId = design.stages?.at(-1)?.id;
+              edit(
+                ["components"],
+                [
+                  ...design.components,
+                  stageId ? { ...part, stage_id: stageId } : part,
+                ],
+              );
               setSelection(part.id);
             },
           )

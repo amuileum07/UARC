@@ -18,6 +18,10 @@ export interface FlightEvent {
     | "rail"
     | "ignition"
     | "burnout"
+    | "separation"
+    | "tetherTaut"
+    | "tetherPeak"
+    | "tetherRupture"
     | "speed"
     | "maxQ"
     | "apogee"
@@ -35,9 +39,17 @@ export function eventName(event: FlightEvent, landed: boolean) {
     case "rail":
       return t("레일 이탈");
     case "ignition":
-      return t("모터 점화");
+      return event.name ? t("{0} 점화", event.name) : t("모터 점화");
     case "burnout":
-      return t("연소 종료");
+      return event.name ? t("{0} 연소 종료", event.name) : t("연소 종료");
+    case "separation":
+      return t("{0} 분리", event.name);
+    case "tetherTaut":
+      return t("{0} 팽팽해짐", event.name);
+    case "tetherPeak":
+      return t("{0} 최대 장력", event.name);
+    case "tetherRupture":
+      return t("{0} 파단", event.name);
     case "speed":
       return t("최대 속도");
     case "maxQ":
@@ -66,10 +78,42 @@ export function flightStages(design: RocketDesign, s: FlightSummary) {
   const burn = design.motor?.burn_time;
   const ignition = s.burn_start_time_s ?? (Array.isArray(burn) ? burn[0] : 0);
   const burnout = s.burn_end_time_s ?? (Array.isArray(burn) ? burn[1] : burn);
+  const stageSummaries = s.stages ?? [];
+  const burnWindows: Array<[number, number]> =
+    stageSummaries.length > 0
+      ? stageSummaries.flatMap((st) =>
+          st.ignition_time_s != null && st.burn_end_time_s != null
+            ? [[st.ignition_time_s, st.burn_end_time_s] as [number, number]]
+            : [],
+        )
+      : burnout != null
+        ? [[ignition, burnout]]
+        : [];
   add("start", s.start_time_s);
   add("rail", s.rail_exit_time_s);
-  if (ignition > s.start_time_s) add("ignition", ignition);
-  add("burnout", burnout);
+  if (stageSummaries.length > 0) {
+    stageSummaries.forEach((st, idx) => {
+      if (st.ignition_time_s != null && st.ignition_time_s > s.start_time_s)
+        add("ignition", st.ignition_time_s, st.name);
+      if (st.burn_end_time_s != null)
+        add("burnout", st.burn_end_time_s, st.name);
+      if (idx < stageSummaries.length - 1 && st.separation_time_s != null)
+        add("separation", st.separation_time_s, st.name);
+    });
+  } else {
+    if (ignition > s.start_time_s) add("ignition", ignition);
+    add("burnout", burnout);
+  }
+  for (const tet of s.tethers ?? []) {
+    add("tetherTaut", tet.first_taut_time_s, tet.name);
+    if (
+      tet.max_tension_time_s != null &&
+      (tet.max_tension_n ?? 0) > 0 &&
+      Math.abs(tet.max_tension_time_s - (tet.first_taut_time_s ?? -1)) > 1e-3
+    )
+      add("tetherPeak", tet.max_tension_time_s, tet.name);
+    if (tet.ruptured) add("tetherRupture", tet.rupture_time_s, tet.name);
+  }
   add("speed", s.max_speed_time_s);
   add("maxQ", s.max_q_time_s);
   add("apogee", s.apogee_time_s);
@@ -91,9 +135,13 @@ export function flightStages(design: RocketDesign, s: FlightSummary) {
   const opens = events.filter((e) => e.kind === "open");
   const phaseAt = (time: number): Phase => {
     if (opens.length && time >= opens[0].time) return "canopy";
+    if (burnWindows.some(([b0, b1]) => time >= b0 && time < b1)) return "power";
     if (s.apogee_time_s != null && time >= s.apogee_time_s) return "fall";
-    if (burnout != null && time >= ignition && time < burnout) return "power";
-    if ((design.motor && burnout == null) || time < ignition) return "unknown";
+    if (
+      !stageSummaries.length &&
+      ((design.motor && burnout == null) || time < ignition)
+    )
+      return "unknown";
     if (
       s.apogee_time_s == null &&
       (design.flight.initial_solution?.[6] ?? 0) < 0

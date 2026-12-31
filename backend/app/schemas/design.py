@@ -42,6 +42,7 @@ from .rocket import (
     TrapezoidalFinsConfig,
 )
 from .simulation import FlightConfig, SimulationConfig
+from .staging import StageDesign, StageId
 
 
 class MaterialConfig(EngineConfig):
@@ -61,6 +62,7 @@ class SurfaceFinishConfig(EngineConfig):
 class DesignComponent(EngineConfig):
     id: Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")]
     name: Annotated[str, Field(max_length=128)] = ""
+    stage_id: StageId | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class MaterialComponent(DesignComponent):
@@ -391,6 +393,9 @@ class RocketDesign(EngineConfig):
         default_factory=dict
     )
     components: Annotated[list[ComponentDesign], Field(min_length=1, max_length=64)]
+    stages: Annotated[list[StageDesign], Field(max_length=4)] = Field(
+        default_factory=list, exclude_if=lambda v: not v
+    )
     joints: Annotated[list[JointConfig], Field(max_length=64)] = Field(
         default_factory=list, exclude_if=lambda v: not v
     )
@@ -483,6 +488,7 @@ class RocketDesign(EngineConfig):
         ):
             raise ValueError("A design needs a body tube or aerodynamic surface.")
         self._check_joints()
+        self._check_stages()
         needs_tanks = isinstance(self.motor, (LiquidMotorConfig, HybridMotorConfig))
         if needs_tanks != bool(self.tanks):
             raise ValueError("Only liquid/hybrid motors require and accept tanks.")
@@ -513,6 +519,51 @@ class RocketDesign(EngineConfig):
                     raise ValueError(f"{name}: 구속이 순환합니다.")
                 seen.add(node)
                 node = parents[node]
+
+    def _check_stages(self):
+        if not self.stages:
+            if any(c.stage_id is not None for c in self.components):
+                raise ValueError("단일 단 설계에서는 부품의 소속 단을 지정하지 마세요.")
+            return
+        if len(self.stages) < 2:
+            raise ValueError("다단·분리 설계에는 최소 2개 이상의 단이 필요합니다.")
+        if self.su2_drag is not None:
+            raise ValueError("SU2 전체 항력은 단일 단 STEP 설계에서만 지원합니다.")
+        if self.flight.record is not None:
+            raise ValueError("비행 기록 자동 보정은 단일 단 로켓에서만 지원합니다.")
+        stage_ids = [s.id for s in self.stages]
+        if len(set(stage_ids)) != len(stage_ids):
+            raise ValueError("단 ID는 중복될 수 없습니다.")
+        if self.stages[0].motor is not None or self.stages[0].tanks:
+            raise ValueError("1단 모터와 탱크는 기본 모터·추진제 설정에서 지정하세요.")
+        for index, stage in enumerate(self.stages[:-1]):
+            if stage.separation is None:
+                raise ValueError(f"{stage.name}: 분리 조건을 지정하세요.")
+            active_motor = self.motor if index == 0 else stage.motor
+            if stage.separation.trigger == "burnout" and active_motor is None:
+                raise ValueError(
+                    f"{stage.name}: 모터가 없는 단은 연소 종료 분리 조건을 사용할 수 없습니다."
+                )
+        if self.stages[-1].separation is not None:
+            raise ValueError(
+                f"{self.stages[-1].name}: 최상단에는 추가 분리 조건을 지정할 수 없습니다."
+            )
+        known = set(stage_ids)
+        for component in self.components:
+            if component.stage_id not in known:
+                name = component.name or component.id
+                raise ValueError(
+                    f"{name}: 다단 설계에서는 모든 부품의 소속 단을 지정하세요."
+                )
+        for stage in self.stages:
+            if not any(
+                c.stage_id == stage.id
+                and isinstance(c, (BodyTubeDesign, SurfaceDesign))
+                for c in self.components
+            ):
+                raise ValueError(
+                    f"{stage.name}: 각 단에는 동체 또는 공력면 부품이 하나 이상 필요합니다."
+                )
 
 
 class MassProperties(EngineConfig):
@@ -554,6 +605,13 @@ class ResolvedPose(EngineConfig):
     rotation_deg: tuple[Number, Number, Number] | None = None
 
 
+class StageMassReport(MassProperties):
+    id: StageId
+    name: str
+    order: Annotated[int, Field(ge=1)]
+    component_count: Annotated[int, Field(ge=1)]
+
+
 class DesignReport(EngineConfig):
     schema_version: Literal[1] = 1
     scope: Literal["airframe_without_motor"]
@@ -562,6 +620,9 @@ class DesignReport(EngineConfig):
     effective: MassProperties
     sources: MassPropertySources
     components: list[ComponentMassProperties]
+    stages: list[StageMassReport] = Field(
+        default_factory=list, exclude_if=lambda v: not v
+    )
     joints: list[ResolvedPose] = Field(default_factory=list, exclude_if=lambda v: not v)
     notes: list[str]
     # Drag and thrust multipliers that flights of this design use.
@@ -578,6 +639,20 @@ class StabilityPoint(EngineConfig):
     )
 
 
+class StageStabilityReport(EngineConfig):
+    stage_id: StageId
+    name: str
+    order: Annotated[int, Field(ge=1)]
+    reference_diameter_m: Positive
+    includes_motor: bool
+    center_of_pressure_m: Number | None
+    lift_slope_per_rad: Number
+    ignition: StabilityPoint
+    burnout: StabilityPoint
+    minimum_margin_calibers: Number | None
+    status: Literal["stable", "marginal", "unstable", "undefined"]
+
+
 class StabilityReport(EngineConfig):
     """Small-angle static margin; undefined without a positive net lift slope."""
 
@@ -590,6 +665,9 @@ class StabilityReport(EngineConfig):
     burnout: StabilityPoint
     minimum_margin_calibers: Number | None
     status: Literal["stable", "marginal", "unstable", "undefined"]
+    stages: list[StageStabilityReport] = Field(
+        default_factory=list, exclude_if=lambda v: not v
+    )
 
 
 class DesignPreview(EngineConfig):

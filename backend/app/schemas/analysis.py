@@ -12,7 +12,7 @@ SampleCount = Annotated[int, Field(ge=2, le=500)]
 SensorKind = Literal["barometer", "accelerometer", "gyroscope"]
 SensorRate = Annotated[int, Field(ge=1, le=1000)]
 TerminationReason = Literal["impact", "apogee", "time_limit", "stopped"]
-CsvSource = Literal["telemetry", "sensors", "monte_carlo"]
+CsvSource = Literal["telemetry", "sensors", "monte_carlo", "tethers", "stages"]
 
 
 class SensorConfig(EngineConfig):

@@ -9,6 +9,7 @@ import {
 import { runStateLabels } from "../../lib/telemetry";
 import { FlightReplay } from "./FlightReplay";
 import { AnalysisResults } from "./AnalysisResults";
+import { StageResults } from "./StageResults";
 
 const measure = (value: number | null | undefined, unit: string) =>
   value == null ? "—" : `${value.toFixed(1)} ${unit}`;
@@ -236,6 +237,7 @@ export function Results() {
           )}
         </p>
       )}
+      <StageResults runId={w.result.runId} summary={summary} />
       <AnalysisResults runId={w.result.runId} summary={summary} />
       <FlightReplay key={w.result.runId} run={w.result} />
       <p className="notice">

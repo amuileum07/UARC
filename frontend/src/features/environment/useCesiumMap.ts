@@ -2,8 +2,10 @@ import { t } from "../../lib/i18n.ts";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as Cesium from "cesium";
 import { reportFrontendError } from "../../lib/diagnostics";
-import { flightPath } from "../../lib/geography";
+import { flightCoordinates, flightPath } from "../../lib/geography";
+import { bracket } from "../../lib/replay";
 import type { Frame, Replay } from "../../lib/replay";
+import { sampleMultistageAt } from "../../lib/staging";
 import { createFlightModel } from "./flightModel";
 import type { FlightView } from "./mapTerrain";
 import type {
@@ -21,7 +23,7 @@ import {
   pickLaunchLocation,
   renderMapEntities,
 } from "./cesiumScene";
-import type { MapImagery } from "./cesiumScene";
+import type { MapImagery, SecondaryStageOverlay } from "./cesiumScene";
 import {
   frameMap,
   holdCameraWhileTerrainLoads,
@@ -138,14 +140,71 @@ export function useCesiumMap({
       return { points: [], error: String(reason) };
     }
   }, [result]);
+  const secondaryStages = useMemo<SecondaryStageOverlay[]>(() => {
+    const stageTracks = result?.multistage?.stages ?? [];
+    if (!result || stageTracks.length < 2) return [];
+    const runEnv = result.design.environment;
+    const offset =
+      runEnv.elevation_reference === "ellipsoid"
+        ? 0
+        : (runEnv.geoid_undulation_m ?? 0);
+    return stageTracks.slice(0, -1).flatMap((track) => {
+      try {
+        const sepSummary = result.summary.stages?.find(
+          (st) => st.stage_id === track.stage_id,
+        );
+        const sepTime = sepSummary?.separation_time_s ?? 0;
+        const postRows = track.data.filter((r) => r[0] >= sepTime - 1e-6);
+        const rows = postRows.length >= 2 ? postRows : track.data;
+        const points = rows.map((r) => {
+          const [lat, lon] = flightCoordinates(
+            runEnv.latitude,
+            runEnv.longitude,
+            r[1],
+            r[2],
+          );
+          return Cesium.Cartesian3.fromDegrees(lon, lat, r[3] + offset);
+        });
+        const impact =
+          sepSummary?.landed &&
+          sepSummary.impact_latitude != null &&
+          sepSummary.impact_longitude != null
+            ? Cesium.Cartesian3.fromDegrees(
+                sepSummary.impact_longitude,
+                sepSummary.impact_latitude,
+                (sepSummary.impact_elevation_m ?? 0) + offset,
+              )
+            : null;
+        return [
+          {
+            stageId: track.stage_id,
+            name: track.name,
+            order: track.order,
+            times: rows.map((r) => r[0]),
+            points,
+            impact,
+          },
+        ];
+      } catch {
+        return [];
+      }
+    });
+  }, [result]);
   const sitePoints = useMemo(
     () => [launch, ...(terrainShape?.points ?? [])],
     [launch, terrainShape],
   );
   const hasTrajectory = trajectory.points.length > 1;
   const allPoints = useMemo(
-    () => (hasTrajectory ? [launch, ...trajectory.points] : sitePoints),
-    [hasTrajectory, launch, sitePoints, trajectory],
+    () =>
+      hasTrajectory
+        ? [
+            launch,
+            ...trajectory.points,
+            ...secondaryStages.flatMap((st) => st.points),
+          ]
+        : sitePoints,
+    [hasTrajectory, launch, sitePoints, trajectory, secondaryStages],
   );
   const fittedView = useRef<Cesium.Matrix4 | null>(null);
   const selectedPosition = useMemo(
@@ -398,6 +457,7 @@ export function useCesiumMap({
       showGrid,
       meshLines,
       trajectoryPoints: trajectory.points,
+      secondaryStages,
       latestPosition: latestPosition.current,
       result,
       flightOffset,
@@ -419,6 +479,7 @@ export function useCesiumMap({
     ready,
     showGrid,
     grid,
+    secondaryStages,
   ]);
 
   useEffect(() => {
@@ -469,8 +530,89 @@ export function useCesiumMap({
     marker.current.position = new Cesium.ConstantPositionProperty(
       selectedPosition,
     );
+    const stagePositions = new Map<string, Cesium.Cartesian3>();
+    if (result?.summary.stages?.length) {
+      const topId = result.summary.stages.at(-1)?.stage_id;
+      if (topId) stagePositions.set(topId, selectedPosition);
+    }
+    for (const st of secondaryStages) {
+      const entity = current.entities.getById(`stage-position-${st.stageId}`);
+      if (!entity || !st.times.length) continue;
+      if (frame.time < st.times[0] - 1e-4) {
+        entity.show = false;
+        stagePositions.set(st.stageId, selectedPosition);
+      } else {
+        const clamped = Math.min(frame.time, st.times[st.times.length - 1]);
+        const pos = flightPosition(st.points, bracket(st.times, clamped));
+        entity.show = true;
+        entity.position = new Cesium.ConstantPositionProperty(pos);
+        stagePositions.set(st.stageId, pos);
+      }
+    }
+    const tetherTracks = result?.multistage?.tethers ?? [];
+    if (result && tetherTracks.length) {
+      const sampled = sampleMultistageAt(result.multistage, frame.time);
+      tetherTracks.forEach((track, idx) => {
+        const id = `tether-line-${idx}`;
+        const existing = current.entities.getById(id);
+        const tetSummary = result.summary.tethers?.[idx];
+        const lowerSummary = result.summary.stages?.find(
+          (s) => s.stage_id === track.lower_stage_id,
+        );
+        const sepTime = lowerSummary?.separation_time_s ?? Infinity;
+        const rupturedNow =
+          tetSummary?.ruptured &&
+          tetSummary.rupture_time_s != null &&
+          frame.time > tetSummary.rupture_time_s + 1e-5;
+        const pLow = stagePositions.get(track.lower_stage_id);
+        const pUp = stagePositions.get(track.upper_stage_id);
+        if (frame.time < sepTime - 1e-4 || rupturedNow || !pLow || !pUp) {
+          if (existing) existing.show = false;
+          return;
+        }
+        const liveTaut = sampled.tethers[idx]?.taut ?? false;
+        const mat = liveTaut
+          ? new Cesium.ColorMaterialProperty(
+              Cesium.Color.fromCssColorString("#d9381e"),
+            )
+          : new Cesium.PolylineDashMaterialProperty({
+              color: Cesium.Color.fromCssColorString("#5c6b77"),
+              dashLength: 8,
+            });
+        if (!existing) {
+          current.entities.add({
+            id,
+            polyline: {
+              positions: [pLow, pUp],
+              width: liveTaut ? 3.5 : 1.75,
+              material: mat,
+              arcType: Cesium.ArcType.NONE,
+            },
+          });
+        } else if (existing.polyline) {
+          existing.show = true;
+          existing.polyline.positions = new Cesium.ConstantProperty([
+            pLow,
+            pUp,
+          ]);
+          existing.polyline.width = new Cesium.ConstantProperty(
+            liveTaut ? 3.5 : 1.75,
+          );
+          existing.polyline.material = mat;
+        }
+      });
+    }
     current.scene.requestRender();
-  }, [selectedPosition, ready, frame, follow, view, modelError]);
+  }, [
+    selectedPosition,
+    ready,
+    frame,
+    follow,
+    view,
+    modelError,
+    result,
+    secondaryStages,
+  ]);
 
   function selectView(next: FlightView) {
     if (view === next) fit();

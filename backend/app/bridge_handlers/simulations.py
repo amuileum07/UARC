@@ -157,6 +157,10 @@ class SimulationBridgeMixin:
             raise ValueError("This run has no sensor recordings.")
         if source == "monte_carlo" and not summary.get("monte_carlo"):
             raise ValueError("This run has no Monte Carlo trials.")
+        if source == "tethers" and not summary.get("tethers"):
+            raise ValueError("This run has no tether recordings.")
+        if source == "stages" and not summary.get("stages"):
+            raise ValueError("This run has no multi-stage recordings.")
         suffix = "" if source == "telemetry" else f"-{source}"
         selected = webview.windows[0].create_file_dialog(
             webview.FileDialog.SAVE, save_filename=f"{run_id}{suffix}.csv"
@@ -191,3 +195,7 @@ class SimulationBridgeMixin:
         return self._manager().get_telemetry(
             run_id, TelemetryQuery.model_validate_json(query_json)
         )
+
+    @bridge_method
+    def get_multistage_telemetry(self, run_id: str, max_points: int = 1500) -> dict:
+        return self._manager().get_multistage_telemetry(run_id, max_points=max_points)

@@ -44,5 +44,23 @@ export function stabilityIssue(
       "안정 여유가 1 cal보다 작습니다 (최소 {0} cal).",
       margin.toFixed(2),
     );
+  for (const stage of (stability.stages ?? []).slice(1)) {
+    const sMargin = stage.minimum_margin_calibers;
+    if (!stage.includes_motor) continue;
+    if (stage.status === "undefined" || sMargin == null)
+      return t("{0}: 분리 후 상단 안정 여유를 계산할 수 없습니다.", stage.name);
+    if (stage.status === "unstable")
+      return t(
+        "{0}: 분리 후 상단이 불안정합니다 (최소 여유 {1} cal).",
+        stage.name,
+        sMargin.toFixed(2),
+      );
+    if (stage.status === "marginal")
+      return t(
+        "{0}: 분리 후 상단 안정 여유가 1 cal보다 작습니다 (최소 {1} cal).",
+        stage.name,
+        sMargin.toFixed(2),
+      );
+  }
   return "";
 }

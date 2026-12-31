@@ -17,6 +17,7 @@ import type {
   EnvironmentConfig,
   FlightSummary,
   LocationResult,
+  MultiStageTelemetry,
   RocketDesign,
   RunRecord,
   SavedDesignRecord,
@@ -114,6 +115,10 @@ interface DesktopApi {
   cancel_run(id: string): Promise<RunRecord>;
   get_summary(id: string): Promise<FlightSummary>;
   get_telemetry(id: string, query: string): Promise<TelemetryResult>;
+  get_multistage_telemetry(
+    id: string,
+    max_points?: number,
+  ): Promise<MultiStageTelemetry>;
   get_terrain(input: string): Promise<TerrainGrid>;
   select_terrain_file(input: string): Promise<TerrainGrid | null>;
   open_terrain_portal(
@@ -131,7 +136,7 @@ interface DesktopApi {
   import_openrocket(path: string, options: string): Promise<OpenRocketImport>;
   export_csv(
     id: string,
-    source?: "telemetry" | "sensors" | "monte_carlo",
+    source?: "telemetry" | "sensors" | "monte_carlo" | "tethers" | "stages",
   ): Promise<string | null>;
 }
 declare global {

@@ -23,6 +23,7 @@ import { AssemblyEditor, FlightEditor, MotorEditor } from "./Settings";
 import { OpenRocketImporter } from "./OpenRocket";
 import { JointEditor } from "./Joints";
 import { CadImporter, CadPlacement } from "./CadAssembly";
+import { StagesEditor } from "./Stages";
 import { StepRocket } from "./StepRocket";
 import { MaterialsEditor, SurfaceFinishEditor } from "./Materials";
 
@@ -101,16 +102,31 @@ export function Explorer() {
         >
           {t("로켓 전체 · 항력 · 실측값")}
         </button>
-        {w.design.components.map((component) => (
-          <button
-            type="button"
-            key={component.id}
-            className={w.selection === component.id ? "selected" : ""}
-            onClick={() => w.setSelection(component.id)}
-          >
-            <span aria-hidden="true">◇</span> {component.name || component.id}
-          </button>
-        ))}
+        {w.design.components.map((component) => {
+          const stIdx = w.design.stages?.findIndex(
+            (s) => s.id === component.stage_id,
+          );
+          const badge =
+            stIdx != null && stIdx >= 0 ? ` [${t("{0}단", stIdx + 1)}]` : "";
+          return (
+            <button
+              type="button"
+              key={component.id}
+              className={w.selection === component.id ? "selected" : ""}
+              onClick={() => w.setSelection(component.id)}
+            >
+              <span aria-hidden="true">◇</span>{" "}
+              {(component.name || component.id) + badge}
+            </button>
+          );
+        })}
+        <button
+          type="button"
+          className={w.selection === "stages" ? "selected" : ""}
+          onClick={() => w.setSelection("stages")}
+        >
+          {t("⇶ 다단 · 분리 · 연결줄")}
+        </button>
         <button
           type="button"
           className={w.selection === "motor" ? "selected" : ""}
@@ -298,6 +314,7 @@ export function Properties() {
   const component = w.design.components[index];
   let content: ReactNode;
   if (w.selection === "materials") content = <MaterialsEditor />;
+  else if (w.selection === "stages") content = <StagesEditor />;
   else if (w.selection === "flight") content = <FlightEditor />;
   else if (w.selection === "motor") content = <MotorEditor />;
   else if (w.selection === "assembly") content = <AssemblyEditor />;
@@ -311,6 +328,32 @@ export function Properties() {
         <p className="eyebrow">COMPONENT PROPERTIES</p>
         <h2>{component.name || component.id}</h2>
         <DeleteComponent />
+        {w.design.stages && w.design.stages.length >= 2 && (
+          <label className="field">
+            {t("소속 단")}
+            <select
+              value={component.stage_id ?? w.design.stages[0].id}
+              disabled={
+                definition.airframe &&
+                !w.design.components.some(
+                  (c) =>
+                    c.id !== component.id &&
+                    c.stage_id === component.stage_id &&
+                    partDefinition(c).airframe,
+                )
+              }
+              onChange={(event) =>
+                w.edit([...base, "stage_id"], event.target.value)
+              }
+            >
+              {w.design.stages.map((st) => (
+                <option key={st.id} value={st.id}>
+                  {st.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         {"material" in component && (
           <label className="field">
             {t("재질")}

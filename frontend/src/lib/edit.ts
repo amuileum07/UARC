@@ -26,6 +26,8 @@ export function addComponent(
     density: density_type === "line" ? 0.001 : 1000,
     density_type,
   };
+  const defaultStageId = design.stages?.at(-1)?.id;
+  const created = createPart(kind, { ...inputs, material });
   return {
     ...design,
     materials:
@@ -34,7 +36,7 @@ export function addComponent(
         : { ...materials, [material]: added },
     components: [
       ...design.components,
-      createPart(kind, { ...inputs, material }),
+      defaultStageId ? { ...created, stage_id: defaultStageId } : created,
     ],
   };
 }
@@ -43,8 +45,8 @@ export function componentRemovalIssue(
   design: RocketDesign,
   id: string,
 ): string {
-  if (!design.components.some((component) => component.id === id))
-    return t("부품 목록에서 삭제할 항목을 선택하세요.");
+  const target = design.components.find((component) => component.id === id);
+  if (!target) return t("부품 목록에서 삭제할 항목을 선택하세요.");
   if (
     !design.components.some(
       (component) => component.id !== id && partDefinition(component).airframe,
@@ -52,6 +54,21 @@ export function componentRemovalIssue(
   )
     return t(
       "동체 또는 공력면이 하나 이상 필요합니다. 새 부품을 추가한 뒤 삭제하세요.",
+    );
+  if (
+    design.stages &&
+    design.stages.length >= 2 &&
+    target.stage_id &&
+    partDefinition(target).airframe &&
+    !design.components.some(
+      (c) =>
+        c.id !== id &&
+        c.stage_id === target.stage_id &&
+        partDefinition(c).airframe,
+    )
+  )
+    return t(
+      "각 단에는 동체 또는 공력면이 하나 이상 필요합니다. 같은 단에 다른 외형 부품을 배치한 뒤 삭제하세요.",
     );
   return "";
 }

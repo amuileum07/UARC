@@ -11,6 +11,7 @@ from app.schemas import (
     FlightSummary,
     ImportedFile,
     LocationResult,
+    MultiStageTelemetry,
     OpenRocketImport,
     OpenRocketOptions,
     RocketDesign,
@@ -109,6 +110,7 @@ def main():
         DriverInstall,
         GithubInstall,
         FrontendError,
+        MultiStageTelemetry,
         TelemetryResult,
     ):
         schema = model.model_json_schema()

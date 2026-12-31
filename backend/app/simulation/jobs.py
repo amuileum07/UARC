@@ -210,6 +210,9 @@ class JobManager:
     def get_telemetry(self, run_id: str, query: TelemetryQuery) -> dict:
         return self._store.get_telemetry(run_id, query)
 
+    def get_multistage_telemetry(self, run_id: str, max_points: int = 1500) -> dict:
+        return self._store.get_multistage_telemetry(run_id, max_points=max_points)
+
     def cancel(self, run_id: str) -> dict:
         with self._condition:
             record = self._store.get(run_id)

@@ -127,11 +127,18 @@ def _run_trial(config: SimulationConfig, draw: MonteCarloDraw) -> MonteCarloTria
     # RocketPy 1.13 parachutes draw from NumPy's legacy process RNG. Seed
     # before construction, separately from the local input generator.
     np.random.seed(draw.recovery_seed)
-    rocket, environment = build_simulation(config, draw=draw)
-    summary = summarize_flight(
-        run_simulation(rocket, environment, sample_flight(config.flight, draw)),
-        loads=False,
-    )
+    sampled_flight = sample_flight(config.flight, draw)
+    if config.stages:
+        from app.simulation.multistage import run_multistage_simulation
+
+        trial_cfg = config.model_copy(update={"flight": sampled_flight})
+        summary = run_multistage_simulation(trial_cfg, draw=draw).summary
+    else:
+        rocket, environment = build_simulation(config, draw=draw)
+        summary = summarize_flight(
+            run_simulation(rocket, environment, sampled_flight),
+            loads=False,
+        )
     return MonteCarloTrial(
         **draw.model_dump(),
         termination_reason=summary["termination_reason"],

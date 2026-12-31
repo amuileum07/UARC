@@ -52,6 +52,7 @@ from app.schemas import (
     MonteCarloDraw,
     MotorConfig,
     NoseConeConfig,
+    ParachuteConfig,
     RocketConfig,
     SensorConfig,
     SensorKind,
@@ -265,6 +266,102 @@ def build_motor(
     return motor
 
 
+def combine_loaded_motors(
+    config: RocketConfig,
+    loaded_motors: Sequence[tuple[Motor, float]],
+) -> RocketConfig:
+    """Fold rigid unignited upper motors (dry hardware + t=0 propellant) into a RocketConfig."""
+    if not loaded_motors:
+        return config
+    rocket_csys = 1 if config.coordinate_system_orientation == "tail_to_nose" else -1
+    bodies: list[tuple[float, float, float, float, np.ndarray]] = [
+        (
+            float(config.mass),
+            float(config.center_of_mass_lateral_m[0]),
+            float(config.center_of_mass_lateral_m[1]),
+            float(config.center_of_mass_without_motor),
+            np.array((*config.inertia, 0.0, 0.0, 0.0)[:6], dtype=float),
+        )
+    ]
+    for motor, motor_position in loaded_motors:
+        factor = rocket_csys * motor._csys
+        dry_mass = float(motor.dry_mass)
+        if dry_mass > 0:
+            z_dry = float(motor.center_of_dry_mass_position) * factor + motor_position
+            bodies.append(
+                (
+                    dry_mass,
+                    0.0,
+                    0.0,
+                    z_dry,
+                    np.array(
+                        [
+                            float(motor.dry_I_11),
+                            float(motor.dry_I_22),
+                            float(motor.dry_I_33),
+                            float(motor.dry_I_12),
+                            float(motor.dry_I_13),
+                            float(motor.dry_I_23),
+                        ],
+                        dtype=float,
+                    ),
+                )
+            )
+        prop_mass = float(motor.propellant_mass(0))
+        if prop_mass > 0:
+            z_prop = float(motor.center_of_propellant_mass(0)) * factor + motor_position
+            bodies.append(
+                (
+                    prop_mass,
+                    0.0,
+                    0.0,
+                    z_prop,
+                    np.array(
+                        [
+                            float(motor.propellant_I_11(0)),
+                            float(motor.propellant_I_22(0)),
+                            float(motor.propellant_I_33(0)),
+                            float(motor.propellant_I_12(0)),
+                            float(motor.propellant_I_13(0)),
+                            float(motor.propellant_I_23(0)),
+                        ],
+                        dtype=float,
+                    ),
+                )
+            )
+    total_mass = sum(item[0] for item in bodies)
+    cx = sum(m * x for m, x, _, _, _ in bodies) / total_mass
+    cy = sum(m * y for m, _, y, _, _ in bodies) / total_mass
+    cz = sum(m * z for m, _, _, z, _ in bodies) / total_mass
+    if abs(cx) <= 1e-12:
+        cx = 0.0
+    if abs(cy) <= 1e-12:
+        cy = 0.0
+    inertia = np.zeros(6, dtype=float)
+    for m, x, y, z, tensor in bodies:
+        dx, dy, dz = x - cx, y - cy, z - cz
+        inertia += tensor
+        inertia += m * np.array(
+            [
+                dy * dy + dz * dz,
+                dx * dx + dz * dz,
+                dx * dx + dy * dy,
+                -dx * dy,
+                -dx * dz,
+                -dy * dz,
+            ],
+            dtype=float,
+        )
+    return config.model_copy(
+        update={
+            "mass": float(total_mass),
+            "center_of_mass_without_motor": float(cz),
+            "center_of_mass_lateral_m": (cx, cy),
+            "inertia": tuple(float(v) for v in inertia),
+        }
+    )
+
+
 def _offset_dry_mass(rocket: Rocket, lateral: tuple[float, float]) -> None:
     """Shift the dry CG sideways for an off-axis airframe and an axial motor.
 
@@ -372,9 +469,8 @@ def _manual_cd0_drag(base: Function) -> Function:
     return Function(corrected, inputs=base.get_inputs(), outputs=base.get_outputs())
 
 
-def _sample_states(flight: Flight, times: np.ndarray) -> np.ndarray:
-    """Interpolate the full solver output and renormalize the attitude quaternion."""
-    solution = flight.solution_array
+def _sample_solution_states(solution: np.ndarray, times: np.ndarray) -> np.ndarray:
+    """Interpolate a 14-column solver output and renormalize the attitude quaternion."""
     aligned = solution[:, 1:].copy()
     quaternions = aligned[:, 6:10]
     for index in range(1, len(quaternions)):
@@ -391,6 +487,11 @@ def _sample_states(flight: Flight, times: np.ndarray) -> np.ndarray:
     return states
 
 
+def _sample_states(flight: Flight, times: np.ndarray) -> np.ndarray:
+    """Interpolate the full solver output and renormalize the attitude quaternion."""
+    return _sample_solution_states(flight.solution_array, times)
+
+
 def _rocketpy_noise(settings: SensorConfig) -> float | tuple[float, ...]:
     """RocketPy multiplies density by sqrt(rate) for independent white samples."""
     rate = settings.sampling_rate_hz
@@ -403,6 +504,49 @@ def _rocketpy_noise(settings: SensorConfig) -> float | tuple[float, ...]:
     if isinstance(density, tuple):
         return tuple(axis * factor for axis in density)
     return density * factor
+
+
+def sensor_readings_from_arrays(
+    solution: np.ndarray,
+    accel_alpha: np.ndarray,
+    rocket: Rocket,
+    environment: Environment,
+    suite: SensorSuite,
+) -> dict[SensorKind, np.ndarray]:
+    """Replay a solved 14-column trajectory and 6-column acceleration history through passive sensors."""
+    direction = 1 if rocket.coordinate_system_orientation == "tail_to_nose" else -1
+    t_initial, t_final = float(solution[0, 0]), float(solution[-1, 0])
+    readings = {}
+    for kind, settings, sensor in configured_sensors(suite):
+        rate = settings.sampling_rate_hz
+        station = direction * (settings.position_m - rocket.center_of_dry_mass_position)
+        position = Vector(
+            [-rocket.cm_eccentricity_x, -rocket.cm_eccentricity_y, station]
+        )
+        ticks = np.arange(floor(t_initial * rate), ceil(t_final * rate) + 1)
+        times = ticks / rate
+        times = times[(times >= t_initial) & (times <= t_final)]
+        states = _sample_solution_states(solution, times)
+        derivatives = np.zeros_like(states)
+        if kind == "accelerometer":
+            for idx_col, dest in enumerate((3, 4, 5, 10, 11, 12)):
+                derivatives[:, dest] = np.interp(
+                    times, solution[:, 0], accel_alpha[:, idx_col]
+                )
+        for time, state, derivative in zip(times, states, derivatives, strict=True):
+            sensor.measure(
+                time,
+                u=state,
+                u_dot=derivative,
+                relative_position=position,
+                environment=environment,
+            )
+        width = 2 if kind == "barometer" else 4
+        values = np.asarray(sensor.measured_data, dtype=float).reshape((-1, width))
+        if not np.isfinite(values).all() or not np.array_equal(values[:, 0], times):
+            raise RuntimeError(f"RocketPy returned invalid {kind} measurements.")
+        readings[kind] = values
+    return readings
 
 
 def configured_sensors(suite: SensorSuite):
@@ -814,21 +958,28 @@ def _scale_thrust(config: MotorConfig, factor: float) -> MotorConfig:
     )
 
 
-def sample_parachutes(body: RocketConfig, draw: MonteCarloDraw) -> RocketConfig:
-    """Shared by default. Independent draws follow the original design order."""
-    canopies = []
-    for i, chute in enumerate(body.parachutes):
+def sampled_canopies(
+    parachutes: Sequence[ParachuteConfig], draw: MonteCarloDraw
+) -> dict[int, ParachuteConfig]:
+    """Opening canopies by design index; independent draws follow the design order."""
+    canopies = {}
+    for i, chute in enumerate(parachutes):
         if i + 1 in draw.unopened_parachutes:
             continue
         factor, delay = draw.parachute_drag_factor, draw.parachute_delay_offset_s
         if i and draw.extra_parachutes:
             factor, delay = draw.extra_parachutes[i - 1]
-        canopies.append(
-            chute.model_copy(
-                update={"cd_s": chute.cd_s * factor, "lag": max(0.0, chute.lag + delay)}
-            )
+        canopies[i] = chute.model_copy(
+            update={"cd_s": chute.cd_s * factor, "lag": max(0.0, chute.lag + delay)}
         )
-    return body.model_copy(update={"parachutes": canopies})
+    return canopies
+
+
+def sample_parachutes(body: RocketConfig, draw: MonteCarloDraw) -> RocketConfig:
+    """Shared by default. Independent draws follow the original design order."""
+    return body.model_copy(
+        update={"parachutes": list(sampled_canopies(body.parachutes, draw).values())}
+    )
 
 
 def build_simulation(

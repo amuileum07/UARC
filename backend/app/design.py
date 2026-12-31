@@ -9,6 +9,8 @@ from app.incidence_drag import incidence_note
 from app.schemas import (
     BodyTubeDesign,
     CadPartDesign,
+    CompiledStackConfig,
+    CompiledStageConfig,
     DesignReport,
     EllipticalFinsConfig,
     LineDesign,
@@ -21,6 +23,7 @@ from app.schemas import (
     RocketDesign,
     SimulationConfig,
     SurfaceDesign,
+    TailConfig,
     TrapezoidalFinsConfig,
 )
 
@@ -433,56 +436,261 @@ def _calibration_notes(config: SimulationConfig) -> list[str]:
     return notes
 
 
+def _combine_mass_properties(components: list[dict]) -> dict:
+    mass = sum(component["mass_kg"] for component in components)
+    center = sum(c["mass_kg"] * c["center_of_mass_m"] for c in components) / mass
+    lateral = _lateral(
+        sum(c["mass_kg"] * c["center_of_mass_lateral_m"][i] for c in components) / mass
+        for i in (0, 1)
+    )
+    inertia = np.zeros(6)
+    for component in components:
+        x, y = (
+            a - b
+            for a, b in zip(component["center_of_mass_lateral_m"], lateral, strict=True)
+        )
+        z = component["center_of_mass_m"] - center
+        inertia += component["inertia_kg_m2"]
+        inertia += component["mass_kg"] * np.array(
+            [
+                y * y + z * z,
+                x * x + z * z,
+                x * x + y * y,
+                -x * y,
+                -x * z,
+                -y * z,
+            ]
+        )
+    if not np.isfinite([mass, center, *lateral, *inertia]).all():
+        raise ValueError(
+            "Assembly mass properties exceed the supported numerical range."
+        )
+    return {
+        "mass_kg": float(mass),
+        "center_of_mass_m": float(center),
+        "center_of_mass_lateral_m": lateral,
+        "inertia_kg_m2": inertia.tolist(),
+    }
+
+
+def _parachutes_for(parts: list) -> list[ParachuteConfig]:
+    return [
+        ParachuteConfig(
+            **c.deployment.model_dump(exclude={"cd_s"}),
+            cd_s=(
+                c.deployment.cd_s
+                if c.deployment.cd_s is not None
+                else c.deployment.drag_coefficient * pi * c.deployment.radius**2
+            ),
+        )
+        for c in parts
+        if isinstance(c, ParachuteDesign)
+    ]
+
+
+def _separated_fallback_drag(
+    parts: list,
+    part_reports: list[dict],
+    reference_radius: float,
+    motor,
+) -> tuple[list[tuple[float, float]], list[tuple[float, float]]]:
+    """Estimate axial Cd0 for a separated stage outside the full-rocket moldline domain.
+
+    Used when automatic_drag is enabled on the full stack, the separated stage
+    has no explicit drag override, and the separated geometry has an open
+    interstage forebody (no nose cone) or length/diameter below 5.
+    """
+    from app.aerodynamics import skin_friction
+
+    ref_area = pi * reference_radius**2
+    reports = {c["id"]: c for c in part_reports}
+    tubes = [c for c in parts if isinstance(c, BodyTubeDesign)]
+    noses = [
+        c
+        for c in parts
+        if isinstance(c, SurfaceDesign) and isinstance(c.surface, NoseConeConfig)
+    ]
+    tails = [
+        c
+        for c in parts
+        if isinstance(c, SurfaceDesign) and isinstance(c.surface, TailConfig)
+    ]
+    fins = [
+        c
+        for c in parts
+        if isinstance(c, SurfaceDesign)
+        and isinstance(c.surface, (TrapezoidalFinsConfig, EllipticalFinsConfig))
+    ]
+    z_points = [z for p in part_reports for z, r in p["outline_z_radius_m"] if r > 0]
+    body_len = max(0.05, (max(z_points) - min(z_points)) if len(z_points) >= 2 else 0.2)
+    wetted_body = 0.0
+    fore_radius = reference_radius
+    base_radius = reference_radius
+    body_pieces = sorted(
+        [
+            *(
+                (c.position, c.position + c.length, c.outer_radius, c.outer_radius)
+                for c in tubes
+            ),
+            *(
+                (
+                    c.surface.position - c.surface.length,
+                    c.surface.position,
+                    c.surface.bottom_radius,
+                    c.surface.top_radius,
+                )
+                for c in tails
+            ),
+        ],
+        key=lambda item: item[0],
+    )
+    if body_pieces:
+        base_radius = body_pieces[0][2]
+        fore_radius = body_pieces[-1][3]
+    for start, end, low, high in body_pieces:
+        wetted_body += pi * (low + high) * np.hypot(end - start, high - low)
+    for nose in noses:
+        outline = reports[nose.id]["outline_z_radius_m"]
+        wetted_body += sum(
+            pi * (r0 + r1) * np.hypot(z1 - z0, r1 - r0)
+            for (z0, r0), (z1, r1) in zip(outline, outline[1:], strict=False)
+        )
+    wetted_fins = 0.0
+    fin_frontal = 0.0
+    for fin in fins:
+        s = fin.surface
+        if isinstance(s, EllipticalFinsConfig):
+            plan = pi * s.root_chord * s.span / 4
+        else:
+            plan = (s.root_chord + s.tip_chord) * s.span / 2
+        wetted_fins += 2 * s.n * plan
+        fin_frontal += s.n * fin.thickness * s.span
+    nozzle_r = min(base_radius, motor.nozzle_radius) if motor is not None else 0.0
+    base_ratio = (base_radius / reference_radius) ** 2
+    exposed = max(0.0, base_ratio - (nozzle_r / reference_radius) ** 2)
+    off_curve: list[tuple[float, float]] = []
+    on_curve: list[tuple[float, float]] = []
+    for mach in (0.0, 0.3, 0.6, 0.85, 1.0, 1.2, 1.6, 2.2, 3.0):
+        # Representative sea-level flight Reynolds scale for fallback table.
+        re_body = max(1e4, max(mach, 0.1) * 340.0 * body_len / 1.5e-5)
+        cf = skin_friction(re_body, body_len, 20e-6)
+        skin_body = max(1e-3, cf * max(wetted_body, 0.1 * ref_area) / ref_area)
+        skin_fin = cf * 1.15 * wetted_fins / ref_area
+        stagnation = 1 + min(mach, 1.2) ** 2 / 4
+        edge = 0.75 * (fin_frontal / ref_area) * stagnation
+        if not noses:
+            # Hoerner blunt axial cylinder forebody pressure drag.
+            fore = 0.82 * (fore_radius / reference_radius) ** 2 * stagnation
+        else:
+            n_surf = noses[0].surface
+            n_r = n_surf.base_radius or n_surf.rocket_radius
+            fore = (
+                0.82
+                * (n_r**2 / (n_r**2 + n_surf.length**2))
+                * (n_r / reference_radius) ** 2
+            )
+        base_off = (0.029 / np.sqrt(skin_body)) * base_ratio**1.5
+        base_on = (0.029 / np.sqrt(skin_body)) * exposed**1.5
+        fixed = skin_body * 1.05 + skin_fin + edge + fore
+        off_curve.append((mach, float(round(fixed + base_off, 6))))
+        on_curve.append((mach, float(round(fixed + base_on, 6))))
+    return off_curve, on_curve
+
+
+def _compile_sub_rocket(
+    design: RocketDesign,
+    parts: list,
+    part_reports: list[dict],
+    part_radii: list[float],
+    *,
+    full_radius: float,
+    motor,
+    motor_position: float,
+    tanks: list,
+    power_off_override,
+    power_on_override,
+    stage_label: str,
+    notes: list[str],
+) -> tuple[RocketConfig, list]:
+    sub_radius = max(part_radii)
+    sub_mass = _combine_mass_properties(part_reports)
+    sub_auto_drag = None
+    power_off = (
+        power_off_override if power_off_override is not None else design.power_off_drag
+    )
+    power_on = (
+        power_on_override if power_on_override is not None else design.power_on_drag
+    )
+    if (
+        power_off_override is None
+        and power_on_override is None
+        and design.automatic_drag is not None
+    ):
+        from app.aerodynamics import compile_drag
+
+        candidate = design.model_copy(
+            update={
+                "stages": [],
+                "components": [c.model_copy(update={"stage_id": None}) for c in parts],
+                "motor": motor,
+                "motor_position": motor_position,
+                "tanks": tanks,
+            }
+        )
+        try:
+            sub_auto_drag, _ = compile_drag(candidate, part_reports, sub_radius)
+        except ValueError:
+            power_off, power_on = _separated_fallback_drag(
+                parts, part_reports, sub_radius, motor
+            )
+            notes.append(
+                f"{stage_label}: 분리 후 형상이 노즈콘 단독 몰드라인 조건 밖이어서 "
+                "무딘 전면·마찰·기저부 근사 항력 곡선을 사용합니다."
+            )
+    surfaces = [c.surface for c in parts if isinstance(c, SurfaceDesign)]
+    rocket = RocketConfig(
+        radius=sub_radius,
+        mass=sub_mass["mass_kg"],
+        center_of_mass_without_motor=sub_mass["center_of_mass_m"],
+        center_of_mass_lateral_m=sub_mass["center_of_mass_lateral_m"],
+        inertia=tuple(float(x) for x in sub_mass["inertia_kg_m2"]),
+        power_off_drag=power_off,
+        power_on_drag=power_on,
+        automatic_drag=sub_auto_drag,
+        su2_drag=None,
+        angle_of_attack_drag=design.incidence_model,
+        component_drag=(
+            design.component_drag
+            if abs(sub_radius - full_radius) <= 1e-7 * full_radius
+            else []
+        ),
+        motor_position=motor_position,
+        rail_buttons=None,
+        parachutes=_parachutes_for(parts),
+    )
+    return rocket, surfaces
+
+
 def compile_design(design: RocketDesign) -> tuple[SimulationConfig, dict]:
     """Compute airframe properties; motor and propellant are added by RocketPy."""
     design, poses = resolve_joints(design)
     components, radii = [], []
     drag_geometry = drag_report = None
+    compiled_stages: list[CompiledStageConfig] = []
+    upper_stacks: list[CompiledStackConfig] = []
+    stage_reports: list[dict] = []
+    stage_notes: list[str] = []
     try:
         with np.errstate(over="raise", invalid="raise", divide="raise"):
             for component in design.components:
                 properties, radius = _component_properties(component, design)
                 components.append(properties)
                 radii.append(radius)
-            mass = sum(component["mass_kg"] for component in components)
-            center = (
-                sum(c["mass_kg"] * c["center_of_mass_m"] for c in components) / mass
-            )
-            lateral = _lateral(
-                sum(c["mass_kg"] * c["center_of_mass_lateral_m"][i] for c in components)
-                / mass
-                for i in (0, 1)
-            )
-            inertia = np.zeros(6)
-            for component in components:
-                x, y = (
-                    a - b
-                    for a, b in zip(
-                        component["center_of_mass_lateral_m"], lateral, strict=True
-                    )
-                )
-                z = component["center_of_mass_m"] - center
-                inertia += component["inertia_kg_m2"]
-                inertia += component["mass_kg"] * np.array(
-                    [
-                        y * y + z * z,
-                        x * x + z * z,
-                        x * x + y * y,
-                        -x * y,
-                        -x * z,
-                        -y * z,
-                    ]
-                )
-            if not np.isfinite([mass, center, *lateral, *inertia]).all():
-                raise ValueError(
-                    "Assembly mass properties exceed the supported numerical range."
-                )
-            automatic = {
-                "mass_kg": mass,
-                "center_of_mass_m": center,
-                "center_of_mass_lateral_m": lateral,
-                "inertia_kg_m2": inertia.tolist(),
-            }
+            automatic = _combine_mass_properties(components)
+            mass = automatic["mass_kg"]
+            center = automatic["center_of_mass_m"]
+            lateral = automatic["center_of_mass_lateral_m"]
+            inertia = np.array(automatic["inertia_kg_m2"], dtype=float)
             if design.overrides.mass is not None:
                 inertia *= design.overrides.mass / mass
                 mass = design.overrides.mass
@@ -500,11 +708,103 @@ def compile_design(design: RocketDesign) -> tuple[SimulationConfig, dict]:
                 from app.su2_drag import su2_report
 
                 drag_report = su2_report(design)
+            if design.stages:
+                for idx, stage in enumerate(design.stages):
+                    indices = [
+                        i
+                        for i, c in enumerate(design.components)
+                        if c.stage_id == stage.id
+                    ]
+                    s_parts = [design.components[i] for i in indices]
+                    s_props = [components[i] for i in indices]
+                    s_radii = [radii[i] for i in indices]
+                    s_mass = _combine_mass_properties(s_props)
+                    stage_reports.append(
+                        {
+                            "id": stage.id,
+                            "name": stage.name,
+                            "order": idx + 1,
+                            "component_count": len(s_parts),
+                            **s_mass,
+                        }
+                    )
+                    s_motor = design.motor if idx == 0 else stage.motor
+                    s_motor_pos = (
+                        design.motor_position if idx == 0 else stage.motor_position
+                    )
+                    s_tanks = design.tanks if idx == 0 else stage.tanks
+                    s_rocket, s_surfaces = _compile_sub_rocket(
+                        design,
+                        s_parts,
+                        s_props,
+                        s_radii,
+                        full_radius=max(radii),
+                        motor=s_motor,
+                        motor_position=s_motor_pos,
+                        tanks=s_tanks,
+                        power_off_override=stage.power_off_drag,
+                        power_on_override=stage.power_on_drag,
+                        stage_label=stage.name,
+                        notes=stage_notes,
+                    )
+                    compiled_stages.append(
+                        CompiledStageConfig(
+                            id=stage.id,
+                            name=stage.name,
+                            rocket=s_rocket,
+                            surfaces=s_surfaces,
+                            motor=None if idx == 0 else stage.motor,
+                            tanks=[] if idx == 0 else stage.tanks,
+                            separation=stage.separation,
+                            ignition_delay_s=stage.ignition_delay_s,
+                            max_ignition_tilt_deg=stage.max_ignition_tilt_deg,
+                            parachute_indices=[
+                                n
+                                for n, c in enumerate(
+                                    c
+                                    for c in design.components
+                                    if isinstance(c, ParachuteDesign)
+                                )
+                                if c.stage_id == stage.id
+                            ],
+                        )
+                    )
+                for k in range(1, len(design.stages) - 1):
+                    active_ids = {s.id for s in design.stages[k:]}
+                    indices = [
+                        i
+                        for i, c in enumerate(design.components)
+                        if c.stage_id in active_ids
+                    ]
+                    k_stage = design.stages[k]
+                    stack_rocket, stack_surfaces = _compile_sub_rocket(
+                        design,
+                        [design.components[i] for i in indices],
+                        [components[i] for i in indices],
+                        [radii[i] for i in indices],
+                        full_radius=max(radii),
+                        motor=k_stage.motor,
+                        motor_position=k_stage.motor_position,
+                        tanks=k_stage.tanks,
+                        power_off_override=k_stage.power_off_drag,
+                        power_on_override=k_stage.power_on_drag,
+                        stage_label=f"{k_stage.name} 이상 결합체",
+                        notes=stage_notes,
+                    )
+                    upper_stacks.append(
+                        CompiledStackConfig(
+                            from_stage_index=k,
+                            rocket=stack_rocket,
+                            surfaces=stack_surfaces,
+                        )
+                    )
             config = SimulationConfig(
                 environment=design.environment,
                 flight=design.flight,
                 motor=design.motor,
                 tanks=design.tanks,
+                stages=compiled_stages,
+                upper_stacks=upper_stacks,
                 calibration=design.calibration,
                 surfaces=[
                     c.surface for c in design.components if isinstance(c, SurfaceDesign)
@@ -523,20 +823,7 @@ def compile_design(design: RocketDesign) -> tuple[SimulationConfig, dict]:
                     component_drag=design.component_drag,
                     motor_position=design.motor_position,
                     rail_buttons=design.rail_buttons,
-                    parachutes=[
-                        ParachuteConfig(
-                            **c.deployment.model_dump(exclude={"cd_s"}),
-                            cd_s=(
-                                c.deployment.cd_s
-                                if c.deployment.cd_s is not None
-                                else c.deployment.drag_coefficient
-                                * pi
-                                * c.deployment.radius**2
-                            ),
-                        )
-                        for c in design.components
-                        if isinstance(c, ParachuteDesign)
-                    ],
+                    parachutes=_parachutes_for(design.components),
                 ),
             )
     except ArithmeticError as error:
@@ -574,10 +861,23 @@ def compile_design(design: RocketDesign) -> tuple[SimulationConfig, dict]:
             for key in ("mass", "center_of_mass", "inertia")
         },
         "components": components,
+        "stages": stage_reports,
         "joints": poses,
         "fitted_factors": list(config.fitted_factors),
         "aerodynamics": drag_report,
         "notes": [
+            *stage_notes,
+            *(
+                [
+                    "Assembly mass overrides apply to the launch stack; separated stages use their own component properties."
+                ]
+                if design.stages
+                and any(
+                    getattr(design.overrides, key) is not None
+                    for key in ("mass", "center_of_mass", "inertia")
+                )
+                else []
+            ),
             *(
                 [incidence_note(design.incidence_model)]
                 if drag_report is None and design.incidence_model != "off"

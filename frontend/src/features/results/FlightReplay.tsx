@@ -9,6 +9,7 @@ import {
   requiresAttitude,
   tiltDegrees,
 } from "../../lib/replay";
+import { sampleMultistageAt } from "../../lib/staging";
 import type { TelemetryResult } from "../../lib/types";
 import { telemetryLabels } from "../../lib/telemetry";
 import { usePlayback } from "../../workspace";
@@ -31,7 +32,60 @@ const gauges = [
   ["airspeed_m_s", "대기 속도", "m/s", 1],
 ] as const;
 
+function extraChannelMeta(
+  key: string,
+  run: Run,
+): { label: string; unit: string; digits: number } | null {
+  const multi = run.multistage;
+  if (!multi) return null;
+  if (key.startsWith("tether:")) {
+    const [, idxText, field] = key.split(":");
+    const track = (multi.tethers ?? [])[Number(idxText)];
+    if (!track) return null;
+    if (field === "tension_n")
+      return { label: `${t("줄 장력")} · ${track.name}`, unit: "N", digits: 1 };
+    if (field === "distance_m")
+      return {
+        label: `${t("줄 끝단 거리")} · ${track.name}`,
+        unit: "m",
+        digits: 2,
+      };
+    if (field === "elongation_m")
+      return {
+        label: `${t("줄 신장량")} · ${track.name}`,
+        unit: "m",
+        digits: 3,
+      };
+    if (field === "extension_rate_m_s")
+      return {
+        label: `${t("줄 신장 속도")} · ${track.name}`,
+        unit: "m/s",
+        digits: 2,
+      };
+  }
+  if (key.startsWith("stage:")) {
+    const [, idxText, field] = key.split(":");
+    const track = (multi.stages ?? [])[Number(idxText)];
+    if (!track) return null;
+    if (field === "altitude_agl_m")
+      return {
+        label: `${track.name} · ${t("발사점 기준 고도")}`,
+        unit: "m",
+        digits: 1,
+      };
+    if (field === "speed_m_s")
+      return {
+        label: `${track.name} · ${t("지면 속도")}`,
+        unit: "m/s",
+        digits: 1,
+      };
+  }
+  return null;
+}
+
 function graphName(key: string, run: Run) {
+  const extra = extraChannelMeta(key, run);
+  if (extra) return `${extra.label} (${extra.unit})`;
   if (key === "ground_clearance_m" && run.summary.ground_model !== "terrain")
     return `${t("기준 평면까지")} (m)`;
   const gauge = gauges.find((g) => g[0] === key);
@@ -46,6 +100,7 @@ export function FlightReplay({ run }: { run: Run }) {
   const s = run.summary;
   const v = frame?.values;
   if (!replay || !frame || !v) return null;
+  const liveMulti = sampleMultistageAt(run.multistage, time);
   const previous = replay.events.filter((e) => e.time < time - 1e-5).at(-1);
   const next = replay.events.find((e) => e.time > time + 1e-5);
   return (
@@ -96,6 +151,20 @@ export function FlightReplay({ run }: { run: Run }) {
               {Number.isFinite(v[key])
                 ? `${v[key].toFixed(digits)} ${unit}`
                 : "—"}
+            </strong>
+          </span>
+        ))}
+        {liveMulti.tethers.map((tet) => (
+          <span key={`gauge-tension:${tet.lowerStageId}:${tet.upperStageId}`}>
+            {t("줄 장력 · {0}", tet.name)}{" "}
+            <strong>{tet.tension_n.toFixed(1)} N</strong>
+          </span>
+        ))}
+        {liveMulti.tethers.map((tet) => (
+          <span key={`gauge-dist:${tet.lowerStageId}:${tet.upperStageId}`}>
+            {t("줄 끝단 거리 · {0}", tet.name)}{" "}
+            <strong>
+              {tet.distance_m.toFixed(2)} / {tet.length_m.toFixed(2)} m
             </strong>
           </span>
         ))}
@@ -194,9 +263,50 @@ function FlightGraph({ run }: { run: Run }) {
     keys.push("speed_m_s");
   if (replay?.sixDof && cols.includes("e1") && cols.includes("e2"))
     keys.push("tilt_deg");
+  if (!query && run.multistage) {
+    (run.multistage.tethers ?? []).forEach((_, idx) => {
+      keys.push(
+        `tether:${idx}:tension_n`,
+        `tether:${idx}:distance_m`,
+        `tether:${idx}:elongation_m`,
+        `tether:${idx}:extension_rate_m_s`,
+      );
+    });
+    (run.multistage.stages ?? []).slice(0, -1).forEach((_, idx) => {
+      keys.push(`stage:${idx}:altitude_agl_m`, `stage:${idx}:speed_m_s`);
+    });
+  }
   const key = keys.includes(chosen) ? chosen : keys[0];
-  const first = data.data[0]?.[0] ?? run.summary.start_time_s;
-  const last = data.data.at(-1)?.[0] ?? run.summary.end_time_s;
+  const extraSeries = useMemo(() => {
+    const multi = run.multistage;
+    if (!multi) return null;
+    if (key.startsWith("tether:")) {
+      const [, idxText, field] = key.split(":");
+      const track = (multi.tethers ?? [])[Number(idxText)];
+      const col = track?.columns.indexOf(field) ?? -1;
+      if (!track || col < 0) return null;
+      return track.data.map((row) => ({ time: row[0], y: row[col] }));
+    }
+    if (key.startsWith("stage:")) {
+      const [, idxText, field] = key.split(":");
+      const track = (multi.stages ?? [])[Number(idxText)];
+      if (!track) return null;
+      return track.data.map((row) => ({
+        time: row[0],
+        y:
+          field === "altitude_agl_m"
+            ? row[3] - run.design.environment.elevation
+            : Math.hypot(row[4], row[5], row[6]),
+      }));
+    }
+    return null;
+  }, [key, run]);
+  const first =
+    extraSeries?.[0]?.time ?? data.data[0]?.[0] ?? run.summary.start_time_s;
+  const last =
+    extraSeries?.at(-1)?.time ??
+    data.data.at(-1)?.[0] ??
+    run.summary.end_time_s;
   const [start, end] = windowRange ?? [first, last];
   const span = Math.max(1e-9, end - start);
   const visible = time >= start && time <= end;
@@ -217,20 +327,22 @@ function FlightGraph({ run }: { run: Run }) {
     const canopy = replay?.opens[0]?.time ?? Infinity;
     const e1 = cols.indexOf("e1"),
       e2 = cols.indexOf("e2");
-    const series = data.data
-      .filter(
-        (row) =>
-          key !== "angle_of_attack_deg" ||
-          (row[0] < canopy && row[cols.indexOf("airspeed_m_s")] > 1e-6),
-      )
-      .map((row) => {
-        let y = row[column];
-        if (key === "altitude_agl_m")
-          y = row[altitude] - run.design.environment.elevation;
-        if (key === "speed_m_s") y = Math.hypot(row[vx], row[vy], row[vz]);
-        if (key === "tilt_deg") y = tiltDegrees(row[e1], row[e2]);
-        return { time: row[0], y };
-      });
+    const series =
+      extraSeries ??
+      data.data
+        .filter(
+          (row) =>
+            key !== "angle_of_attack_deg" ||
+            (row[0] < canopy && row[cols.indexOf("airspeed_m_s")] > 1e-6),
+        )
+        .map((row) => {
+          let y = row[column];
+          if (key === "altitude_agl_m")
+            y = row[altitude] - run.design.environment.elevation;
+          if (key === "speed_m_s") y = Math.hypot(row[vx], row[vy], row[vz]);
+          if (key === "tilt_deg") y = tiltDegrees(row[e1], row[e2]);
+          return { time: row[0], y };
+        });
     const points = clipSeries(series, start, end);
     const ys = points.map((p) => p.y);
     const min = ys.length ? Math.min(...ys) : 0;
@@ -248,7 +360,7 @@ function FlightGraph({ run }: { run: Run }) {
       count: points.length,
       single: points.length === 1 ? points[0] : null,
     };
-  }, [cols, data, key, start, end, span, run, replay]);
+  }, [cols, data, key, start, end, span, run, replay, extraSeries]);
   const scrub = (e: PointerEvent<SVGSVGElement>) => {
     const matrix = e.currentTarget.getScreenCTM();
     if (!matrix) return;
@@ -260,12 +372,28 @@ function FlightGraph({ run }: { run: Run }) {
         start + (end - start) * Math.min(1, Math.max(0, (point.x - 96) / 594)),
       );
   };
-  const current = frame?.values[key];
+  const sampleExtraAt = (at: number): number | undefined => {
+    if (!extraSeries?.length) return undefined;
+    const clipped = clipSeries(extraSeries, at, at);
+    if (clipped.length) return clipped[0].y;
+    return at <= extraSeries[0].time
+      ? extraSeries[0].y
+      : extraSeries[extraSeries.length - 1].y;
+  };
+  const current = extraSeries ? sampleExtraAt(time) : frame?.values[key];
   const base =
-    reference == null ? null : replay?.sample(reference)?.values[key];
+    reference == null
+      ? null
+      : extraSeries
+        ? sampleExtraAt(reference)
+        : replay?.sample(reference)?.values[key];
+  const extraMeta = extraChannelMeta(key, run);
   const gauge = gauges.find((g) => g[0] === key);
-  const digits = gauge?.[3] ?? 3;
-  const unit = gauge?.[2] ?? graphName(key, run).match(/\((.+)\)$/)?.[1];
+  const digits = extraMeta?.digits ?? gauge?.[3] ?? 3;
+  const unit =
+    extraMeta?.unit ??
+    gauge?.[2] ??
+    graphName(key, run).match(/\((.+)\)$/)?.[1];
   const show = (x: number) =>
     Math.abs(x) < 1e-6 ? "0" : Number(x.toPrecision(5)).toString();
   return (

@@ -27,6 +27,12 @@ from .propulsion import (
 )
 from .recovery import RecoveryReport
 from .rocket import RocketConfig, SurfaceConfig
+from .staging import (
+    CompiledStackConfig,
+    CompiledStageConfig,
+    StageFlightSummary,
+    TetherSummary,
+)
 
 
 class FlightConfig(EngineConfig):
@@ -99,6 +105,12 @@ class SimulationConfig(EngineConfig):
     flight: FlightConfig
     surfaces: list[SurfaceConfig] = Field(default_factory=list)
     tanks: list[MassBasedTankConfig] = Field(default_factory=list)
+    stages: Annotated[list[CompiledStageConfig], Field(max_length=4)] = Field(
+        default_factory=list, exclude_if=lambda v: not v
+    )
+    upper_stacks: Annotated[list[CompiledStackConfig], Field(max_length=2)] = Field(
+        default_factory=list, exclude_if=lambda v: not v
+    )
     calibration: FlightCalibration | None = Field(
         default=None, exclude_if=lambda v: v is None
     )
@@ -167,6 +179,42 @@ class SimulationConfig(EngineConfig):
             raise ValueError("Liquid and hybrid motors require configured tanks.")
         if not needs_tanks and self.tanks:
             raise ValueError("Tanks are supported only for liquid and hybrid motors.")
+        if self.stages:
+            if len(self.stages) < 2:
+                raise ValueError("Multi-stage simulations require at least two stages.")
+            if self.flight.record is not None:
+                raise ValueError(
+                    "Flight record calibration supports single-stage rockets only."
+                )
+            if self.stages[0].motor is not None or self.stages[0].tanks:
+                raise ValueError(
+                    "Stage 1 uses the top-level SimulationConfig motor and tanks."
+                )
+            for index, stage in enumerate(self.stages[:-1]):
+                if stage.separation is None:
+                    raise ValueError(
+                        "Every non-final stage requires separation settings."
+                    )
+                active_motor = self.motor if index == 0 else stage.motor
+                if stage.separation.trigger == "burnout" and active_motor is None:
+                    raise ValueError(
+                        "Burnout separation trigger requires an active stage motor."
+                    )
+            if self.stages[-1].separation is not None:
+                raise ValueError("The uppermost stage cannot specify separation.")
+            owned = sorted(i for s in self.stages for i in s.parachute_indices)
+            if owned != list(range(len(self.rocket.parachutes))) or any(
+                len(s.parachute_indices) != len(s.rocket.parachutes)
+                for s in self.stages
+            ):
+                raise ValueError("Every parachute must belong to exactly one stage.")
+            expected = list(range(1, len(self.stages) - 1))
+            if [s.from_stage_index for s in self.upper_stacks] != expected:
+                raise ValueError(
+                    "upper_stacks must match intermediate stages 1..N-2 in order."
+                )
+        elif self.upper_stacks:
+            raise ValueError("upper_stacks requires multi-stage configuration.")
         return self
 
 
@@ -318,6 +366,12 @@ class FlightSummary(EngineConfig):
     )
     recovery: RecoveryReport | None = Field(
         default=None, exclude_if=lambda v: v is None
+    )
+    stages: list[StageFlightSummary] = Field(
+        default_factory=list, exclude_if=lambda v: not v
+    )
+    tethers: list[TetherSummary] = Field(
+        default_factory=list, exclude_if=lambda v: not v
     )
 
 
