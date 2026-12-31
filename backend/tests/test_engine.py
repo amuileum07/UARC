@@ -43,6 +43,7 @@ from app.simulation.engine import (
     run_simulation,
     summarize_flight,
 )
+from app.simulation.flight_dynamics import CenteredFlight
 
 
 def motor_parameters(kind="generic"):
@@ -141,14 +142,20 @@ class GeneralEngineTests(unittest.TestCase):
 
     def test_full_flight_matches_native_rocketpy(self):
         flight = self.run_flight()
-        expected = Flight(
-            deepcopy(self.rocket),
-            self.environment,
-            1.5,
-            inclination=85,
-            heading=0,
-            max_time_step=0.05,
+        native, expected = (
+            kind(
+                rocket=deepcopy(self.rocket),
+                environment=self.environment,
+                rail_length=1.5,
+                inclination=85,
+                heading=0,
+                max_time_step=0.05,
+            )
+            for kind in (Flight, CenteredFlight)
         )
+        # The corrected center of mass changes this short flight only slightly.
+        self.assertAlmostEqual(flight.apogee, native.apogee, delta=0.05)
+        self.assertNotAlmostEqual(flight.apogee, native.apogee, places=3)
         self.assertAlmostEqual(flight.apogee, expected.apogee, places=8)
         self.assertAlmostEqual(flight.t_final, expected.t_final, places=8)
         summary = summarize_flight(flight)
@@ -485,7 +492,7 @@ class GeneralEngineTests(unittest.TestCase):
         ):
             with (
                 self.subTest(solution=solution),
-                patch("app.simulation.engine.Flight") as flight_class,
+                patch("app.simulation.engine.CenteredFlight") as flight_class,
             ):
                 flight_class.return_value.solution_array = solution
                 with self.assertRaisesRegex(RuntimeError, "invalid flight solution"):
