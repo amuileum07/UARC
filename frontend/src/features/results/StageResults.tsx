@@ -19,10 +19,86 @@ export function StageResults({
   const { act } = useWorkspaceActions();
   const stages = summary.stages ?? [];
   const tethers = summary.tethers ?? [];
+  const joints = summary.separations ?? [];
   if (!stages.length && !tethers.length) return null;
 
   return (
     <section aria-label={t("다단 · 연결줄 시뮬레이션 결과")}>
+      {joints.length > 0 && (
+        <div>
+          <div className="panel-toolbar">
+            <h3>{t("분리 결과")}</h3>
+          </div>
+          {joints.map((joint) => (
+            <fieldset key={joint.lower_stage_id}>
+              <legend>{joint.name}</legend>
+              {!joint.separated && (
+                <p className="notice warning" role="alert">
+                  {(joint.margin ?? 1) < 1
+                    ? t(
+                        "경고: 화약이 약해 전단핀이 끊어지지 않았습니다. 단이 붙은 채로 비행했고 상단 모터도 점화되지 않았습니다.",
+                      )
+                    : t(
+                        "경고: 핀은 끊어졌지만 결합부가 끝까지 빠지지 않았습니다. 단이 붙은 채로 비행했고 상단 모터도 점화되지 않았습니다.",
+                      )}
+                </p>
+              )}
+              {joint.recontact_time_s != null && (
+                <p className="notice warning" role="alert">
+                  {t(
+                    "주의: 분리 {0} s 뒤 두 단이 결합 상태보다 가까워집니다. 부딪힐 수 있으니 분리 힘이나 점화 지연을 확인하세요.",
+                    (joint.recontact_time_s - joint.time_s).toFixed(2),
+                  )}
+                </p>
+              )}
+              <div className="metrics">
+                <span>
+                  {t("분리 명령 시각")}{" "}
+                  <strong>{fmt(joint.time_s, "s", 2)}</strong>
+                </span>
+                <span>
+                  {t("벌어지는 속도")}{" "}
+                  <strong>{fmt(joint.relative_speed_m_s, "m/s", 2)}</strong>
+                </span>
+                <span>
+                  {t("분리 임펄스")}{" "}
+                  <strong>{fmt(joint.impulse_n_s, "N·s", 2)}</strong>
+                </span>
+                <span>
+                  {t("공기력·추력이 벌리는 힘")}{" "}
+                  <strong>{fmt(joint.pull_n, "N")}</strong>
+                </span>
+                {joint.method === "charge" && (
+                  <>
+                    <span>
+                      {t("최대 압력")}{" "}
+                      <strong>
+                        {fmt((joint.peak_pressure_pa ?? 0) / 1000, "kPa", 0)}
+                      </strong>
+                    </span>
+                    <span>
+                      {t("핀·마찰 대비 여유")}{" "}
+                      <strong>
+                        {joint.margin == null
+                          ? "—"
+                          : `${joint.margin.toFixed(2)}×`}
+                      </strong>
+                    </span>
+                    {joint.stroke_time_s != null && (
+                      <span>
+                        {t("빠지는 데 걸린 시간")}{" "}
+                        <strong>
+                          {(joint.stroke_time_s * 1000).toFixed(1)} ms
+                        </strong>
+                      </span>
+                    )}
+                  </>
+                )}
+              </div>
+            </fieldset>
+          ))}
+        </div>
+      )}
       {tethers.length > 0 && (
         <div>
           <div className="panel-toolbar">

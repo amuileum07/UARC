@@ -2,6 +2,7 @@ import { partDefinition } from "./parts.ts";
 import type { Part } from "./parts.ts";
 import { bracket } from "./replay.ts";
 import type {
+  EjectionChargeConfig,
   MultiStageTelemetry,
   RocketDesign,
   StageDesign,
@@ -407,6 +408,50 @@ export function defaultStageTether(
     upper_attachment_m: upPos,
     breaking_tension_n: TETHER_PRESETS.nylon.breaking_tension_n,
     rupture_on_exceed: true,
+  };
+}
+
+/** A small powder charge that fills the joint of these two stages. */
+export function defaultEjectionCharge(
+  design: RocketDesign,
+  lowerStageId: string,
+): EjectionChargeConfig {
+  const inner = design.components.flatMap((c) =>
+    c.component_type === "body_tube" && c.stage_id === lowerStageId
+      ? [c.outer_radius - c.thickness]
+      : [],
+  );
+  const diameter = Number((2 * Math.max(0.01, ...inner)).toFixed(4));
+  return {
+    charge_mass_g: 0.5,
+    bay_diameter_m: diameter,
+    bay_length_m: 0.1,
+    stroke_m: diameter,
+    shear_pins: 3,
+    pin_strength_n: 100,
+    friction_n: 20,
+    vent_area_mm2: 0,
+    burn_time_s: 0.005,
+    gas_energy_j_kg: 219000,
+  };
+}
+
+/** Largest gas force on the closed joint, without leaks, drag or thrust. */
+export function chargeEstimate(charge: EjectionChargeConfig) {
+  const area = (Math.PI * charge.bay_diameter_m ** 2) / 4;
+  const pressure =
+    ((charge.charge_mass_g ?? 0.5) *
+      1e-3 *
+      (charge.gas_energy_j_kg ?? 219000)) /
+    (area * charge.bay_length_m);
+  const held =
+    (charge.shear_pins ?? 3) * (charge.pin_strength_n ?? 100) +
+    (charge.friction_n ?? 20);
+  return {
+    pressure_pa: pressure,
+    force_n: pressure * area,
+    held_n: held,
+    margin: held > 0 ? (pressure * area) / held : null,
   };
 }
 

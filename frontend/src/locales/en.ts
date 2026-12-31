@@ -1922,4 +1922,49 @@ export const en: Record<string, string> = {
   "줄 장력 · {0}": "Tether tension · {0}",
   "줄 끝단 거리 · {0}": "Tether distance · {0}",
   "{0} 예측 착륙": "{0} predicted landing",
+  "분리 방식": "Separation method",
+  "분리 임펄스 직접 입력": "Enter the separation impulse",
+  "화약 사출 (전단핀 · 가스 압력)":
+    "Ejection charge (shear pins · gas pressure)",
+  "화약 사출": "Ejection charge",
+  "예상 최대 압력 {0} kPa · 미는 힘 {1} N · 버티는 힘 {2} N · 여유 {3}":
+    "Estimated peak pressure {0} kPa · push {1} N · holding force {2} N · margin {3}",
+  "누설과 공기력을 뺀 어림값입니다. 핀 강도 기본값은 2-56 나일론 나사, 가스 에너지 기본값은 흔히 쓰는 사출 계산기의 값입니다. 실제 화약은 최대 40%쯤 더 셀 수 있으니 줄과 기체 하중은 300000 J/kg으로도 확인하고, 화약량은 반드시 지상 시험으로 정하세요.":
+    "This estimate leaves out leaks and air loads. The default pin strength is for a 2-56 nylon screw, and the default gas energy is the value of common charge calculators. Real powder can be up to about 40% stronger, so also check cord and airframe loads with 300000 J/kg, and always settle the charge with a ground test.",
+  "미는 힘이 기체 축에서 벗어난 거리":
+    "Distance of the push from the body axis",
+  "분리 힘 표준편차": "Separation strength standard deviation",
+  "화약 질량": "Powder mass",
+  "사출실 안지름": "Bay inside diameter",
+  "사출실 빈 공간 길이": "Free length of the bay",
+  "빠져나와야 할 결합부 길이": "Coupler length to slide out",
+  "전단핀 개수": "Number of shear pins",
+  "핀 1개 전단 강도": "Shear strength per pin",
+  "결합부 마찰력": "Coupler friction",
+  "가스가 새는 면적": "Leak area",
+  "화약 연소 시간": "Powder burn time",
+  "화약 가스 에너지 (R·T)": "Powder gas energy (R·T)",
+  "분리 힘 표준편차는 분리 임펄스나 화약 가스 에너지를 단마다 따로 바꿉니다. 화약이 약해 핀이 끊어지지 않은 표본은 분리 실패로 셉니다.":
+    "The separation strength deviation varies the separation impulse or the powder gas energy of each joint independently. Trials whose charge cannot shear the pins count as failed separations.",
+  "단별 착륙 분포 (m)": "Landing spread by stage (m)",
+  "착륙 표본": "Landed trials",
+  "중심 동쪽 · 북쪽": "Center east · north",
+  "반경 50% · 90% · 95%": "Radius 50% · 90% · 95%",
+  "{0}회 중 {1}회는 {2}이(가) 분리되지 않아 위쪽 단과 함께 떨어졌습니다.":
+    "In {1} of {0} trials, {2} did not separate and fell together with the stage above.",
+  "그림과 통계에 표시할 단": "Stage shown in the plot and statistics",
+  "분리 결과": "Separation",
+  "경고: 화약이 약해 전단핀이 끊어지지 않았습니다. 단이 붙은 채로 비행했고 상단 모터도 점화되지 않았습니다.":
+    "Warning: the charge was too weak to shear the pins. The stages stayed joined and the upper motor was not ignited.",
+  "경고: 핀은 끊어졌지만 결합부가 끝까지 빠지지 않았습니다. 단이 붙은 채로 비행했고 상단 모터도 점화되지 않았습니다.":
+    "Warning: the pins sheared but the coupler did not slide all the way out. The stages stayed joined and the upper motor was not ignited.",
+  "주의: 분리 {0} s 뒤 두 단이 결합 상태보다 가까워집니다. 부딪힐 수 있으니 분리 힘이나 점화 지연을 확인하세요.":
+    "Caution: {0} s after separation the two stages are closer than when they were joined. They may collide, so check the separation strength and ignition delay.",
+  "분리 명령 시각": "Separation command",
+  "벌어지는 속도": "Parting speed",
+  "분리 임펄스": "Separation impulse",
+  "공기력·추력이 벌리는 힘": "Opening force from air and thrust",
+  "최대 압력": "Peak pressure",
+  "핀·마찰 대비 여유": "Margin over pins and friction",
+  "빠지는 데 걸린 시간": "Time to slide out",
 };

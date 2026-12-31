@@ -4,6 +4,7 @@ import type {
   MonteCarloTrial,
   SensorSuite,
   SensorSummary,
+  StageDispersion,
 } from "./types";
 
 export const sensorOptions = [
@@ -25,6 +26,24 @@ export function toggleSensor(
     [kind]: enabled ? { sampling_rate_hz: device.rate } : null,
   };
   return sensorOptions.some((option) => next[option.kind]) ? next : null;
+}
+
+/** One stage's landing points in the shape of whole-flight trials. */
+export function stageTrials(
+  trials: MonteCarloTrial[],
+  stage: StageDispersion,
+): MonteCarloTrial[] {
+  return trials.map((trial) => {
+    const [x, y] = trial.stage_impacts_m?.[stage.order - 1] ?? [null, null];
+    return {
+      ...trial,
+      impact_x_m: x,
+      impact_y_m: y,
+      unopened_parachutes: trial.unopened_parachutes?.filter((n) =>
+        stage.parachutes?.includes(n),
+      ),
+    };
+  });
 }
 
 export function landingPlot(

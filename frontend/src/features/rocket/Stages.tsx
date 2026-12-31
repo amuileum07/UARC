@@ -7,6 +7,8 @@ import { marginText, stabilityLabels } from "../../lib/stability";
 import {
   TETHER_PRESETS,
   addUpperStage,
+  chargeEstimate,
+  defaultEjectionCharge,
   defaultStageTether,
   disableMultiStage,
   enableMultiStage,
@@ -42,10 +44,13 @@ function StageSeparationFields({
   };
   const sepPath = ["stages", String(stageIndex), "separation"];
   const tether = sep.tether ?? null;
+  const charge = sep.charge ?? null;
+  const estimate = charge && chargeEstimate(charge);
 
   const updateSep = (patch: Partial<SeparationConfig>) => {
     const merged: SeparationConfig = { ...sep, ...patch };
     if (!merged.tether) Reflect.deleteProperty(merged, "tether");
+    if (!merged.charge) Reflect.deleteProperty(merged, "charge");
     w.edit(sepPath, merged);
   };
 
@@ -115,11 +120,71 @@ function StageSeparationFields({
         value={sep.delay_s ?? 0}
         onChange={(v) => updateSep({ delay_s: Math.max(0, v) })}
       />
+      <label className="field">
+        {t("분리 방식")}
+        <select
+          value={charge ? "charge" : "impulse"}
+          onChange={(e) =>
+            updateSep({
+              charge:
+                e.target.value === "charge"
+                  ? defaultEjectionCharge(w.design, stage.id)
+                  : undefined,
+            })
+          }
+        >
+          <option value="impulse">{t("분리 임펄스 직접 입력")}</option>
+          <option value="charge">{t("화약 사출 (전단핀 · 가스 압력)")}</option>
+        </select>
+      </label>
+      {!charge && (
+        <NumberField
+          label={t("분리 임펄스 · 스프링·화약")}
+          unit="N·s"
+          value={sep.impulse_n_s ?? 0}
+          onChange={(v) => updateSep({ impulse_n_s: Math.max(0, v) })}
+        />
+      )}
+      {charge && estimate && (
+        <fieldset>
+          <legend>{t("화약 사출")}</legend>
+          <ConfigFields
+            object={charge}
+            schemaName="EjectionChargeConfig"
+            path={[...sepPath, "charge"]}
+          />
+          <p
+            className={
+              estimate.margin != null && estimate.margin < 1
+                ? "notice warning"
+                : "muted"
+            }
+          >
+            {t(
+              "예상 최대 압력 {0} kPa · 미는 힘 {1} N · 버티는 힘 {2} N · 여유 {3}",
+              (estimate.pressure_pa / 1000).toFixed(0),
+              estimate.force_n.toFixed(0),
+              estimate.held_n.toFixed(0),
+              estimate.margin == null ? "—" : `${estimate.margin.toFixed(2)}×`,
+            )}
+          </p>
+          <p className="muted">
+            {t(
+              "누설과 공기력을 뺀 어림값입니다. 핀 강도 기본값은 2-56 나일론 나사, 가스 에너지 기본값은 흔히 쓰는 사출 계산기의 값입니다. 실제 화약은 최대 40%쯤 더 셀 수 있으니 줄과 기체 하중은 300000 J/kg으로도 확인하고, 화약량은 반드시 지상 시험으로 정하세요.",
+            )}
+          </p>
+        </fieldset>
+      )}
       <NumberField
-        label={t("분리 임펄스 · 스프링·화약")}
-        unit="N·s"
-        value={sep.impulse_n_s ?? 0}
-        onChange={(v) => updateSep({ impulse_n_s: Math.max(0, v) })}
+        label={t("미는 힘이 기체 축에서 벗어난 거리")}
+        unit="m"
+        value={sep.push_offset_m ?? 0}
+        onChange={(v) => {
+          const merged = { ...sep, push_offset_m: Math.max(0, v) };
+          if (!merged.push_offset_m)
+            Reflect.deleteProperty(merged, "push_offset_m");
+          w.edit(sepPath, merged);
+        }}
       />
       <label className="check">
         <input

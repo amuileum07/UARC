@@ -209,6 +209,17 @@ export const fieldLabels: Record<string, string> = {
   rail_angle_std_deg: "발사각 표준편차",
   parachute_drag_std_pct: "낙하산 항력 면적 표준편차",
   parachute_delay_std_s: "낙하산 전개 지연 표준편차",
+  separation_std_pct: "분리 힘 표준편차",
+  charge_mass_g: "화약 질량",
+  bay_diameter_m: "사출실 안지름",
+  bay_length_m: "사출실 빈 공간 길이",
+  stroke_m: "빠져나와야 할 결합부 길이",
+  shear_pins: "전단핀 개수",
+  pin_strength_n: "핀 1개 전단 강도",
+  friction_n: "결합부 마찰력",
+  vent_area_mm2: "가스가 새는 면적",
+  burn_time_s: "화약 연소 시간",
+  gas_energy_j_kg: "화약 가스 에너지 (R·T)",
   battery_voltage_v: "배터리 전압",
   battery_voltage_std_v: "배터리 전압 표준편차",
   battery_resistance_ohm: "배터리 내부 저항",
@@ -270,6 +281,11 @@ export const fieldLabels: Record<string, string> = {
 };
 export function fieldUnit(key: string) {
   if (key === "change_duration_s") return "s";
+  if (key === "charge_mass_g") return "g";
+  if (key === "vent_area_mm2") return "mm²";
+  if (key === "gas_energy_j_kg") return "J/kg";
+  if (key === "pin_strength_n" || key === "friction_n") return "N";
+  if (key === "stroke_m" || key === "bay_diameter_m") return "m";
   if (key.endsWith("_std_pct")) return "%";
   if (key.endsWith("_std_deg")) return "°";
   if (key.endsWith("_ohm")) return "Ω";

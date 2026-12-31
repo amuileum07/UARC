@@ -80,12 +80,19 @@ export function FlightAnalysis() {
               object={settings}
               schemaName="MonteCarloConfig"
               path={["flight", "monte_carlo"]}
-              omit={
-                settings.wind_transition_m
-                  ? ["measurements"]
-                  : ["measurements", "upper_wind_std_m_s"]
-              }
+              omit={[
+                "measurements",
+                ...(settings.wind_transition_m ? [] : ["upper_wind_std_m_s"]),
+                ...(design.stages?.length ? [] : ["separation_std_pct"]),
+              ]}
             />
+            {!!design.stages?.length && (
+              <p className="muted">
+                {t(
+                  "분리 힘 표준편차는 분리 임펄스나 화약 가스 에너지를 단마다 따로 바꿉니다. 화약이 약해 핀이 끊어지지 않은 표본은 분리 실패로 셉니다.",
+                )}
+              </p>
+            )}
             <MeasurementImport settings={settings} />
             {terminate_on_apogee && (
               <p className="notice">

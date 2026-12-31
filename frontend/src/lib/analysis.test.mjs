@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { landingPlot, toggleSensor } from "./analysis.ts";
+import { landingPlot, stageTrials, toggleSensor } from "./analysis.ts";
 import { editDesign, placeLaunchSite } from "./edit.ts";
 import { fieldUnit } from "./forms.ts";
 
@@ -107,4 +107,33 @@ test("joint landing circles and observed positions use one scale", () => {
   assert.equal(fieldUnit("wind_transition_m"), "m");
   assert.equal(fieldUnit("upper_wind_std_m_s"), "m/s");
   assert.equal(fieldUnit("change_duration_s"), "s");
+});
+
+test("each stage plots its own landings and unopened parachutes", () => {
+  const trials = [
+    {
+      trial: 1,
+      impact_x_m: 9,
+      impact_y_m: 9,
+      stage_impacts_m: [
+        [1, 2],
+        [9, 9],
+      ],
+      unopened_parachutes: [2],
+    },
+    { trial: 2, impact_x_m: 8, impact_y_m: 8, stage_impacts_m: [null, [8, 8]] },
+  ];
+  const lower = stageTrials(trials, { order: 1, parachutes: [1] });
+  assert.deepEqual(
+    landingPlot(lower).points.map(({ x, y, unopened }) => [x, y, unopened]),
+    [[1, 2, false]],
+  );
+  const upper = stageTrials(trials, { order: 2, parachutes: [2] });
+  assert.deepEqual(
+    landingPlot(upper).points.map(({ x, unopened }) => [x, unopened]),
+    [
+      [9, true],
+      [8, false],
+    ],
+  );
 });

@@ -7,6 +7,8 @@ import { flightStages } from "./replay.ts";
 import { stabilityIssue } from "./stability.ts";
 import {
   addUpperStage,
+  chargeEstimate,
+  defaultEjectionCharge,
   defaultStageTether,
   detachedStageCount,
   disableMultiStage,
@@ -285,4 +287,34 @@ test("sampleMultistageAt, flightStages, and stabilityIssue handle tether & stage
     },
   });
   assert.match(upperUnstable, /2단/);
+});
+
+test("ejection charge defaults fit the joint and estimate its margin", () => {
+  const design = {
+    components: [
+      {
+        component_type: "body_tube",
+        stage_id: "s1",
+        outer_radius: 0.026,
+        thickness: 0.001,
+      },
+      {
+        component_type: "body_tube",
+        stage_id: "s2",
+        outer_radius: 0.05,
+        thickness: 0.001,
+      },
+    ],
+  };
+  const charge = defaultEjectionCharge(design, "s1");
+  assert.equal(charge.bay_diameter_m, 0.05);
+  const { pressure_pa, force_n, held_n, margin } = chargeEstimate(charge);
+  // p V = m R T for the closed bay.
+  const area = (Math.PI * 0.05 ** 2) / 4;
+  assert.ok(Math.abs(pressure_pa * area * 0.1 - 0.0005 * 219000) < 1e-9);
+  assert.ok(Math.abs(force_n - 1095) < 1e-6);
+  assert.equal(held_n, 320);
+  assert.ok(Math.abs(margin - 1095 / 320) < 1e-9);
+  const loose = { ...charge, shear_pins: 0, friction_n: 0 };
+  assert.equal(chargeEstimate(loose).margin, null);
 });

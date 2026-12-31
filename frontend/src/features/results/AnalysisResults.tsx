@@ -1,6 +1,6 @@
 import { t, useLanguage } from "../../lib/i18n";
-import { memo } from "react";
-import { landingPlot, sensorOptions } from "../../lib/analysis";
+import { memo, useState } from "react";
+import { landingPlot, sensorOptions, stageTrials } from "../../lib/analysis";
 import { desktopApi } from "../../lib/bridge";
 import type { FlightSummary, MonteCarloReport } from "../../lib/types";
 import { useWorkspaceActions } from "../../workspace";
@@ -23,10 +23,90 @@ function Dispersion({
   report: MonteCarloReport;
   observed?: [number, number] | null;
 }) {
-  const plot = landingPlot(report.trials, report.landing_region, observed);
+  const stages = report.stages ?? [];
+  // The uppermost stage is the one the summary and the flight record describe.
+  const [order, setOrder] = useState(stages.length);
+  const stage = stages.find((item) => item.order === order);
+  const shown = stage ?? report;
+  const plot = landingPlot(
+    stage ? stageTrials(report.trials, stage) : report.trials,
+    shown.landing_region,
+    order === stages.length ? observed : null,
+  );
+  const failed = stages.flatMap(({ name, order: position }) => {
+    const count = report.trials.filter((trial) =>
+      trial.failed_separations?.includes(position),
+    ).length;
+    return count ? [{ name, count }] : [];
+  });
   const unopened = unopenedTrials(report.trials);
   return (
     <>
+      {stages.length > 0 && (
+        <>
+          <table>
+            <caption>{t("단별 착륙 분포 (m)")}</caption>
+            <thead>
+              <tr>
+                <th scope="col">{t("단")}</th>
+                <th scope="col">{t("착륙 표본")}</th>
+                <th scope="col">{t("중심 동쪽 · 북쪽")}</th>
+                <th scope="col">{t("반경 50% · 90% · 95%")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {stages.map((item) => {
+                const region = item.landing_region;
+                return (
+                  <tr key={item.stage_id}>
+                    <th scope="row">{item.name}</th>
+                    <td>{item.impact_x_m?.count ?? 0}</td>
+                    <td>
+                      {region
+                        ? region.center_m.map((v) => v.toFixed(1)).join(" · ")
+                        : "—"}
+                    </td>
+                    <td>
+                      {region
+                        ? [
+                            region.radius50_m,
+                            region.radius90_m,
+                            region.radius95_m,
+                          ]
+                            .map((v) => v.toFixed(1))
+                            .join(" · ")
+                        : "—"}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          {failed.map(({ name, count }) => (
+            <p className="notice" key={name}>
+              {t(
+                "{0}회 중 {1}회는 {2}이(가) 분리되지 않아 위쪽 단과 함께 떨어졌습니다.",
+                report.trials.length,
+                count,
+                name,
+              )}
+            </p>
+          ))}
+          <label className="field">
+            {t("그림과 통계에 표시할 단")}
+            <select
+              value={order}
+              onChange={(event) => setOrder(Number(event.target.value))}
+            >
+              {stages.map((item) => (
+                <option key={item.stage_id} value={item.order}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </>
+      )}
       <div className="dispersion">
         <div className="distribution-table">
           <table>
@@ -44,7 +124,7 @@ function Dispersion({
             </thead>
             <tbody>
               {metrics.map(([key, name]) => {
-                const stats = report[key];
+                const stats = key === "apogee_agl_m" ? report[key] : shown[key];
                 return (
                   <tr key={key}>
                     <th scope="row">{t(name)}</th>

@@ -286,6 +286,19 @@ export type DriverInstall = {
   source: "drivers" | "radiolib";
 };
 
+export type EjectionChargeConfig = {
+  charge_mass_g?: number;
+  bay_diameter_m: number;
+  bay_length_m: number;
+  stroke_m: number;
+  shear_pins?: number;
+  pin_strength_n?: number;
+  friction_n?: number;
+  vent_area_mm2?: number;
+  burn_time_s?: number;
+  gas_energy_j_kg?: number;
+};
+
 export type EllipticalFinsConfig = {
   position: number | [number, number, number];
   rocket_radius: number;
@@ -470,6 +483,7 @@ export type FlightSummary = {
   recovery?: RecoveryReport | null;
   stages?: Array<StageFlightSummary>;
   tethers?: Array<TetherSummary>;
+  separations?: Array<SeparationSummary>;
 };
 
 export type FluidConfig = {
@@ -909,6 +923,7 @@ export type MonteCarloConfig = {
   independent_parachutes?: boolean;
   wind_transition_m?: number;
   upper_wind_std_m_s?: number;
+  separation_std_pct?: number;
   measurements?: MeasurementEstimate | null;
 };
 
@@ -920,6 +935,7 @@ export type MonteCarloReport = {
   impact_y_m: Distribution | null;
   impact_distance_m: Distribution | null;
   landing_region?: LandingRegion | null;
+  stages?: Array<StageDispersion>;
 };
 
 export type MonteCarloTrial = {
@@ -937,11 +953,14 @@ export type MonteCarloTrial = {
   unopened_parachutes?: Array<number>;
   upper_wind_offset_m_s?: [number, number] | null;
   extra_parachutes?: Array<[number, number]>;
+  separation_factors?: Array<number>;
   termination_reason: "impact" | "apogee" | "time_limit" | "stopped";
   apogee_agl_m: number | null;
   impact_x_m: number | null;
   impact_y_m: number | null;
   weather_extended_below_m?: number | null;
+  stage_impacts_m?: Array<[number, number] | null>;
+  failed_separations?: Array<number>;
 };
 
 export type MultiStageTelemetry = {
@@ -1261,7 +1280,25 @@ export type SeparationConfig = {
   trigger_value?: number;
   delay_s?: number;
   impulse_n_s?: number;
+  charge?: EjectionChargeConfig | null;
+  push_offset_m?: number;
   tether?: StageTetherConfig | null;
+};
+
+export type SeparationSummary = {
+  lower_stage_id: string;
+  upper_stage_id: string;
+  name: string;
+  method: "impulse" | "charge";
+  separated: boolean;
+  time_s: number;
+  impulse_n_s: number;
+  relative_speed_m_s: number;
+  pull_n: number;
+  peak_pressure_pa?: number | null;
+  margin?: number | null;
+  stroke_time_s?: number | null;
+  recontact_time_s?: number | null;
 };
 
 export type SiK = {
@@ -1371,6 +1408,17 @@ export type StageDesign = {
   max_ignition_tilt_deg?: number | null;
   power_off_drag?: number | string | Array<[number, number]> | null;
   power_on_drag?: number | string | Array<[number, number]> | null;
+};
+
+export type StageDispersion = {
+  stage_id: string;
+  name: string;
+  order: number;
+  parachutes?: Array<number>;
+  impact_x_m: Distribution | null;
+  impact_y_m: Distribution | null;
+  impact_distance_m: Distribution | null;
+  landing_region?: LandingRegion | null;
 };
 
 export type StageFlightSummary = {
