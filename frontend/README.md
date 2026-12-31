@@ -340,8 +340,18 @@ by default; **고도 격자** toggles them. The outline marks calculation covera
 show coordinates, sources, height references and controls. The expanded area is
 height-limited and scrollable. Loading and actionable errors remain visible.
 For AWS, surrounding Terrarium elevation tiles stream into a 65×65 Web Mercator
-heightmap rather than dropping the surface to zero outside a rectangular patch.
-A bounded memory cache holds up to 64 decoded tiles; source zoom is capped at 14
+heightmap. When the AWS map becomes visible, the panel preloads the single
+level-zero tile in parallel with Cesium initialization or the first frame
+of an already mounted tab. The provider uses the same URL and CORS mode so
+the browser can reuse the response. Hidden tabs and local grids skip the
+preload. Both heightmap providers advertise display tile availability up
+front so Cesium can select visible detail without fetching every intermediate
+level.
+In streamed 3D views, Cesium can select up to 50 pending descendants per subtree
+before preferring a coarser tile. The provider runs up to eight distinct source
+downloads at a time. Overlapping requests share one download, and Cesium
+reprioritizes deferred work on the next traversal. The 64 most recently used
+decoded tiles remain in memory. Source zoom is capped at 14
 and higher display levels interpolate those source tiles. Pixel edges are clamped
 and Cesium skirts cover subpixel differences. Saved heights always override display
 tiles inside the calculation grid; fully covered tiles need no network. Surrounding
@@ -352,6 +362,14 @@ failures retain their cause instead of retrying every parent. Timeouts or
 missing tiles show a warning and retain frozen heights, with an ellipsoid fallback
 outside them. Other imported datasets remain bounded/offline; contact calculations
 fail outside their saved coverage.
+
+AWS site, whole-flight, side and overhead 3D views target 1.5 pixels of
+screen-space error. Follow, body, 2D and local-grid views keep the 2-pixel
+target. This changes the displayed mesh density only. The saved grid spacing,
+physical heights and imagery limits are unchanged. After framing, the camera
+waits for two consecutive rendered frames with an empty tile queue before
+resuming terrain collisions. See the [3D map measurements](../docs/MAP_STREAMING_KO.md).
+
 Display refinement ends at level 18 (about 2.4 m sample spacing at the equator),
 already finer than the minimum 5 m acquisition spacing. Terminal tiles report
 zero geometric error and no child data. A small pinned Cesium engine patch keeps

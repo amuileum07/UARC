@@ -6,6 +6,7 @@ import { flightCoordinates, flightPath } from "../../lib/geography";
 import { bracket } from "../../lib/replay";
 import type { Frame, Replay } from "../../lib/replay";
 import { detachedStageCount, sampleMultistageAt } from "../../lib/staging";
+import { streamsAwsTerrain } from "../../lib/terrain";
 import { createFlightModel } from "./flightModel";
 import type { FlightView } from "./mapTerrain";
 import type {
@@ -25,6 +26,7 @@ import {
 } from "./cesiumScene";
 import type { MapImagery, SecondaryStageOverlay } from "./cesiumScene";
 import {
+  configureTerrainDetail,
   frameMap,
   holdCameraWhileTerrainLoads,
   terrainBounds,
@@ -88,8 +90,7 @@ export function useCesiumMap({
 
   const env = result?.design.environment || environment;
   const grid = env.terrain;
-  const streamAWS =
-    grid?.provider === "aws" || (!grid && terrainSource === "aws");
+  const streamAWS = streamsAwsTerrain(grid, terrainSource);
   const hasTerrain = !!grid || streamAWS;
   const terrainOffset =
     grid && grid.reference !== "ellipsoid" ? (env.geoid_undulation_m ?? 0) : 0;
@@ -399,6 +400,7 @@ export function useCesiumMap({
     const current = viewer.current;
     const host = container.current;
     if (!ready || !current || !host) return;
+    configureTerrainDetail(current.scene.globe, streamAWS, mode, view);
     const targetMode =
       mode === "2D" ? Cesium.SceneMode.SCENE2D : Cesium.SceneMode.SCENE3D;
     if (current.scene.mode !== targetMode) {
@@ -427,7 +429,7 @@ export function useCesiumMap({
     });
     observer.observe(host);
     return () => observer.disconnect();
-  }, [mode, ready, fit, resultView]);
+  }, [mode, ready, fit, resultView, streamAWS, view]);
 
   useEffect(() => {
     const current = viewer.current;

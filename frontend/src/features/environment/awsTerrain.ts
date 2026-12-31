@@ -1,6 +1,6 @@
 import { t } from "../../lib/i18n.ts";
 import * as Cesium from "cesium";
-import { terrainHeight } from "../../lib/terrain.ts";
+import { awsTileUrl, terrainHeight } from "../../lib/terrain.ts";
 import type { TerrainGrid } from "../../lib/types";
 import { heightmapProvider } from "./mapTerrain.ts";
 
@@ -8,7 +8,12 @@ interface TerrainTile {
   pixels: Float32Array;
   level: number;
 }
-const tiles = new Map<string, Promise<TerrainTile>>();
+
+const MAX_SOURCE_LEVEL = 14;
+const MAX_REQUESTS = 8;
+const MAX_CACHED_TILES = 64;
+const tiles = new Map<string, TerrainTile>();
+const pending = new Map<string, Promise<TerrainTile>>();
 let imageContext: CanvasRenderingContext2D | null = null;
 
 export function decodeTerrarium(rgba: Uint8ClampedArray): Float32Array {
@@ -26,62 +31,80 @@ export function decodeTerrarium(rgba: Uint8ClampedArray): Float32Array {
   return heights;
 }
 
-async function loadTile(
+async function downloadTile(key: string): Promise<ImageBitmap> {
+  const response = await fetch(awsTileUrl(key), {
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!response.ok) throw new Error(t("AWS 지형 타일 요청에 실패했습니다."));
+  const blob = await response.blob();
+  if (blob.size > 1024 * 1024)
+    throw new Error(t("AWS 지형 타일 크기 제한을 초과했습니다."));
+  return createImageBitmap(blob, { colorSpaceConversion: "none" });
+}
+
+function readTile(bitmap: ImageBitmap): Float32Array {
+  if (bitmap.width !== 256 || bitmap.height !== 256)
+    throw new RangeError(t("AWS 지형 타일을 읽을 수 없습니다."));
+  if (!imageContext) {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 256;
+    imageContext = canvas.getContext("2d", { willReadFrequently: true });
+  }
+  if (!imageContext)
+    throw new Error(t("고도 이미지 읽기를 시작할 수 없습니다."));
+  // Clear the shared canvas so transparent pixels cannot inherit old heights.
+  imageContext.clearRect(0, 0, 256, 256);
+  imageContext.drawImage(bitmap, 0, 0);
+  return decodeTerrarium(imageContext.getImageData(0, 0, 256, 256).data);
+}
+
+function loadTile(
   x: number,
   y: number,
   level: number,
-): Promise<TerrainTile> {
+  fallback = false,
+): Promise<TerrainTile> | undefined {
   const key = `${level}/${x}/${y}`;
   const cached = tiles.get(key);
-  if (cached) return cached;
-  const promise = (async () => {
-    const response = await fetch(
-      `https://elevation-tiles-prod.s3.amazonaws.com/terrarium/${key}.png`,
-      { signal: AbortSignal.timeout(15000) },
-    );
-    if (!response.ok) throw new Error(t("AWS 지형 타일 요청에 실패했습니다."));
-    const blob = await response.blob();
-    if (blob.size > 1024 * 1024)
-      throw new Error(t("AWS 지형 타일 크기 제한을 초과했습니다."));
-    const bitmap = await createImageBitmap(blob, {
-      colorSpaceConversion: "none",
-    });
-    try {
-      if (bitmap.width !== 256 || bitmap.height !== 256)
-        throw new RangeError(t("AWS 지형 타일을 읽을 수 없습니다."));
-      if (!imageContext) {
-        const canvas = document.createElement("canvas");
-        canvas.width = canvas.height = 256;
-        imageContext = canvas.getContext("2d", { willReadFrequently: true });
-      }
-      const context = imageContext;
-      if (!context)
-        throw new Error(t("고도 이미지 읽기를 시작할 수 없습니다."));
-      // Drawing and reading are synchronous; concurrent downloads share one context.
-      // Clear transparent pixels so a missing cell cannot retain the previous tile.
-      context.clearRect(0, 0, 256, 256);
-      context.drawImage(bitmap, 0, 0);
-      return {
-        pixels: decodeTerrarium(context.getImageData(0, 0, 256, 256).data),
-        level,
-      };
-    } catch (reason) {
-      // Reject corrupt heights; sample valid parent data at its actual resolution.
-      if (reason instanceof RangeError && level > 0)
-        return loadTile(Math.floor(x / 2), Math.floor(y / 2), level - 1);
-      throw reason;
-    } finally {
-      bitmap.close();
-    }
-  })();
-  tiles.set(key, promise);
-  if (tiles.size > 64) tiles.delete(tiles.keys().next().value ?? "");
-  try {
-    return await promise;
-  } catch (reason) {
-    if (tiles.get(key) === promise) tiles.delete(key);
-    throw reason;
+  if (cached) {
+    tiles.delete(key);
+    tiles.set(key, cached);
+    return Promise.resolve(cached);
   }
+  const existing = pending.get(key);
+  if (existing) return existing;
+  // Let Cesium reprioritize deferred work on its next traversal. A corrupt
+  // tile's parent takes over the finished download's slot.
+  if (!fallback && pending.size >= MAX_REQUESTS) return undefined;
+  const promise = downloadTile(key)
+    .then((bitmap) => {
+      try {
+        return { pixels: readTile(bitmap), level };
+      } catch (reason) {
+        // Reject corrupt heights; sample valid parent data at its actual resolution.
+        if (reason instanceof RangeError && level > 0) {
+          const parent = loadTile(
+            Math.floor(x / 2),
+            Math.floor(y / 2),
+            level - 1,
+            true,
+          );
+          if (parent) return parent;
+        }
+        throw reason;
+      } finally {
+        bitmap.close();
+      }
+    })
+    .then((tile) => {
+      tiles.set(key, tile);
+      if (tiles.size > MAX_CACHED_TILES)
+        tiles.delete(tiles.keys().next().value ?? "");
+      return tile;
+    })
+    .finally(() => pending.delete(key));
+  pending.set(key, promise);
+  return promise;
 }
 
 export function awsHeightmap(
@@ -91,7 +114,7 @@ export function awsHeightmap(
   pixels: Float32Array | null,
   grid: TerrainGrid | null | undefined,
   offset: number,
-  sourceLevel = Math.min(level, 14),
+  sourceLevel = Math.min(level, MAX_SOURCE_LEVEL),
   floor = -Infinity,
 ): Float32Array {
   const heights = new Float32Array(65 * 65);
@@ -175,7 +198,7 @@ export function awsTerrainProvider(
       ),
       true,
     ),
-    callback: async (x, y, level) => {
+    callback: (x, y, level) => {
       const bounds = tilingScheme.tileXYToRectangle(x, y, level);
       if (
         grid &&
@@ -185,27 +208,32 @@ export function awsTerrainProvider(
         Cesium.Math.toDegrees(bounds.north) <= grid.north
       )
         return awsHeightmap(x, y, level, null, grid, offset);
-      const scale = 2 ** Math.max(0, level - 14);
-      let tile: TerrainTile | null = null;
-      try {
-        tile = await loadTile(
-          Math.floor(x / scale),
-          Math.floor(y / scale),
-          Math.min(level, 14),
-        );
-        if (tile.level < Math.min(level, 14)) onFallback?.();
-      } catch (reason) {
-        onError(reason);
-      }
-      return awsHeightmap(
-        x,
-        y,
-        level,
-        tile?.pixels ?? null,
-        grid,
-        offset,
-        tile?.level,
-        floor,
+      const sourceLevel = Math.min(level, MAX_SOURCE_LEVEL);
+      const scale = 2 ** (level - sourceLevel);
+      const tile = loadTile(
+        Math.floor(x / scale),
+        Math.floor(y / scale),
+        sourceLevel,
+      );
+      // undefined must reach Cesium synchronously, never via an async callback.
+      return tile?.then(
+        (source) => {
+          if (source.level < sourceLevel) onFallback?.();
+          return awsHeightmap(
+            x,
+            y,
+            level,
+            source.pixels,
+            grid,
+            offset,
+            source.level,
+            floor,
+          );
+        },
+        (reason: unknown) => {
+          onError(reason);
+          return awsHeightmap(x, y, level, null, grid, offset);
+        },
       );
     },
   });
