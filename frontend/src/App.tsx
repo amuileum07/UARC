@@ -1,15 +1,12 @@
 import { languageNames, setLanguage, t, useLanguage } from "./lib/i18n";
 import type { Language } from "./lib/i18n";
-import {
-  lazy,
-  Suspense,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { DockviewReact, themeLight } from "dockview-react";
-import type { DockviewApi, DockviewReadyEvent } from "dockview-react";
+import type {
+  DockviewApi,
+  DockviewReadyEvent,
+  IDockviewPanelProps,
+} from "dockview-react";
 import type { FunctionComponent } from "react";
 import { desktopApi } from "./lib/bridge";
 import type { RocketDesign } from "./lib/types";
@@ -26,22 +23,7 @@ import {
 import { Explorer, Properties } from "./features/rocket/Editor";
 import { RocketView } from "./features/rocket/RocketView";
 import { EnvironmentEditor } from "./features/environment/Environment";
-const TerrainMap = lazy(() =>
-  import("./features/environment/TerrainMap").then((module) => ({
-    default: module.TerrainMap,
-  })),
-);
-function MapPanel() {
-  // Map labels live in the Cesium scene; rebuild it in the new language.
-  const language = useLanguage();
-  return (
-    <Suspense
-      fallback={<p className="empty">{t("지도 엔진을 불러오는 중…")}</p>}
-    >
-      <TerrainMap key={language} />
-    </Suspense>
-  );
-}
+import { MapPanel } from "./features/environment/MapPanel";
 import { Jobs, Results } from "./features/results/Results";
 import { Alerts } from "./components/Alerts";
 import { DesignJson } from "./components/DesignJson";
@@ -56,7 +38,7 @@ function localized(Panel: FunctionComponent): FunctionComponent {
   };
 }
 
-const panels: Record<PanelId, FunctionComponent> = {
+const panels: Record<PanelId, FunctionComponent<IDockviewPanelProps>> = {
   explorer: localized(Explorer),
   properties: localized(Properties),
   rocket: localized(RocketView),

@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as Cesium from "cesium";
 import {
+  awsTileUrl,
+  streamsAwsTerrain,
   terrainHeight,
   terrainTile,
   defaultTerrainRequest,
@@ -104,6 +106,26 @@ test("terrain camera bounds include interior height extrema without wire generat
       0,
     ),
     null,
+  );
+});
+
+test("the map loader and provider use the active terrain's source and the same global URL", async (t) => {
+  assert.equal(streamsAwsTerrain(null, "aws"), true);
+  assert.equal(streamsAwsTerrain(undefined, "local"), false);
+  assert.equal(streamsAwsTerrain({ ...grid, provider: "aws" }, "local"), true);
+  for (const provider of ["local", "unknown", "opentopography", undefined]) {
+    assert.equal(streamsAwsTerrain({ ...grid, provider }, "aws"), false);
+  }
+  const pixels = solidTile(20);
+  const images = terrainImages(t, () => pixels);
+  const { awsTerrainProvider: freshProvider } = await import(
+    "../features/environment/awsTerrain.ts?root-url"
+  );
+  await freshProvider(null, 0, assert.fail).requestTileGeometry(0, 0, 0);
+  assert.deepEqual(images.requests, ["0/0/0"]);
+  assert.equal(
+    globalThis.fetch.mock.calls[0].arguments[0],
+    awsTileUrl("0/0/0"),
   );
 });
 

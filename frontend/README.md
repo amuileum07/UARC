@@ -340,8 +340,13 @@ by default; **고도 격자** toggles them. The outline marks calculation covera
 show coordinates, sources, height references and controls. The expanded area is
 height-limited and scrollable. Loading and actionable errors remain visible.
 For AWS, surrounding Terrarium elevation tiles stream into a 65×65 Web Mercator
-heightmap. Both heightmap providers advertise display tile availability up front,
-so Cesium can select visible detail without fetching every intermediate level.
+heightmap. When the AWS map becomes visible, the panel preloads the single
+level-zero tile in parallel with Cesium initialization or the first frame
+of an already mounted tab. The provider uses the same URL and CORS mode so
+the browser can reuse the response. Hidden tabs and local grids skip the
+preload. Both heightmap providers advertise display tile availability up
+front so Cesium can select visible detail without fetching every intermediate
+level.
 In streamed 3D views, Cesium can select up to 50 pending descendants per subtree
 before preferring a coarser tile. The provider runs up to eight distinct source
 downloads at a time. Overlapping requests share one download, and Cesium

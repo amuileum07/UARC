@@ -1,6 +1,17 @@
 import { t } from "./i18n.ts";
 import type { EnvironmentConfig, TerrainGrid, TerrainRequest } from "./types";
 
+export function streamsAwsTerrain(
+  grid: TerrainGrid | null | undefined,
+  source: NonNullable<TerrainRequest["provider"]>,
+) {
+  return grid ? grid.provider === "aws" : source === "aws";
+}
+
+export function awsTileUrl(key: string) {
+  return `https://elevation-tiles-prod.s3.amazonaws.com/terrarium/${key}.png`;
+}
+
 export const terrainReferences = {
   unknown: "미지정 · 검증 불가",
   EGM96: "EGM96 정표고",

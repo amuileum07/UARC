@@ -6,6 +6,7 @@ import { flightCoordinates, flightPath } from "../../lib/geography";
 import { bracket } from "../../lib/replay";
 import type { Frame, Replay } from "../../lib/replay";
 import { detachedStageCount, sampleMultistageAt } from "../../lib/staging";
+import { streamsAwsTerrain } from "../../lib/terrain";
 import { createFlightModel } from "./flightModel";
 import type { FlightView } from "./mapTerrain";
 import type {
@@ -89,8 +90,7 @@ export function useCesiumMap({
 
   const env = result?.design.environment || environment;
   const grid = env.terrain;
-  const streamAWS =
-    grid?.provider === "aws" || (!grid && terrainSource === "aws");
+  const streamAWS = streamsAwsTerrain(grid, terrainSource);
   const hasTerrain = !!grid || streamAWS;
   const terrainOffset =
     grid && grid.reference !== "ellipsoid" ? (env.geoid_undulation_m ?? 0) : 0;

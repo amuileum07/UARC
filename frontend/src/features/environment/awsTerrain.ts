@@ -1,6 +1,6 @@
 import { t } from "../../lib/i18n.ts";
 import * as Cesium from "cesium";
-import { terrainHeight } from "../../lib/terrain.ts";
+import { awsTileUrl, terrainHeight } from "../../lib/terrain.ts";
 import type { TerrainGrid } from "../../lib/types";
 import { heightmapProvider } from "./mapTerrain.ts";
 
@@ -32,10 +32,9 @@ export function decodeTerrarium(rgba: Uint8ClampedArray): Float32Array {
 }
 
 async function downloadTile(key: string): Promise<ImageBitmap> {
-  const response = await fetch(
-    `https://elevation-tiles-prod.s3.amazonaws.com/terrarium/${key}.png`,
-    { signal: AbortSignal.timeout(15000) },
-  );
+  const response = await fetch(awsTileUrl(key), {
+    signal: AbortSignal.timeout(15000),
+  });
   if (!response.ok) throw new Error(t("AWS 지형 타일 요청에 실패했습니다."));
   const blob = await response.blob();
   if (blob.size > 1024 * 1024)
