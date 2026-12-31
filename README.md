@@ -11,9 +11,9 @@ It combines a dockable design workspace with RocketPy flight calculations,
 
 ![UARC in use: rotating the rocket in 3D, splitting it into two stages with an ejection charge and a shock cord, opening the UNIST launch site, running the simulation, replaying the flight with the cord tension and event list, then showing the separation results and the landing spread of each stage](./.github/media/uarc-demo.webp)
 
-_Recorded in UARC 0.12.0 with the built-in example rocket and a windless standard
+_Recorded in UARC 0.12.2 with the built-in example rocket and a windless standard
 atmosphere. The charge separates the rocket at apogee and both stages come down on
-one parachute. The landing spread comes from 20 varied flights; the wait for them is
+one parachute. The landing spread comes from 60 varied flights; the wait for them is
 cut. The flight is replayed at 2× speed._
 
 The version badge follows the latest published **uarc-simulator** release on
