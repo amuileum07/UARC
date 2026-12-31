@@ -29,12 +29,15 @@ from app.storage import TERMINAL_STATES, RunStore, read_json
 _SPAWN_LOCK = Lock()
 _THREAD_LIMITS = ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS")
 _LOGGER = logging.getLogger(__name__)
+# The time limit is meant for one flight and grows with repeated flights.
+_FLIGHTS_PER_LIMIT = 20
 
 
 @dataclass
 class _Running:
     process: multiprocessing.Process
     started: float
+    timeout: float
     stage: str = "starting"
     stop_state: str | None = None
     stop_error: str | None = None
@@ -76,6 +79,7 @@ class JobManager:
         self._context = multiprocessing.get_context("spawn")
         self._condition = Condition()
         self._pending: deque[str] = deque()
+        self._timeouts: dict[str, float] = {}
         self._running: dict[str, _Running] = {}
         self._closing = False
         self._closed = False
@@ -128,6 +132,9 @@ class JobManager:
         with self._condition:
             self._check_capacity()
             run_id = self._store.create(config, design=design, report=report)
+            batch = config.flight.monte_carlo
+            flights = batch.samples if batch is not None else 0
+            self._timeouts[run_id] = self._timeout * (1 + flights / _FLIGHTS_PER_LIMIT)
             self._pending.append(run_id)
             _LOGGER.info("Run queued run_id=%s", run_id)
             self._condition.notify_all()
@@ -220,6 +227,7 @@ class JobManager:
                 return record
             if run_id in self._pending:
                 self._pending.remove(run_id)
+                self._timeouts.pop(run_id)
                 self._store.update(run_id, "cancelled")
             else:
                 running = self._running[run_id]
@@ -251,7 +259,9 @@ class JobManager:
                             os.environ.pop(name, None)
                         else:
                             os.environ[name] = value
-            self._running[run_id] = _Running(process, monotonic())
+            self._running[run_id] = _Running(
+                process, monotonic(), self._timeouts.pop(run_id)
+            )
             self._store.update(run_id, "running", stage="starting", pid=process.pid)
             _LOGGER.info("Worker started run_id=%s pid=%s", run_id, process.pid)
         except Exception as error:
@@ -269,16 +279,21 @@ class JobManager:
             )
 
     @staticmethod
-    def _rss_bytes(pid: int) -> int:
+    def _rss_bytes(pid: int) -> list[int]:
+        """Resident memory of a worker and of its helper processes."""
         if sys.platform != "linux":
-            return 0
+            return []
+        sizes = []
         try:
             for line in Path(f"/proc/{pid}/status").read_text().splitlines():
                 if line.startswith("VmRSS:"):
-                    return int(line.split()[1]) * 1024
+                    sizes.append(int(line.split()[1]) * 1024)
+            for children in Path(f"/proc/{pid}/task").glob("*/children"):
+                for child in children.read_text().split():
+                    sizes += JobManager._rss_bytes(int(child))
         except (FileNotFoundError, ProcessLookupError):
             pass
-        return 0
+        return sizes
 
     def _tick(self) -> None:
         now = monotonic()
@@ -324,12 +339,15 @@ class JobManager:
                 del self._running[run_id]
                 continue
             rss = self._rss_bytes(process.pid)
-            running.peak_rss_bytes = max(running.peak_rss_bytes, rss)
+            running.peak_rss_bytes = max(running.peak_rss_bytes, sum(rss))
             if running.stop_state is None:
-                if now - running.started >= self._timeout:
+                if now - running.started >= running.timeout:
                     running.stop_state = "timed_out"
                     running.stop_error = "Worker exceeded the wall-clock time limit."
-                elif self._memory_limit is not None and rss > self._memory_limit:
+                elif (
+                    self._memory_limit is not None
+                    and max(rss, default=0) > self._memory_limit
+                ):
                     running.stop_state = "failed"
                     running.stop_error = "Worker exceeded the RSS memory limit."
             if running.stop_state is not None:

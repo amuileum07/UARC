@@ -327,12 +327,18 @@ handle conversion; Java and RocketSerializer are not runtime requirements.
 limits of one worker, eight additional pending slots, and 300 wall-clock seconds
 per worker. Startup, weather loading, solving, and saving count toward that
 deadline; queued time does not. A full queue rejects new submissions before
-creating a run. Public bridge calls are synchronized independently of numerical
+creating a run. A Monte Carlo batch gets the limit once more for every 20 flights, so
+60 flights may take 1200 seconds. Public bridge calls are synchronized independently of numerical
 execution. Native BLAS/OpenMP thread limits are set to one for spawned workers.
+
+When a batch would take more than about 15 more seconds, its worker starts up to four
+helper processes (`simulation/trial_pool.py`): at most half of the processors, and one
+per 400 MiB of available memory. The report is the same for any number of helpers.
+They end with their worker.
 
 GUI options are `--workers`, `--queue-size`, `--job-timeout`, `--data-dir`, and
 `--memory-limit-mb`. The headless command accepts the last three options. On
-Linux, each worker defaults to a 1024 MiB RSS limit, monitored through `/proc`
+Linux, each worker and each helper defaults to a 1024 MiB RSS limit, monitored through `/proc`
 approximately every 100 ms; `--memory-limit-mb 0` disables it. Sampling can
 overshoot the limit and is not an OS-enforced memory sandbox. Other platforms
 currently have no RSS monitor. Account for worker count, GUI memory, and OS

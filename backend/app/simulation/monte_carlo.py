@@ -1,7 +1,9 @@
 """Seeded dispersion analysis inside one supervised UARC run."""
 
 from collections.abc import Callable, Iterator, Sequence
+from functools import partial
 from math import ceil, exp, hypot, log1p, sqrt
+from time import perf_counter
 
 import numpy as np
 
@@ -23,6 +25,9 @@ from app.simulation.engine import (
     summarize_flight,
 )
 from app.simulation.ignition import unopened_parachutes
+
+# Starting helper processes takes a few seconds.
+PARALLEL_SECONDS = 15
 
 
 def _factor(std_pct: float, normal: float) -> float:
@@ -194,17 +199,51 @@ def _run_trial(config: SimulationConfig, draw: MonteCarloDraw) -> MonteCarloTria
     )
 
 
+def _checked_trial(config: SimulationConfig, draw: MonteCarloDraw) -> MonteCarloTrial:
+    try:
+        return _run_trial(config, draw)
+    except (ArithmeticError, RuntimeError, ValueError) as error:
+        raise RuntimeError(f"Monte Carlo trial {draw.trial}: {error}") from error
+
+
+def _solve_together(
+    config: SimulationConfig,
+    draws: list[MonteCarloDraw],
+    helpers: int,
+    progress: Callable[[int, int], None],
+) -> list[MonteCarloTrial]:
+    from app.simulation.trial_pool import solve_in_helpers
+
+    total = draws[-1].trial
+    progress(draws[0].trial, total)
+    found = {}
+    for index, trial in solve_in_helpers(
+        partial(_checked_trial, config), draws, helpers
+    ):
+        found[index] = trial
+        progress(min(draws[0].trial + len(found), total), total)
+    return [found[index] for index in range(len(draws))]
+
+
 def run_monte_carlo(
-    config: SimulationConfig, *, progress: Callable[[int, int], None]
+    config: SimulationConfig,
+    *,
+    progress: Callable[[int, int], None],
+    helpers: Callable[[int], int] | None = None,
 ) -> MonteCarloReport:
-    """Solve independent RocketPy flights using the frozen site and hardware."""
+    """Solve independent RocketPy flights using the frozen site and hardware.
+
+    ``progress`` receives the flight being solved, or the next one to finish when
+    ``helpers`` allows several processes. Every flight has its own seeds, so the
+    report does not depend on the number of processes.
+    """
     settings = config.flight.monte_carlo
     if settings is None:
         raise ValueError("Missing Monte Carlo settings.")
     # Sensors record the nominal flight only. Do not keep trial trajectories.
     flight = config.flight.model_copy(update={"sensors": None, "record": None})
     base = config.model_copy(update={"flight": flight})
-    trials = []
+    trials: list[MonteCarloTrial] = []
     unopened: list[list[int]] = [[] for _ in range(settings.samples)]
     if flight.ignition is not None:
         unopened = unopened_parachutes(
@@ -213,21 +252,30 @@ def run_monte_carlo(
             samples=settings.samples,
             parachutes=len(config.rocket.parachutes),
         )
-    state = np.random.get_state()
-    try:
-        for draw in sample_inputs(
+    draws = list(
+        sample_inputs(
             settings,
             parachutes=len(config.rocket.parachutes),
             separations=max(0, len(config.stages) - 1),
-        ):
+        )
+    )
+    for draw, closed in zip(draws, unopened, strict=True):
+        draw.unopened_parachutes = closed
+    elapsed = 0.0
+    state = np.random.get_state()
+    try:
+        for draw in draws:
+            left = len(draws) - len(trials)
+            # The first flight shows whether starting other processes pays off.
+            if helpers and len(trials) == 1 and left * elapsed > PARALLEL_SECONDS:
+                count = helpers(left)
+                if count > 1:
+                    trials += _solve_together(base, draws[1:], count, progress)
+                    break
             progress(draw.trial, settings.samples)
-            draw.unopened_parachutes = unopened[draw.trial - 1]
-            try:
-                trials.append(_run_trial(base, draw))
-            except (ArithmeticError, RuntimeError, ValueError) as error:
-                raise RuntimeError(
-                    f"Monte Carlo trial {draw.trial}: {error}"
-                ) from error
+            started = perf_counter()
+            trials.append(_checked_trial(base, draw))
+            elapsed = perf_counter() - started
     finally:
         np.random.set_state(state)
     return summarize_trials(settings, trials, config.stages)

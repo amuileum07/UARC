@@ -176,11 +176,14 @@ def _solve(directory: Path) -> None:
             progress=lambda run: _write_stage(directory, f"Flight record {run}"),
         )
     if config.flight.monte_carlo is not None:
+        from app.simulation.trial_pool import helper_count
 
         def progress(trial: int, total: int) -> None:
             _write_stage(directory, f"Monte Carlo {trial}/{total}")
 
-        summary.monte_carlo = run_monte_carlo(config, progress=progress)
+        summary.monte_carlo = run_monte_carlo(
+            config, progress=progress, helpers=helper_count
+        )
     _write_stage(directory, "saving")
     save_result(
         directory,

@@ -29,6 +29,7 @@ from app.schemas import (
     HybridMotorConfig,
     LiquidMotorConfig,
     MassBasedTankConfig,
+    MonteCarloConfig,
     NoseConeConfig,
     RocketConfig,
     SimulationConfig,
@@ -448,6 +449,19 @@ class JobManagerTests(unittest.TestCase):
         record = wait_for(manager, run_id)
         self.assertEqual(record["state"], "timed_out", record)
         self.assertIn("wall-clock", record["error"])
+
+    def test_time_limit_grows_with_repeated_flights(self):
+        manager = self.manager(timeout_seconds=100)
+        for samples, expected in ((None, 100), (20, 200), (60, 400)):
+            config = simulation_config(dense=True)
+            if samples is not None:
+                config.flight.monte_carlo = MonteCarloConfig(samples=samples)
+            run_id = manager.submit(config)["run_id"]
+            with self.subTest(samples=samples):
+                wait_for(manager, run_id, {"running"})
+                self.assertEqual(manager._running[run_id].timeout, expected)
+            manager.cancel(run_id)
+            wait_for(manager, run_id)
 
     @unittest.skipUnless(sys.platform == "linux", "Linux /proc RSS monitor")
     def test_memory_limit(self):

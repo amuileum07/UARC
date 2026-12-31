@@ -252,8 +252,10 @@ different coverage. A track without inferred touchdown gets no coverage label.
   full telemetry only for the nominal flight.
 - A single job covers the nominal flight and the whole batch. Cancellation,
   a solver error or the worker deadline stops the job before publication.
-  The default deadline is 300 wall-clock seconds. Reduce the trial count or
-  raise `--job-timeout` for longer batches.
+  The default deadline is 300 wall-clock seconds for the nominal flight and 300 more
+  for every 20 trials. Raise `--job-timeout` if a slow computer needs more.
+- Long batches run up to four trials at the same time, depending on the processors and
+  the available memory. The results do not depend on that number.
 
 ## Sensor replay
 
