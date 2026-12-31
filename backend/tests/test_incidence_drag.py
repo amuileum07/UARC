@@ -12,7 +12,7 @@ from test_compressible_drag import compressible_payload
 from test_design import compile_payload, design_payload
 
 from app.aerodynamics import drag_coefficients
-from app.incidence_drag import axial_drag_factor
+from app.incidence_drag import axial_drag_factor, axial_flow_direction
 from app.schemas import SimulationConfig
 from app.simulation.engine import build_simulation, run_simulation
 
@@ -55,6 +55,53 @@ class IncidenceDragTests(unittest.TestCase):
                     axial_drag_factor(math.atan2(vy, vz), math.atan2(vx, vz)),
                     math.copysign(single, vz),
                 )
+
+    def test_drag_and_lift_oppose_motion_in_either_direction(self):
+        """A tail-first rocket is slowed exactly like a nose-first one, never sped up."""
+        for mode in ("off", "niskanen_v1"):
+            for increments in (
+                [],
+                [
+                    {
+                        "filename": "camera.csv",
+                        "sha256": "a" * 64,
+                        "reference_area_m2": 0.001,
+                        "mach_delta_cd": [[0, 0.5], [1, 0.5]],
+                    }
+                ],
+            ):
+                payload = design_payload()
+                payload["angle_of_attack_drag"] = mode
+                payload["component_drag"] = increments
+                config, _ = compile_payload(payload)
+                rocket, env = build_simulation(config)
+                flight = run_simulation(
+                    rocket, env, config.flight.model_copy(update={"max_time": 0.1})
+                )
+
+                def load(degrees, flight=flight, env=env):
+                    half = math.radians(degrees) / 2
+                    state = [0, 0, 500, 0, 0, 60, math.cos(half), math.sin(half)]
+                    rates = flight.u_dot_generalized(50, [*state, 0, 0, 0, 0, 0])
+                    return rates[5] + env.gravity.get_value_opt(500), math.hypot(
+                        rates[3], rates[4]
+                    )
+
+                with self.subTest(mode=mode, increments=bool(increments)):
+                    for degrees in (0, 5, 30, 60, 89):
+                        ahead, side = load(degrees)
+                        back, back_side = load(180 - degrees)
+                        self.assertLess(ahead, 0)
+                        self.assertAlmostEqual(back, ahead, delta=2e-2 * abs(ahead))
+                        self.assertAlmostEqual(
+                            back_side, side, delta=0.05 + 0.02 * side
+                        )
+
+    def test_uncorrected_drag_keeps_its_size_up_to_80_degrees(self):
+        for degrees in (0, 45, 79.9):
+            self.assertEqual(axial_flow_direction(math.radians(degrees), 0), 1)
+            self.assertEqual(axial_flow_direction(0, math.radians(180 - degrees)), -1)
+        self.assertEqual(axial_flow_direction(math.pi / 2, 0), 0)
 
     def test_zero_incidence_preserves_both_automatic_models_and_thrust_phases(self):
         for payload, machs in (

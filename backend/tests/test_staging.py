@@ -9,6 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 from pydantic import ValidationError
@@ -26,6 +27,7 @@ from app.schemas import (
     SimulationConfig,
     StageTetherConfig,
 )
+from app.simulation import multistage
 from app.simulation.engine import (
     build_simulation,
     run_simulation,
@@ -735,6 +737,64 @@ class MultiStagePhysicsTests(unittest.TestCase):
         tether.is_taut = True
         cord.damping_ratio, cord.breaking_tension_n = 2.0, 50.0
         check("rupture", 0.0, 0.01, short)
+
+    def test_separation_keeps_the_measured_mass_center_and_inertia(self):
+        """Stages of a weighed rocket add up to the stack at any time, for 2 or 3 stages."""
+
+        def about_origin(rocket, clock):
+            mass = float(rocket.total_mass.get_value_opt(clock))
+            center = float(rocket.center_of_mass.get_value_opt(clock))
+            dry = float(rocket.center_of_dry_mass_position)
+            tensor = rocket.get_inertia_tensor_at_time(clock)
+            own = tensor[0][0] - mass * (center - dry) ** 2
+            return np.array([mass, mass * center, own + mass * center**2, tensor[2][2]])
+
+        make_helper = multistage._make_helper
+        for overrides in (
+            {},
+            {"mass": 2.0},
+            {"mass": 2.0, "center_of_mass": 0.75, "inertia": [0.25, 0.25, 0.003]},
+        ):
+            for stages in (2, 3):
+                payload = two_stage_design_payload()
+                payload["overrides"] = overrides
+                if stages == 3:
+                    payload["stages"][1]["separation"] = {"trigger": "burnout"}
+                    payload["stages"].append({"id": "stage_3", "name": "3단"})
+                    for part in payload["components"][4:]:
+                        part["stage_id"] = "stage_3"
+                config = compile_payload(payload)[0]
+                bodies = []
+
+                def record(rocket, *args, bodies=bodies):
+                    bodies.append(rocket)
+                    return make_helper(rocket, *args)
+
+                with patch.object(multistage, "_make_helper", record):
+                    summary = run_multistage_simulation(config).summary
+                time = summary["stages"][0]["separation_time_s"]
+                stack, lower, upper = bodies[:3]
+                np.testing.assert_allclose(
+                    about_origin(lower, time) + about_origin(upper, -1.0),
+                    about_origin(stack, time),
+                    rtol=1e-9,
+                )
+                if stages == 3:
+                    middle, top = bodies[3:5]
+                    np.testing.assert_allclose(
+                        about_origin(middle, 5.0) + about_origin(top, -1.0),
+                        about_origin(upper, 5.0),
+                        rtol=1e-9,
+                    )
+
+    def test_measured_inertia_that_cannot_be_split_is_reported(self):
+        payload = two_stage_design_payload()
+        payload["overrides"] = {"inertia": [0.01, 0.01, 0.003]}
+        config, report = compile_payload(payload)
+        self.assertTrue(any("too small for stages" in n for n in report["notes"]))
+        self.assertAlmostEqual(
+            sum(stage.rocket.mass for stage in config.stages), config.rocket.mass
+        )
 
     def test_schema_rejects_invalid_multistage_and_tether_configurations(self):
         """Strict validation rejects impossible tether slack, missing stage assignments, and invalid triggers."""

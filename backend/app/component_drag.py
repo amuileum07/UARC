@@ -3,6 +3,7 @@
 from bisect import bisect_right
 from math import isfinite, pi
 
+from app.incidence_drag import axial_flow_direction
 from app.schemas.aerodynamics import ComponentDrag
 
 
@@ -37,4 +38,4 @@ class IncrementModel:
         return total
 
     def __call__(self, alpha, beta, mach, reynolds, pitch_rate, yaw_rate, roll_rate):
-        return self.at(mach)
+        return self.at(mach) * axial_flow_direction(alpha, beta)

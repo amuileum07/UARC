@@ -26,6 +26,7 @@ from app.schemas import (
     TailConfig,
     TrapezoidalFinsConfig,
 )
+from app.schemas.common import _inertia
 
 
 @cache
@@ -473,6 +474,52 @@ def _combine_mass_properties(components: list[dict]) -> dict:
     }
 
 
+def _match_measured_assembly(
+    components: list[dict],
+    stages: list[list[int]],
+    *,
+    mass: float,
+    center: float,
+    inertia: np.ndarray,
+) -> tuple[list[dict], bool]:
+    """Share measured whole-rocket values among stages so separation keeps the total.
+
+    Every component gains the same mass fraction and moves by the same distance along
+    the axis. The rest of a measured inertia scales each stage about its own center.
+    Returns one property set per stage and whether the measured inertia fits them.
+    """
+    whole = _combine_mass_properties(components)
+    scale = mass / whole["mass_kg"]
+    shift = center - whole["center_of_mass_m"]
+    shared = []
+    for indices in stages:
+        part = _combine_mass_properties([components[i] for i in indices])
+        shared.append(
+            {
+                "mass_kg": part["mass_kg"] * scale,
+                "center_of_mass_m": part["center_of_mass_m"] + shift,
+                "center_of_mass_lateral_m": part["center_of_mass_lateral_m"],
+                "inertia_kg_m2": [value * scale for value in part["inertia_kg_m2"]],
+            }
+        )
+    own = np.sum([part["inertia_kg_m2"] for part in shared], axis=0)
+    missing = inertia - _combine_mass_properties(shared)["inertia_kg_m2"]
+    if np.allclose(missing, 0, atol=1e-12 + 1e-9 * float(np.max(inertia[:3]))):
+        return shared, True
+    diagonal = (own[:3] + missing[:3]) / own[:3]
+    fitted = []
+    for part in shared:
+        old = np.array(part["inertia_kg_m2"])
+        tensor = np.concatenate(
+            [old[:3] * diagonal, old[3:] + missing[3:] * part["mass_kg"] / mass]
+        )
+        try:
+            fitted.append({**part, "inertia_kg_m2": list(_inertia(tuple(tensor)))})
+        except ValueError:
+            return shared, False
+    return fitted, True
+
+
 def _parachutes_for(parts: list) -> list[ParachuteConfig]:
     return [
         ParachuteConfig(
@@ -603,6 +650,7 @@ def _compile_sub_rocket(
     part_reports: list[dict],
     part_radii: list[float],
     *,
+    sub_mass: dict,
     full_radius: float,
     motor,
     motor_position: float,
@@ -613,7 +661,6 @@ def _compile_sub_rocket(
     notes: list[str],
 ) -> tuple[RocketConfig, list]:
     sub_radius = max(part_radii)
-    sub_mass = _combine_mass_properties(part_reports)
     sub_auto_drag = None
     power_off = (
         power_off_override if power_off_override is not None else design.power_off_drag
@@ -709,16 +756,27 @@ def compile_design(design: RocketDesign) -> tuple[SimulationConfig, dict]:
 
                 drag_report = su2_report(design)
             if design.stages:
-                for idx, stage in enumerate(design.stages):
-                    indices = [
+                members = [
+                    [
                         i
                         for i, c in enumerate(design.components)
                         if c.stage_id == stage.id
                     ]
+                    for stage in design.stages
+                ]
+                stage_masses, inertia_fits = _match_measured_assembly(
+                    components, members, mass=mass, center=center, inertia=inertia
+                )
+                if not inertia_fits:
+                    stage_notes.append(
+                        "The measured inertia is too small for stages this far apart; separated stages keep their computed inertia."
+                    )
+                for idx, stage in enumerate(design.stages):
+                    indices = members[idx]
                     s_parts = [design.components[i] for i in indices]
                     s_props = [components[i] for i in indices]
                     s_radii = [radii[i] for i in indices]
-                    s_mass = _combine_mass_properties(s_props)
+                    s_mass = stage_masses[idx]
                     stage_reports.append(
                         {
                             "id": stage.id,
@@ -738,6 +796,7 @@ def compile_design(design: RocketDesign) -> tuple[SimulationConfig, dict]:
                         s_parts,
                         s_props,
                         s_radii,
+                        sub_mass=s_mass,
                         full_radius=max(radii),
                         motor=s_motor,
                         motor_position=s_motor_pos,
@@ -782,6 +841,7 @@ def compile_design(design: RocketDesign) -> tuple[SimulationConfig, dict]:
                         [design.components[i] for i in indices],
                         [components[i] for i in indices],
                         [radii[i] for i in indices],
+                        sub_mass=_combine_mass_properties(stage_masses[k:]),
                         full_radius=max(radii),
                         motor=k_stage.motor,
                         motor_position=k_stage.motor_position,
@@ -869,7 +929,7 @@ def compile_design(design: RocketDesign) -> tuple[SimulationConfig, dict]:
             *stage_notes,
             *(
                 [
-                    "Assembly mass overrides apply to the launch stack; separated stages use their own component properties."
+                    "Measured whole-rocket values are shared among the stages in proportion to their computed mass. Enter measured component masses for a known split."
                 ]
                 if design.stages
                 and any(

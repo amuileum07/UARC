@@ -109,17 +109,34 @@ class _HaackNoseCone(NoseCone):
         self.evaluate_nose_shape()
 
 
+def _limit_reverse_lift(surface: AeroSurface) -> AeroSurface:
+    """Measure incidence from the nearer end, so flow along the axis gives no lift.
+
+    RocketPy extends the small-angle slope to 180 degrees, where it would push a
+    rocket falling straight tail first sideways with its largest force.
+    """
+    lift = surface.cl
+
+    def folded(alpha, mach):
+        return lift.get_value_opt(min(alpha, np.pi - alpha), mach)
+
+    surface.cl = Function(folded, inputs=lift.get_inputs(), outputs=lift.get_outputs())
+    return surface
+
+
 def build_surface(config: SurfaceConfig) -> AeroSurface:
     if isinstance(config, NoseConeConfig) and config.kind == "haack":
-        return _HaackNoseCone(config)
+        return _limit_reverse_lift(_HaackNoseCone(config))
     surface_types = {
         "nose": NoseCone,
         "trapezoidal_fins": TrapezoidalFins,
         "elliptical_fins": EllipticalFins,
         "tail": Tail,
     }
-    return surface_types[config.surface_type](
-        **config.model_dump(exclude={"surface_type", "position", "haack_c"})
+    return _limit_reverse_lift(
+        surface_types[config.surface_type](
+            **config.model_dump(exclude={"surface_type", "position", "haack_c"})
+        )
     )
 
 
@@ -434,6 +451,9 @@ def build_rocket(
         # even a multidimensional CSV at zero angles to avoid double counting.
         rocket.power_off_drag_7d = _manual_cd0_drag(rocket.power_off_drag_7d)
         rocket.power_on_drag_7d = _manual_cd0_drag(rocket.power_on_drag_7d)
+    elif not correct_incidence:
+        rocket.power_off_drag_7d = _flow_directed_drag(rocket.power_off_drag_7d)
+        rocket.power_on_drag_7d = _flow_directed_drag(rocket.power_on_drag_7d)
     if config.component_drag:
         from app.component_drag import IncrementModel
 
@@ -457,6 +477,16 @@ def build_rocket(
     if config.rail_buttons is not None:
         rocket.set_rail_buttons(**config.rail_buttons.model_dump())
     return rocket
+
+
+def _flow_directed_drag(base: Function) -> Function:
+    from app.incidence_drag import axial_flow_direction
+
+    def directed(alpha, beta, mach, reynolds, pitch_rate, yaw_rate, roll_rate):
+        cd = base(alpha, beta, mach, reynolds, pitch_rate, yaw_rate, roll_rate)
+        return cd * axial_flow_direction(alpha, beta)
+
+    return Function(directed, inputs=base.get_inputs(), outputs=base.get_outputs())
 
 
 def _manual_cd0_drag(base: Function) -> Function:
