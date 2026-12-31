@@ -30,6 +30,7 @@ from .rocket import RocketConfig, SurfaceConfig
 from .staging import (
     CompiledStackConfig,
     CompiledStageConfig,
+    SeparationSummary,
     StageFlightSummary,
     TetherSummary,
 )
@@ -371,6 +372,9 @@ class FlightSummary(EngineConfig):
         default_factory=list, exclude_if=lambda v: not v
     )
     tethers: list[TetherSummary] = Field(
+        default_factory=list, exclude_if=lambda v: not v
+    )
+    separations: list[SeparationSummary] = Field(
         default_factory=list, exclude_if=lambda v: not v
     )
 

@@ -192,6 +192,10 @@ class MonteCarloConfig(Dispersion):
     independent_parachutes: bool = False
     wind_transition_m: Annotated[NonNegative, Field(le=80000)] = 0.0
     upper_wind_std_m_s: Annotated[NonNegative, Field(le=100)] = 0.0
+    # Spread of the separation impulse, or of the gas energy of an ejection charge.
+    separation_std_pct: Annotated[NonNegative, Field(le=100)] = Field(
+        default=0.0, exclude_if=lambda v: not v
+    )
     measurements: MeasurementEstimate | None = Field(
         default=None, exclude_if=lambda v: v is None
     )
@@ -221,6 +225,10 @@ class MonteCarloDraw(EngineConfig):
     extra_parachutes: list[Annotated[tuple[Positive, Number], Field(strict=False)]] = (
         Field(default_factory=list, exclude_if=lambda v: not v)
     )
+    # One multiplier per joint, from the lowest one.
+    separation_factors: list[Positive] = Field(
+        default_factory=list, exclude_if=lambda v: not v
+    )
 
 
 class MonteCarloTrial(MonteCarloDraw):
@@ -235,6 +243,10 @@ class MonteCarloTrial(MonteCarloDraw):
     stage_impacts_m: list[
         Annotated[tuple[Number, Number], Field(strict=False)] | None
     ] = Field(default_factory=list, exclude_if=lambda v: not v)
+    # Launch order, from 1, of stages whose joint above them failed to open.
+    failed_separations: list[Annotated[int, Field(ge=1)]] = Field(
+        default_factory=list, exclude_if=lambda v: not v
+    )
 
 
 class Distribution(EngineConfig):

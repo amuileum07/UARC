@@ -32,13 +32,14 @@ def _factor(std_pct: float, normal: float) -> float:
 
 
 def sample_inputs(
-    settings: MonteCarloConfig, *, parachutes: int = 0
+    settings: MonteCarloConfig, *, parachutes: int = 0, separations: int = 0
 ) -> Iterator[MonteCarloDraw]:
     rng = np.random.default_rng(settings.seed)
     # A separate stream keeps wind, mass and drag draws of existing seeds unchanged.
     extra = np.random.default_rng((settings.seed, 1))
     layers = np.random.default_rng((settings.seed, 2))
     canopies = np.random.default_rng((settings.seed, 3))
+    joints = np.random.default_rng((settings.seed, 4))
     for trial in range(1, settings.samples + 1):
         east, north, mass, drag = rng.standard_normal(4)
         thrust, tilt, side, canopy, delay = extra.standard_normal(5)
@@ -59,6 +60,12 @@ def sample_inputs(
             trial=trial,
             upper_wind_offset_m_s=upper,
             extra_parachutes=others,
+            separation_factors=[
+                _factor(settings.separation_std_pct, normal)
+                for normal in joints.standard_normal(separations)
+            ]
+            if settings.separation_std_pct
+            else [],
             recovery_seed=int(rng.integers(2**32)),
             wind_east_offset_m_s=float(east * settings.wind_east_std_m_s) + 0.0,
             wind_north_offset_m_s=float(north * settings.wind_north_std_m_s) + 0.0,
@@ -178,6 +185,12 @@ def _run_trial(config: SimulationConfig, draw: MonteCarloDraw) -> MonteCarloTria
             else None
             for stage in summary.get("stages") or ()
         ],
+        failed_separations=[
+            order
+            for order, stage in enumerate(config.stages, 1)
+            for joint in summary.get("separations") or ()
+            if joint["lower_stage_id"] == stage.id and not joint["separated"]
+        ],
     )
 
 
@@ -202,7 +215,11 @@ def run_monte_carlo(
         )
     state = np.random.get_state()
     try:
-        for draw in sample_inputs(settings, parachutes=len(config.rocket.parachutes)):
+        for draw in sample_inputs(
+            settings,
+            parachutes=len(config.rocket.parachutes),
+            separations=max(0, len(config.stages) - 1),
+        ):
             progress(draw.trial, settings.samples)
             draw.unopened_parachutes = unopened[draw.trial - 1]
             try:

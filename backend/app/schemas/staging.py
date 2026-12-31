@@ -72,6 +72,40 @@ class StageTetherConfig(EngineConfig):
         return self
 
 
+class EjectionChargeConfig(EngineConfig):
+    """Powder charge that shears the pins of a joint and pushes the stages apart."""
+
+    charge_mass_g: Annotated[Positive, Field(le=1000)] = Field(
+        default=0.5, description="Powder mass, g."
+    )
+    bay_diameter_m: Positive = Field(
+        description="Inside diameter of the closed bay, m."
+    )
+    bay_length_m: Positive = Field(
+        description="Free length of the bay the gas can fill, m."
+    )
+    stroke_m: Positive = Field(
+        description="Coupler length that must slide out before the gas escapes, m."
+    )
+    shear_pins: Annotated[int, Field(ge=0, le=64)] = 3
+    pin_strength_n: NonNegative = Field(
+        default=100.0, description="Single-shear strength of one pin, N."
+    )
+    friction_n: NonNegative = Field(
+        default=20.0, description="Sliding friction of the coupler, N."
+    )
+    vent_area_mm2: NonNegative = Field(
+        default=0.0, description="Total area of holes and gaps the gas leaks from, mm²."
+    )
+    burn_time_s: Annotated[Number, Field(ge=1e-4, le=1)] = Field(
+        default=0.005, description="Time the powder takes to burn, s."
+    )
+    gas_energy_j_kg: Annotated[Number, Field(ge=1e4, le=2e6)] = Field(
+        default=219000.0,
+        description="Gas constant times flame temperature of the powder, J/kg.",
+    )
+
+
 class SeparationConfig(EngineConfig):
     """Condition and impulse separating a lower stage from the upper stack."""
 
@@ -87,6 +121,16 @@ class SeparationConfig(EngineConfig):
     impulse_n_s: NonNegative = Field(
         default=0.0,
         description="Axial separation impulse applied equally and oppositely, N·s.",
+    )
+    charge: EjectionChargeConfig | None = Field(
+        default=None,
+        exclude_if=lambda v: v is None,
+        description="Ejection charge that replaces impulse_n_s when present.",
+    )
+    push_offset_m: NonNegative = Field(
+        default=0.0,
+        exclude_if=lambda v: not v,
+        description="Distance of the separation push from the body axis, m.",
     )
     tether: StageTetherConfig | None = Field(
         default=None, exclude_if=lambda v: v is None
@@ -207,6 +251,29 @@ class StageFlightSummary(EngineConfig):
     parachute_events: list[StageParachuteEvent] = Field(default_factory=list)
 
 
+class SeparationSummary(EngineConfig):
+    """What happened when one joint was commanded to open."""
+
+    lower_stage_id: StageId
+    upper_stage_id: StageId
+    name: str
+    method: Literal["impulse", "charge"]
+    separated: bool
+    time_s: Number
+    impulse_n_s: NonNegative
+    relative_speed_m_s: NonNegative
+    # Force already opening (+) or closing (-) the joint: air drag, thrust and spin.
+    pull_n: Number
+    peak_pressure_pa: NonNegative | None = None
+    margin: NonNegative | None = Field(
+        default=None,
+        description="Largest gas force on the closed joint over pins plus friction.",
+    )
+    stroke_time_s: NonNegative | None = None
+    # First time the stages are closer together again than when they were joined.
+    recontact_time_s: Number | None = None
+
+
 class TetherSummary(EngineConfig):
     """Peak loads, stretch, impulse, and rupture summary for one tether."""
 
@@ -255,6 +322,8 @@ class MultiStageTelemetry(EngineConfig):
 
 __all__ = [
     "CompiledStackConfig",
+    "EjectionChargeConfig",
+    "SeparationSummary",
     "CompiledStageConfig",
     "MultiStageTelemetry",
     "ParachuteConfig",

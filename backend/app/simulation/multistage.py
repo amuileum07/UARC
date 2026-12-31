@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from importlib.metadata import version
+from itertools import pairwise
 from math import acos, degrees, hypot, isfinite, pi, sqrt
 from types import SimpleNamespace
 from typing import Any, override
@@ -21,12 +22,14 @@ from app.schemas import (
     ParachuteConfig,
     RocketConfig,
     SeparationConfig,
+    SeparationSummary,
     SimulationConfig,
     StageFlightSummary,
     StageParachuteEvent,
     StageTetherConfig,
     TetherSummary,
 )
+from app.simulation.ejection import fire_charge
 from app.simulation.engine import (
     WEATHER_EXTENSION_M,
     _recovery_wind,
@@ -818,6 +821,7 @@ def run_multistage_simulation(
         *([None] * (n_stages - 1)),
     ]
     stage_ign_inhibited: list[bool] = [False] * n_stages
+    separations: list[SeparationSummary] = []
     stage_burn_ends: list[float | None] = [
         float(stage_motors[0].burn_out_time) if stage_motors[0] is not None else None,
         *([None] * (n_stages - 1)),
@@ -957,7 +961,8 @@ def run_multistage_simulation(
 
     def split_parent_into_children(
         parent: _ActiveBody, sep_time: float
-    ) -> tuple[_ActiveBody, _ActiveBody]:
+    ) -> tuple[_ActiveBody, _ActiveBody] | None:
+        """Open the lowest joint of a body, or return None if its charge is too weak."""
         parent_rocket, indices = parent.rocket, parent.stage_indices
         sep_cfg = parent.separation
         assert sep_cfg is not None
@@ -984,12 +989,81 @@ def run_multistage_simulation(
             sep_time=sep_time,
             parent=parent,
         )
-        if sep_cfg.impulse_n_s > 0:
-            axis_enu = _quat_to_matrix(u_parent[6:10])[:, 2]
-            m_low = low_body.mass_at(sep_time)
-            m_up = up_body.mass_at(sep_time)
-            low_body.state[3:6] -= (sep_cfg.impulse_n_s / m_low) * axis_enu
-            up_body.state[3:6] += (sep_cfg.impulse_n_s / m_up) * axis_enu
+        axis_enu = _quat_to_matrix(u_parent[6:10])[:, 2]
+        height = float(u_parent[2])
+        m_low = low_body.effective_inertia_mass(sep_time, height)
+        m_up = up_body.effective_inertia_mass(sep_time, height)
+        reduced = m_low * m_up / (m_low + m_up)
+        pull = reduced * float(
+            (
+                up_body.free_derivative(sep_time, up_body.state)[3:6]
+                - low_body.free_derivative(sep_time, low_body.state)[3:6]
+            )
+            @ axis_enu
+        )
+        factor = (
+            draw.separation_factors[low_idx]
+            if draw is not None and draw.separation_factors
+            else 1.0
+        )
+        report = {
+            "lower_stage_id": config.stages[low_idx].id,
+            "upper_stage_id": config.stages[up_indices[0]].id,
+            "name": f"{config.stages[low_idx].name} ↔ {config.stages[up_indices[0]].name}",
+            "time_s": sep_time,
+            "pull_n": pull,
+        }
+        if sep_cfg.charge is None:
+            impulse = sep_cfg.impulse_n_s * factor
+            report |= {"method": "impulse", "separated": True}
+        else:
+            outcome = fire_charge(
+                sep_cfg.charge,
+                ambient_pa=float(environment.pressure.get_value_opt(height)),
+                ambient_k=float(environment.temperature.get_value_opt(height)),
+                reduced_mass_kg=reduced,
+                pull_n=pull,
+                strength=factor,
+            )
+            impulse = reduced * outcome.relative_speed_m_s
+            report |= {
+                "method": "charge",
+                "separated": outcome.separated,
+                "peak_pressure_pa": outcome.peak_pressure_pa,
+                "margin": outcome.margin if isfinite(outcome.margin) else None,
+                "stroke_time_s": outcome.stroke_time_s,
+            }
+        separations.append(
+            SeparationSummary(
+                **report,
+                impulse_n_s=impulse,
+                relative_speed_m_s=impulse / reduced,
+            )
+        )
+        if not separations[-1].separated:
+            # The upper motor is ignited by the separation, so it stays unlit.
+            stage_ign_times[up_indices[0]] = None
+            stage_burn_ends[up_indices[0]] = None
+            stage_ign_inhibited[up_indices[0]] = False
+            return None
+        if impulse > 0:
+            # Equal and opposite pushes along one line, possibly beside the body axis.
+            station = float(up_rocket.center_of_dry_mass_position)
+            for body, sign in ((low_body, -1.0), (up_body, 1.0)):
+                rotation = _quat_to_matrix(body.state[6:10])
+                point = _body_point_from_cdm(body.rocket, station)
+                point[0] += sep_cfg.push_offset_m
+                change = np.zeros(13)
+                _apply_external_force(
+                    body,
+                    sep_time,
+                    body.state,
+                    change,
+                    sign * impulse * axis_enu,
+                    rotation,
+                    point,
+                )
+                body.state = _normalized_state(body.state + change)
         stage_sep_times[low_idx] = sep_time
         stage_sep_agl[low_idx] = float(u_low[2]) - float(environment.elevation)
         if sep_cfg.tether is not None:
@@ -1268,8 +1342,12 @@ def run_multistage_simulation(
         )
         if sep_idx is not None:
             parent_b = bodies[sep_idx]
-            child_low, child_up = split_parent_into_children(parent_b, t_now)
-            bodies[sep_idx : sep_idx + 1] = [child_low, child_up]
+            children = split_parent_into_children(parent_b, t_now)
+            if children is None:
+                parent_b.separation = None
+                parent_b.scheduled_separation_s = None
+                continue
+            bodies[sep_idx : sep_idx + 1] = children
             # A cord as long as the joined stages is taut from the first instant.
             for tether in active_tethers:
                 if tether.is_taut or tether.ruptured:
@@ -1524,6 +1602,11 @@ def run_multistage_simulation(
         stage_chute_events=stage_chute_events,
         stage_landed=stage_landed,
         tethers=active_tethers,
+        separations=separations,
+        offsets=[
+            float(np.linalg.norm(_cdm_offset_between(low, up)))
+            for low, up in pairwise(single_rockets)
+        ],
         rail_exit_speed_m_s=rail_exit_speed_m_s,
         rail_exit_time_s=rail_exit_time_s,
         primary_canopy_open_s=primary_canopy_open_s,
@@ -1863,6 +1946,30 @@ def _detect_earliest_step_event(
     return candidates[0]
 
 
+def _recontact_time(
+    lower: np.ndarray, upper: np.ndarray, start: float, joined: float
+) -> float | None:
+    """First time two parted stages are closer than when joined, or None.
+
+    Compares the distance of their tracked points, so side-by-side tumbling stages
+    also count: the result means the stages may touch, not that they collide.
+    """
+    end = min(lower[-1, 0], upper[-1, 0])
+    times = upper[(upper[:, 0] > start) & (upper[:, 0] < end), 0]
+    if not len(times):
+        return None
+    gap = np.linalg.norm(
+        [
+            np.interp(times, lower[:, 0], lower[:, i])
+            - np.interp(times, upper[:, 0], upper[:, i])
+            for i in (1, 2, 3)
+        ],
+        axis=0,
+    )
+    close = np.flatnonzero(gap < joined - 0.02)
+    return float(times[close[0]]) if len(close) else None
+
+
 def _finalize_multistage_result(
     *,
     config: SimulationConfig,
@@ -1877,6 +1984,8 @@ def _finalize_multistage_result(
     stage_chute_events: list[list[StageParachuteEvent]],
     stage_landed: list[bool],
     tethers: list[_ActiveTether],
+    separations: list[SeparationSummary],
+    offsets: list[float],
     rail_exit_speed_m_s: float | None,
     rail_exit_time_s: float | None,
     primary_canopy_open_s: float | None,
@@ -2014,6 +2123,17 @@ def _finalize_multistage_result(
                 ),
             )
         )
+
+    orders = {stage.id: index for index, stage in enumerate(config.stages)}
+    for joint in separations:
+        if joint.separated:
+            low = orders[joint.lower_stage_id]
+            joint.recontact_time_s = _recontact_time(
+                stage_tracks[low][2],
+                stage_tracks[low + 1][2],
+                joint.time_s,
+                offsets[low],
+            )
 
     tether_tracks: list[tuple[str, str, str, float, np.ndarray]] = []
     tether_summaries: list[TetherSummary] = []
@@ -2159,6 +2279,7 @@ def _finalize_multistage_result(
         ],
         "stages": [s.model_dump(mode="json") for s in stage_summaries],
         "tethers": [t.model_dump(mode="json") for t in tether_summaries],
+        "separations": [s.model_dump(mode="json") for s in separations],
     }
     for val in (
         summary_payload["max_altitude_asl_m"],

@@ -337,6 +337,8 @@ def write_csv_stream(
             row["unopened_parachutes"] = " ".join(
                 map(str, row.get("unopened_parachutes", []))
             )
+            for name in ("separation_factors", "failed_separations"):
+                row[name] = " ".join(map(str, row.get(name, [])))
             for order, point in enumerate(row.pop("stage_impacts_m", ()), 1):
                 for axis, value in zip("xy", point or ("", ""), strict=True):
                     row[f"stage_{order}_impact_{axis}_m"] = value
