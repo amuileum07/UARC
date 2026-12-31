@@ -272,6 +272,12 @@ the existing `runtime.json` and `error.json`. Successful runs keep the same log.
 Native C output is flushed at normal exit; termination/power loss can still lose
 library-buffered output. Each solver log is retained with its run and is not
 rotated. Diagnostics do not change solver tolerances or promote warnings to errors.
+On Windows, a WebView2 browser process can hang before it reports that it is ready or
+has failed. pywebview then waits without a limit behind an empty window. If no page
+data arrives within 20 seconds, UARC writes the thread stacks to `native.log`, ends its
+own WebView2 processes and creates the browser control again, once
+(`app/webview_recovery.py`). `uarc.log` records the restart and its result.
+
 The raw `native.log`/`solver.log` channels do not pass through the app log's
 credential formatter.
 

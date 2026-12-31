@@ -17,6 +17,7 @@ from app.desktop_runtime import (
 )
 from app.logging import application_logging
 from app.native_output import desktop_native_output
+from app.webview_recovery import restart_stalled_webview
 from app.windows_runtime import ensure_windows_runtime
 
 
@@ -126,6 +127,7 @@ def main() -> None:
                     height=800,
                 )
                 end_calls_on_close(window)
+                restart_stalled_webview(window)
                 window.events.initialized += encode_webview_url
                 window.events.loaded += restore_native_output
                 stop_history_events = attach_history_events(

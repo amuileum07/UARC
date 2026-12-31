@@ -207,6 +207,12 @@ def main() -> None:
             details = (root / "desktop.log").read_text(
                 encoding="utf-8", errors="replace"
             )
+            # Startup messages reach the console only after the page has loaded.
+            application = data / "uarc.log"
+            if application.is_file():
+                details += "\nuarc.log:\n" + application.read_text(
+                    encoding="utf-8", errors="replace"
+                )
             message = (
                 f"GUI verification failed at {stage}: {report}\n{details[-12000:]}"
             )
