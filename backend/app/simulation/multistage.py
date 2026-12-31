@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from typing import Any, override
 
 import numpy as np
-from rocketpy import Environment, Flight, Motor, Rocket
+from rocketpy import Environment, Motor, Rocket
 from rocketpy.mathutils.vector_matrix import Matrix, Vector
 from scipy.integrate import BDF, DOP853, LSODA, RK23, RK45, Radau
 from scipy.optimize import brentq
@@ -42,6 +42,7 @@ from app.simulation.engine import (
     run_simulation,
     sampled_canopies,
 )
+from app.simulation.flight_dynamics import CenteredFlight
 from app.terrain import GroundSurface, coordinates
 
 _SOLVERS = {
@@ -54,7 +55,7 @@ _SOLVERS = {
 }
 
 
-class _BodyDynamics(Flight):
+class _BodyDynamics(CenteredFlight):
     """Initialize RocketPy aerodynamic/mass derivative methods without integrating."""
 
     # RocketPy descends with the dry mass; an unlit or partly burned motor is heavier.

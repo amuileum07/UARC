@@ -21,7 +21,12 @@ from app.schemas import (
     StageTetherConfig,
 )
 from app.simulation import multistage
-from app.simulation.engine import build_environment, build_motor, build_rocket
+from app.simulation.engine import (
+    build_environment,
+    build_motor,
+    build_rocket,
+    build_surface,
+)
 
 G = 9.81
 
@@ -385,6 +390,73 @@ class TetherPhysicsTests(unittest.TestCase):
             force / mass + np.cross(spin, [0, 0, tracked - center]),
             rtol=1e-9,
         )
+
+    def test_fueled_rocket_obeys_rigid_body_motion_about_its_center_of_mass(self):
+        """Air loads, spin and gravity with propellant aboard against Euler's equations."""
+        config, _ = compile_payload(two_stage_design_payload())
+        stage = config.stages[1]
+        rocket = build_rocket(
+            build_motor(stage.motor),
+            stage.rocket,
+            surfaces=[(build_surface(s), s.position) for s in stage.surfaces],
+        )
+        air = build_environment(config.environment)
+        air.earth_rotation_vector = [0.0, 0.0, 0.0]
+        flight = multistage._make_helper(rocket, air, config)
+        density = air.density.get_value_opt(1000)
+        sound = air.speed_of_sound.get_value_opt(1000)
+        for clock, offset in ((-1.0, True), (50.0, False)):
+            for spin in ([0, 0, 0], [0.5, 3.0, 1.0]):
+                spin = np.array(spin, dtype=float)
+                half = math.radians(3) / 2
+                state = [0, 0, 1000, 0, 0, 60, math.cos(half), math.sin(half), 0, 0]
+                rotation = multistage._quat_to_matrix(np.array(state[6:10]))
+                moving = rotation.T @ np.array(state[3:6])
+                alpha, beta = (math.atan2(moving[i], moving[2]) for i in (1, 0))
+                force, moment = np.zeros(3), np.zeros(3)
+                force[2] = -(
+                    0.5
+                    * density
+                    * 60**2
+                    * rocket.area
+                    * rocket.power_off_drag_7d(alpha, beta, 60 / sound, 1e5, *spin)
+                )
+                for surface, _ in rocket.aerodynamic_surfaces:
+                    point = np.array(list(rocket.surfaces_cp_to_cdm[surface]))
+                    stream = -(moving + np.cross(spin, point))
+                    speed = np.linalg.norm(stream)
+                    loads = surface.compute_forces_and_moments(
+                        stream,
+                        speed,
+                        speed / sound,
+                        density,
+                        point,
+                        multistage.Vector(list(spin)),
+                        1e5,
+                    )
+                    force += np.array(loads[:3], dtype=float)
+                    moment += np.array(loads[3:], dtype=float)
+                mass = rocket.total_mass(clock)
+                tracked = rocket.center_of_dry_mass_position
+                lever = np.array([0, 0, tracked - rocket.center_of_mass(clock)])
+                self.assertEqual(abs(lever[2]) > 0.01, offset)
+                tensor = rocket.get_inertia_tensor_at_time(clock)
+                inertia = np.array([[tensor[i][j] for j in range(3)] for i in range(3)])
+                inertia -= mass * lever[2] ** 2 * np.diag([1, 1, 0])
+                turning = np.linalg.solve(
+                    inertia,
+                    moment + np.cross(lever, force) - np.cross(spin, inertia @ spin),
+                )
+                expected = rotation @ (
+                    force / mass
+                    + np.cross(turning, lever)
+                    + np.cross(spin, np.cross(spin, lever))
+                )
+                expected[2] -= air.gravity.get_value_opt(1000)
+                rates = flight.u_dot_generalized(clock, [*state, *spin])
+                with self.subTest(clock=clock, spin=list(spin)):
+                    np.testing.assert_allclose(rates[10:13], turning, atol=2e-6)
+                    np.testing.assert_allclose(rates[3:6], expected, atol=2e-6)
 
     def test_peak_load_does_not_depend_on_solver_tolerance(self):
         peaks = []

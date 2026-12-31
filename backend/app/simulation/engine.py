@@ -61,6 +61,7 @@ from app.schemas import (
     SurfaceConfig,
     WeatherLevel,
 )
+from app.simulation.flight_dynamics import CenteredFlight
 from app.terrain import GroundSurface, coordinates
 
 if TYPE_CHECKING:
@@ -703,7 +704,7 @@ def run_simulation(
         exclude={"max_time_step", "sensors", "monte_carlo", "record", "ignition"}
     )
     ground = getattr(environment, "uarc_ground", None)
-    flight_type = Flight
+    flight_type = CenteredFlight
     extra = {}
     if ground is not None:
         from app.simulation.terrain_flight import TerrainFlight

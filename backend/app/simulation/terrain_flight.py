@@ -9,13 +9,13 @@ from importlib.metadata import version
 from typing import override
 
 import numpy as np
-from rocketpy import Flight
 from scipy.optimize import brentq
 
+from app.simulation.flight_dynamics import CenteredFlight
 from app.terrain import GroundSurface
 
 
-class TerrainFlight(Flight):
+class TerrainFlight(CenteredFlight):
     def __init__(self, *, ground: GroundSurface, **kwargs):
         if version("rocketpy") != "1.13.0":
             raise RuntimeError("Terrain events are verified only with RocketPy 1.13.0.")
