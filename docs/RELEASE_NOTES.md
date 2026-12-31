@@ -1,48 +1,62 @@
 Portable desktop builds for Windows x64, Linux x64 and macOS Apple Silicon.
 
-## New since `v0.10.2`
+## New since `v0.11.0`
 
-- **Multi-stage rockets.** Split a design into 2 to 4 stages, or start from an automatic
-  two-stage split. Each upper stage can have its own motor, which can be held back when
-  the rocket tilts too far. The design view shows the stability margin after separation.
-- **Separation.** Separate at motor burnout, at a set time, at apogee or at an altitude
-  on the way down, with a delay and a push from a spring or charge.
-- **Shock cord between stages.** Keep separated stages connected and see the peak
-  tension, stretch and safety factor. The cord can break at a set load.
-- **Results per stage.** Compare separation, ignition, apogee, speed and landing for each
-  stage, see every path on the map, plot the cord tension during replay and export both
-  as CSV.
+- **Ejection charge.** Enter the powder mass, bay size, shear pins, friction and leaks to
+  get the bay pressure and separation speed. If the pins hold, the stages stay together
+  and the upper motor is not lit.
+- **Separation results.** See the parting speed, the margin over the pins and a warning
+  when the stages may touch again. A push can act off the body axis and turn the stages.
+- **Landing spread for every stage.** Monte Carlo reports the center and the 50%, 90% and
+  95% radii of each stage, in the results and in the CSV. It can also vary the separation
+  strength and counts failed separations.
 
-Limits of this first version:
+Fixed:
 
-- Multi-stage results have not been compared with a real flight.
-- The Monte Carlo landing area covers the uppermost stage only, and replay ends when that
-  stage lands.
+- A body falling tail first was sped up by its own drag and could be pushed hard sideways.
+- Stages of a rocket with a measured mass weighed less after separation than before.
+- The impulse of a damped shock cord was shown too high, and a cord turned a stage with
+  propellant aboard incorrectly.
+- RocketPy 1.13.0 turns a rocket with propellant aboard about a mirrored center of mass.
+  UARC now corrects this.
+
+**Results of single-stage designs change slightly** because of the last fix. For the 11
+published student rockets, the mean absolute apogee error went from 8.3% to 8.1% and the
+largest error from −18.5% to −16.6%. Drag or thrust factors fitted to a flight record in
+an earlier version may shift a little; fit them again.
+
+Limits:
+
+- Multi-stage results and the ejection charge have not been compared with a real flight.
+  Always settle the charge with a ground test.
+- Heat lost to the bay walls and scatter in pin strength are not modelled. Neither are cord
+  mass and tangling, parachute opening shock and the airflow between stages that have just
+  separated.
 - Stages that tumble on a cord can land tens of metres away after a very small change.
   Do not base a safety zone on one run.
-- Cord mass and tangling, parachute opening shock and the airflow between stages that
-  have just separated are not modelled.
+- Replay ends when the uppermost stage lands.
 
-Single-stage designs calculate as before. Earlier versions cannot open a design that has
-stages. See the [v0.10.2](https://github.com/amuileum07/UARC/releases/tag/v0.10.2) release
-for the previous changes.
+Designs that do not use these new inputs still open in v0.11.0. A design with an ejection
+charge, an off-axis push or a separation spread does not. See the
+[v0.11.0](https://github.com/amuileum07/UARC/releases/tag/v0.11.0) release for the previous
+changes.
 
 The firmware test runs on your PC, and a pass does not replace a test with the real
 boards. See its scope and limits in the
-[guide in Korean](https://github.com/amuileum07/UARC/blob/v0.11.0/docs/MCU_FIRMWARE_KO.md).
+[guide in Korean](https://github.com/amuileum07/UARC/blob/v0.12.0/docs/MCU_FIRMWARE_KO.md).
 
 Whole-rocket STEP conversion needs Open CASCADE and new SU2 solves need Gmsh
 in the Python environment. The portable apps can open and replay previously
 solved `.uarc` files without these tools. See the
-[STEP and SU2 guide](https://github.com/amuileum07/UARC/blob/v0.11.0/docs/STEP_ROCKET_KO.md).
+[STEP and SU2 guide](https://github.com/amuileum07/UARC/blob/v0.12.0/docs/STEP_ROCKET_KO.md).
 
 ## Downloads
 
 | Download | Architecture | Launch after extracting the entire archive |
 | --- | --- | --- |
-| `UARC-v0.11.0-windows-x86_64.zip` | Windows x64 | `UARC/UARC.exe` |
-| `UARC-v0.11.0-linux-x86_64.tar.gz` | Linux x64 | `./UARC/UARC` |
-| `UARC-v0.11.0-macos-arm64.tar.gz` | Mac Apple Silicon | `./UARC/UARC` |
+| `UARC-v0.12.0-windows-x86_64.zip` | Windows x64 | `UARC/UARC.exe` |
+| `UARC-v0.12.0-linux-x86_64.tar.gz` | Linux x64 | `./UARC/UARC` |
+| `UARC-v0.12.0-macos-arm64.tar.gz` | Mac Apple Silicon | `./UARC/UARC` |
 
 Keep the complete `UARC/` folder together, including `_internal/`. Python, uv,
 pnpm and Node.js are not needed on the recipient's computer. Windows first-run
@@ -70,7 +84,7 @@ and starting designs. They need Python 3.13.x and the platform webview dependenc
 The Python package requires macOS 14+ on Apple Silicon for its
 native rasterio wheel. Release checks also install the wheel in a fresh virtual
 environment on all three targets and exercise GDAL and compressed NetCDF4 I/O.
-Install the wheel from this GitHub pre-release with pip to get v0.11.0.
+Install the wheel from this GitHub pre-release with pip to get v0.12.0.
 
 ## Model limits
 
@@ -84,5 +98,5 @@ Predicted landing points missed by 0.2 and 1.0 km on the two real flights that c
 checked, and only one fell inside the 95% landing circle. Do not set a safety zone from
 them alone, or use a predicted apogee time as the only parachute trigger. The stability margin has no flight measurement behind it.
 The maximum supported Mach number is the last solved point, up to Mach 3.
-See the [aerodynamic comparisons and limits](https://github.com/amuileum07/UARC/blob/v0.11.0/docs/AERODYNAMICS.md)
+See the [aerodynamic comparisons and limits](https://github.com/amuileum07/UARC/blob/v0.12.0/docs/AERODYNAMICS.md)
 before using the estimates.
