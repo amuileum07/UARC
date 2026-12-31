@@ -49,7 +49,7 @@ GUI 초기화의 fd 출력과 치명적 Python 스택은 `native.log`로 보존�
 두 수동 workflow는 이 테스트 페이지를 진단용 artifact로 전달하고, 같은 최종 압축본에서 추출한
 실행 파일로 검사한다. 테스트 페이지는 게시할 `desktop-*` artifact에 들어가지 않는다.
 
-단단·축 중심 모델과 검증한 Python 3.13.x/native 의존성 범위는 유지한다. 다단·분리·비대칭은
+1~4단 축 중심 모델과 검증한 Python 3.13.x/native 의존성 범위는 유지한다. 측면 부스터·비대칭은
 새 물리 기능 요구사항과 검증 자료가 있어야 확장하며, PyInstaller/native wheel 호환성 확인 없이
 Python 상한이나 런타임 준비 코드를 제거하지 않는다. OS별 실제 웹뷰 검사는 계속 필수다.
 

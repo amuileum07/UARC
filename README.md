@@ -22,6 +22,8 @@ PyPI; it updates after publication without editing this README.
 
 - Edit rocket components, materials, motors, tanks and recovery hardware;
   calculate mass, center of gravity and inertia with measured overrides.
+- Design rockets with 2 to 4 stages: set separation, upper-stage ignition and a
+  shock cord between stages, then compare each stage's flight and landing.
 - Preview the same design in SVG 2D and Three.js 3D views.
 - Select launch locations by Korean/English place search, map picking or
   coordinates. Apply NOAA GFS / ECMWF IFS forecasts through Open-Meteo,
