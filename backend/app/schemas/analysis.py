@@ -231,6 +231,10 @@ class MonteCarloTrial(MonteCarloDraw):
     weather_extended_below_m: NonNegative | None = Field(
         default=None, exclude_if=lambda v: v is None
     )
+    # Landing point of every stage in launch order, or null while it is still flying.
+    stage_impacts_m: list[
+        Annotated[tuple[Number, Number], Field(strict=False)] | None
+    ] = Field(default_factory=list, exclude_if=lambda v: not v)
 
 
 class Distribution(EngineConfig):
@@ -242,6 +246,20 @@ class Distribution(EngineConfig):
     p95: Number
 
 
+class StageDispersion(EngineConfig):
+    """Landing spread of one stage over the same trials as the whole report."""
+
+    stage_id: str
+    name: str
+    order: Annotated[int, Field(ge=1)]
+    # Positions in design order, from 1, of the parachutes this stage carries.
+    parachutes: list[Annotated[int, Field(ge=1)]] = Field(default_factory=list)
+    impact_x_m: Distribution | None
+    impact_y_m: Distribution | None
+    impact_distance_m: Distribution | None
+    landing_region: LandingRegion | None = None
+
+
 class MonteCarloReport(EngineConfig):
     settings: MonteCarloConfig
     trials: Annotated[list[MonteCarloTrial], Field(min_length=2, max_length=500)]
@@ -251,4 +269,7 @@ class MonteCarloReport(EngineConfig):
     impact_distance_m: Distribution | None
     landing_region: LandingRegion | None = Field(
         default=None, exclude_if=lambda v: v is None
+    )
+    stages: list[StageDispersion] = Field(
+        default_factory=list, exclude_if=lambda v: not v
     )

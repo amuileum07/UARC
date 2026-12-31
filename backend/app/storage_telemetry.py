@@ -327,13 +327,19 @@ def write_csv_stream(
         report = summary.get("monte_carlo")
         if not report:
             raise ValueError("This run has no Monte Carlo trials.")
-        writer = csv.DictWriter(stream, fieldnames=list(MonteCarloTrial.model_fields))
+        fields = [k for k in MonteCarloTrial.model_fields if k != "stage_impacts_m"]
+        for stage in report.get("stages") or ():
+            fields += [f"stage_{stage['order']}_impact_{axis}_m" for axis in "xy"]
+        writer = csv.DictWriter(stream, fieldnames=fields)
         writer.writeheader()
         for trial in report["trials"]:
             row = MonteCarloTrial.model_validate(trial).model_dump()
             row["unopened_parachutes"] = " ".join(
                 map(str, row.get("unopened_parachutes", []))
             )
+            for order, point in enumerate(row.pop("stage_impacts_m", ()), 1):
+                for axis, value in zip("xy", point or ("", ""), strict=True):
+                    row[f"stage_{order}_impact_{axis}_m"] = value
             writer.writerow(row)
     elif source == "telemetry":
         data = np.load(directory / "telemetry.npy", mmap_mode="r", allow_pickle=False)

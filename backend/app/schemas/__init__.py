@@ -30,6 +30,7 @@ from .analysis import (
     SensorKind,
     SensorSuite,
     SensorSummary,
+    StageDispersion,
 )
 from .circuit import (
     BoardPin,
@@ -218,6 +219,7 @@ __all__ = [
     "MonteCarloDraw",
     "MonteCarloReport",
     "MonteCarloTrial",
+    "StageDispersion",
     "MotorBase",
     "MotorConfig",
     "MultiStageTelemetry",

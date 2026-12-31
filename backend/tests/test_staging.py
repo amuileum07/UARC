@@ -21,6 +21,8 @@ from app.schemas import (
     CompiledStageConfig,
     EnvironmentConfig,
     FlightConfig,
+    MonteCarloDraw,
+    MonteCarloReport,
     RocketConfig,
     RocketDesign,
     SeparationConfig,
@@ -34,14 +36,22 @@ from app.simulation.engine import (
     summarize_flight,
 )
 from app.simulation.jobs import JobManager
-from app.simulation.monte_carlo import sample_inputs
+from app.simulation.monte_carlo import (
+    landing_region,
+    run_monte_carlo,
+    sample_inputs,
+)
 from app.simulation.multistage import (
     _ActiveTether,
     _detect_earliest_step_event,
     run_multistage_simulation,
 )
 from app.stability import stability_report
-from app.storage_telemetry import export_csv_file, validate_csv_source
+from app.storage_telemetry import (
+    export_csv_file,
+    validate_csv_source,
+    write_csv_stream,
+)
 
 
 def two_stage_design_payload(*, tethered: bool = False, upper_motor: bool = True):
@@ -794,6 +804,52 @@ class MultiStagePhysicsTests(unittest.TestCase):
         self.assertTrue(any("too small for stages" in n for n in report["notes"]))
         self.assertAlmostEqual(
             sum(stage.rocket.mass for stage in config.stages), config.rocket.mass
+        )
+
+    def test_monte_carlo_reports_where_every_stage_lands(self):
+        """Each stage's statistics equal separate runs of the same draws; CSV keeps them."""
+        payload = two_stage_design_payload(upper_motor=False)
+        payload["flight"]["max_time"] = 400
+        payload["flight"]["monte_carlo"] = {
+            "samples": 3,
+            "seed": 5,
+            "wind_east_std_m_s": 2.0,
+            "wind_north_std_m_s": 1.0,
+            "mass_std_pct": 2.0,
+        }
+        config, _ = compile_payload(payload)
+        report = run_monte_carlo(config, progress=lambda *_: None)
+        self.assertEqual([s.order for s in report.stages], [1, 2])
+        for index, stage in enumerate(report.stages):
+            points = []
+            for trial in report.trials:
+                np.random.seed(trial.recovery_seed)
+                draw = MonteCarloDraw(
+                    **trial.model_dump(include=set(MonteCarloDraw.model_fields))
+                )
+                own = run_multistage_simulation(config, draw=draw).summary["stages"]
+                points.append((own[index]["impact_x_m"], own[index]["impact_y_m"]))
+                self.assertEqual(points[-1], trial.stage_impacts_m[index])
+            self.assertEqual(stage.impact_x_m.count, 3)
+            self.assertAlmostEqual(
+                stage.impact_x_m.mean, float(np.mean([x for x, _ in points]))
+            )
+            self.assertEqual(stage.landing_region, landing_region(points))
+        self.assertEqual(report.landing_region, report.stages[-1].landing_region)
+        self.assertNotEqual(report.landing_region, report.stages[0].landing_region)
+        self.assertEqual(
+            MonteCarloReport.model_validate_json(report.model_dump_json()), report
+        )
+        stream = io.StringIO()
+        write_csv_stream(
+            Path(),
+            "monte_carlo",
+            {"monte_carlo": report.model_dump(mode="json")},
+            stream,
+        )
+        rows = list(csv.DictReader(io.StringIO(stream.getvalue())))
+        self.assertEqual(
+            float(rows[2]["stage_1_impact_x_m"]), report.trials[2].stage_impacts_m[0][0]
         )
 
     def test_schema_rejects_invalid_multistage_and_tether_configurations(self):

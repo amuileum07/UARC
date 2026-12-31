@@ -1,17 +1,19 @@
 """Seeded dispersion analysis inside one supervised UARC run."""
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from math import ceil, exp, hypot, log1p, sqrt
 
 import numpy as np
 
 from app.schemas import (
+    CompiledStageConfig,
     Distribution,
     MonteCarloConfig,
     MonteCarloDraw,
     MonteCarloReport,
     MonteCarloTrial,
     SimulationConfig,
+    StageDispersion,
 )
 from app.schemas.recovery import LandingRegion
 from app.simulation.engine import (
@@ -102,8 +104,19 @@ def landing_region(impacts: list[tuple[float, float]]) -> LandingRegion | None:
     )
 
 
+def _landing_statistics(impacts: list[tuple[float, float]]) -> dict:
+    return {
+        "impact_x_m": _distribution([x for x, _ in impacts]),
+        "impact_y_m": _distribution([y for _, y in impacts]),
+        "impact_distance_m": _distribution([hypot(x, y) for x, y in impacts]),
+        "landing_region": landing_region(impacts),
+    }
+
+
 def summarize_trials(
-    settings: MonteCarloConfig, trials: list[MonteCarloTrial]
+    settings: MonteCarloConfig,
+    trials: list[MonteCarloTrial],
+    stages: Sequence[CompiledStageConfig] = (),
 ) -> MonteCarloReport:
     """Only actual event observations contribute to each distribution."""
     apogees = [t.apogee_agl_m for t in trials if t.apogee_agl_m is not None]
@@ -113,13 +126,26 @@ def summarize_trials(
         if t.impact_x_m is not None and t.impact_y_m is not None
     ]
     return MonteCarloReport(
-        landing_region=landing_region(impacts),
         settings=settings,
         trials=trials,
         apogee_agl_m=_distribution(apogees),
-        impact_x_m=_distribution([x for x, _ in impacts]),
-        impact_y_m=_distribution([y for _, y in impacts]),
-        impact_distance_m=_distribution([hypot(x, y) for x, y in impacts]),
+        **_landing_statistics(impacts),
+        stages=[
+            StageDispersion(
+                stage_id=stage.id,
+                name=stage.name,
+                order=index + 1,
+                parachutes=[position + 1 for position in stage.parachute_indices],
+                **_landing_statistics(
+                    [
+                        t.stage_impacts_m[index]
+                        for t in trials
+                        if t.stage_impacts_m[index] is not None
+                    ]
+                ),
+            )
+            for index, stage in enumerate(stages)
+        ],
     )
 
 
@@ -146,6 +172,12 @@ def _run_trial(config: SimulationConfig, draw: MonteCarloDraw) -> MonteCarloTria
         impact_x_m=summary["impact_x_m"],
         impact_y_m=summary["impact_y_m"],
         weather_extended_below_m=summary.get("weather_extended_below_m"),
+        stage_impacts_m=[
+            (stage["impact_x_m"], stage["impact_y_m"])
+            if stage["impact_x_m"] is not None
+            else None
+            for stage in summary.get("stages") or ()
+        ],
     )
 
 
@@ -181,4 +213,4 @@ def run_monte_carlo(
                 ) from error
     finally:
         np.random.set_state(state)
-    return summarize_trials(settings, trials)
+    return summarize_trials(settings, trials, config.stages)
