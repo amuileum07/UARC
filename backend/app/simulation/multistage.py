@@ -330,8 +330,8 @@ def _apply_external_force(
     i_cm = inertia_tensor - h_mat
     f_body = Vector((rot.T @ force_enu).tolist())
     rho_vec = Vector(rho_body.tolist())
-    # Moment about COM: M_CDM + (F_body x r_COM_to_CDM) = (rho + r_CM) x F_body.
-    moment_cm = (rho_vec ^ f_body) + (f_body ^ r_cm)
+    # r_cm points from the center of mass to the CDM, so the lever is r_cm + rho.
+    moment_cm = (r_cm + rho_vec) ^ f_body
     dw_dot = i_cm.inverse @ moment_cm
     dv_dot_enu = Matrix(rot.tolist()) @ (f_body / total_mass - (r_cm ^ dw_dot))
     u_dot[3:6] += np.array([dv_dot_enu.x, dv_dot_enu.y, dv_dot_enu.z], dtype=float)
@@ -1076,6 +1076,18 @@ def run_multistage_simulation(
                 )
         return np.concatenate(derivs), tether_readings
 
+    def catch_cord(tether: _ActiveTether, time_s: float, speed: float) -> None:
+        """Start a loaded phase. Damping makes the tension jump, so mark the zero before it."""
+        tether.is_taut = True
+        if tether.first_taut_time_s is None:
+            tether.first_taut_time_s = time_s
+        tether.taut_event_count += 1
+        tether.last_transient_s = time_s
+        tether.max_snatch_speed_m_s = max(tether.max_snatch_speed_m_s, speed, 0.0)
+        before = time_s - 1e-9
+        if tether.samples and tether.samples[-1][0] < before:
+            tether.samples.append((before, 0.0, tether.config.length_m, 0.0, speed))
+
     def record_snapshot(time_s: float) -> None:
         flat = np.concatenate([b.state for b in bodies])
         flat_dot, tether_readings = coupled_rhs(time_s, flat)
@@ -1265,14 +1277,7 @@ def run_multistage_simulation(
                     tether, bodies, [b.state for b in bodies], t_now, force_taut=True
                 )
                 if dist0 > tether.config.length_m + 1e-9:
-                    tether.is_taut = True
-                    if tether.first_taut_time_s is None:
-                        tether.first_taut_time_s = t_now
-                    tether.taut_event_count += 1
-                    tether.last_transient_s = t_now
-                    tether.max_snatch_speed_m_s = max(
-                        tether.max_snatch_speed_m_s, max(0.0, rate0)
-                    )
+                    catch_cord(tether, t_now, rate0)
             record_snapshot(t_now)
             continue
 
@@ -1417,14 +1422,7 @@ def run_multistage_simulation(
                         t_now,
                         force_taut=True,
                     )
-                    tether.is_taut = True
-                    if tether.first_taut_time_s is None:
-                        tether.first_taut_time_s = t_now
-                    tether.taut_event_count += 1
-                    tether.last_transient_s = t_now
-                    tether.max_snatch_speed_m_s = max(
-                        tether.max_snatch_speed_m_s, max(0.0, snatch_rate)
-                    )
+                    catch_cord(tether, t_now, snatch_rate)
                     record_snapshot(t_now)
                 elif ev_kind == "slack":
                     tether = active_tethers[ev_idx]
