@@ -1744,6 +1744,9 @@ def _detect_earliest_step_event(
         if tether.ruptured:
             continue
         length = float(tether.config.length_m)
+        # An event at the very start of the step still counts, a moment later so that
+        # time always advances; skipping it would delay it to the next sample.
+        earliest = min(t_step, t_old + 1e-9)
 
         def eval_dist_and_tension(tau: float, ti: int = t_idx, taut_flag: bool = True):
             y_tau = interp(tau)
@@ -1784,9 +1787,8 @@ def _detect_earliest_step_event(
                                 xtol=1e-10,
                             )
                         )
-                    if root > t_old + 1e-11:
-                        candidates.append((root, "taut", t_idx, None))
-                        break
+                    candidates.append((max(root, earliest), "taut", t_idx, None))
+                    break
                 prev_t, prev_d = cur_t, cur_d
         else:
             sub_eval = [
@@ -1826,9 +1828,8 @@ def _detect_earliest_step_event(
                                     xtol=1e-10,
                                 )
                             )
-                        if root > t_old + 1e-11:
-                            candidates.append((root, "rupture", t_idx, None))
-                            break
+                        candidates.append((max(root, earliest), "rupture", t_idx, None))
+                        break
                     prev_t, prev_f = cur_t, cur_f
 
             # Check taut -> slack crossing.
@@ -1853,9 +1854,8 @@ def _detect_earliest_step_event(
                                 xtol=1e-10,
                             )
                         )
-                    if root > t_old + 1e-11:
-                        candidates.append((root, "slack", t_idx, None))
-                        break
+                    candidates.append((max(root, earliest), "slack", t_idx, None))
+                    break
                 prev_t, prev_d = cur_t, cur_d
 
     if not candidates:

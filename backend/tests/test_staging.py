@@ -706,7 +706,7 @@ class MultiStagePhysicsTests(unittest.TestCase):
             low[2], up[2], up[5] = 100.0, 102.0 + 1e-8 + 3.0 * time, 3.0
             return np.concatenate([low, up])
 
-        for start, stop in ((0.0, 0.01), (0.5, 0.501)):
+        def check(kind, start, stop, state=state):
             event = _detect_earliest_step_event(
                 t_old=start,
                 t_step=stop,
@@ -719,8 +719,22 @@ class MultiStagePhysicsTests(unittest.TestCase):
                 ground=None,
             )
             self.assertIsNotNone(event)
-            self.assertEqual(event[1], "taut")
-            self.assertAlmostEqual(event[0], start, places=6)
+            self.assertEqual(event[1], kind)
+            self.assertAlmostEqual(event[0], start, places=7)
+
+        check("taut", 0.0, 0.01)
+        check("taut", 0.5, 0.501)
+
+        # The step may equally start a rounding error short of the free length.
+        def short(time):
+            value = state(time)
+            value[15] -= 1e-8 + 1e-13
+            return value
+
+        check("taut", 0.0, 0.01, short)
+        tether.is_taut = True
+        cord.damping_ratio, cord.breaking_tension_n = 2.0, 50.0
+        check("rupture", 0.0, 0.01, short)
 
     def test_schema_rejects_invalid_multistage_and_tether_configurations(self):
         """Strict validation rejects impossible tether slack, missing stage assignments, and invalid triggers."""
