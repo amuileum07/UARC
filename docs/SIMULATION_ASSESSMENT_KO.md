@@ -1,5 +1,7 @@
 # UARC v0.7.1 시뮬레이션 평가
 
+> 이 문서의 수치는 v0.7.1 기준이다. 이후 운동 방정식을 고쳐 다시 계산한 값은 [검증 기록](./VALIDATION.md#published-student-rocket-flights-2026-12-29)에 있다.
+
 [한국어 README](../README_KR.md) · [검증 기록](./VALIDATION.md) · [비행별 결과](./validation/team_flights_audit.json)
 
 **현재 가장 잘 뒷받침되는 용도는 1단 로켓의 예비 설계와 상승 성능 비교다.**

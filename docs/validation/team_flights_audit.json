@@ -31,30 +31,30 @@
   "summary": {
     "nominal": {
       "flights": 11,
-      "mean_error_percent": -4.5,
-      "standard_deviation_percent": 9.2,
-      "largest_error_percent": -18.5,
+      "mean_error_percent": -4.3,
+      "standard_deviation_percent": 9.0,
+      "largest_error_percent": -16.6,
       "apogee_time_error_s": [
         -3.1,
-        -0.9,
-        1.0
+        -0.8,
+        1.1
       ]
     },
     "low": {
       "flights": 11,
-      "mean_error_percent": 5.7,
-      "standard_deviation_percent": 9.4,
-      "largest_error_percent": 21.7,
+      "mean_error_percent": 6.0,
+      "standard_deviation_percent": 9.1,
+      "largest_error_percent": 22.0,
       "apogee_time_error_s": [
-        -1.7,
-        0.6,
-        2.2
+        -1.6,
+        0.7,
+        2.3
       ]
     },
     "high": {
       "flights": 11,
-      "mean_error_percent": -17.1,
-      "standard_deviation_percent": 10.9,
+      "mean_error_percent": -16.8,
+      "standard_deviation_percent": 10.8,
       "largest_error_percent": -29.6,
       "apogee_time_error_s": [
         -5.1,
@@ -64,13 +64,13 @@
     },
     "team_drag": {
       "flights": 10,
-      "mean_error_percent": -6.2,
-      "standard_deviation_percent": 6.2,
-      "largest_error_percent": -13.7,
+      "mean_error_percent": -6.0,
+      "standard_deviation_percent": 6.0,
+      "largest_error_percent": -12.4,
       "apogee_time_error_s": [
         -3.0,
         -1.0,
-        0.0
+        0.1
       ]
     }
   },
@@ -80,38 +80,38 @@
       "measured_apogee_m": 3443,
       "measured_apogee_time_s": 26.1,
       "nominal": {
-        "apogee_m": 3823.9,
-        "altimeter_reading_m": 3647.9,
-        "error_percent": 6.0,
+        "apogee_m": 3822.4,
+        "altimeter_reading_m": 3646.4,
+        "error_percent": 5.9,
         "apogee_time_s": 25.7,
         "max_mach": 1.01
       },
       "low": {
-        "apogee_m": 4187.8,
-        "altimeter_reading_m": 3997.0,
-        "error_percent": 16.1,
+        "apogee_m": 4185.8,
+        "altimeter_reading_m": 3995.0,
+        "error_percent": 16.0,
         "apogee_time_s": 27.2,
         "max_mach": 1.03
       },
       "high": {
-        "apogee_m": 3342.5,
-        "altimeter_reading_m": 3186.0,
+        "apogee_m": 3341.0,
+        "altimeter_reading_m": 3184.6,
         "error_percent": -7.5,
         "apogee_time_s": 23.5,
         "max_mach": 0.98
       },
       "team_drag": {
-        "apogee_m": 3619.4,
-        "altimeter_reading_m": 3455.6,
-        "error_percent": 0.4,
+        "apogee_m": 3617.5,
+        "altimeter_reading_m": 3453.7,
+        "error_percent": 0.3,
         "apogee_time_s": 24.8,
         "max_mach": 1.01
       },
       "subsonic_v2": "stopped: outside the Mach range",
       "monte_carlo": {
         "range_90_percent_m": [
-          3411,
-          4266
+          3410,
+          4264
         ],
         "measured_true_height_m": 3609,
         "inside": true
@@ -122,30 +122,30 @@
       "measured_apogee_m": 3250,
       "measured_apogee_time_s": 23.8,
       "nominal": {
-        "apogee_m": 3172.3,
-        "altimeter_reading_m": 3016.9,
+        "apogee_m": 3170.4,
+        "altimeter_reading_m": 3015.2,
         "error_percent": -7.2,
         "apogee_time_s": 23.3,
         "max_mach": 0.9
       },
       "low": {
-        "apogee_m": 3639.3,
-        "altimeter_reading_m": 3466.7,
-        "error_percent": 6.7,
+        "apogee_m": 3637.2,
+        "altimeter_reading_m": 3464.5,
+        "error_percent": 6.6,
         "apogee_time_s": 25.4,
         "max_mach": 0.92
       },
       "high": {
-        "apogee_m": 2636.1,
-        "altimeter_reading_m": 2501.9,
-        "error_percent": -23.0,
+        "apogee_m": 2634.7,
+        "altimeter_reading_m": 2500.6,
+        "error_percent": -23.1,
         "apogee_time_s": 20.7,
         "max_mach": 0.87
       },
       "team_drag": {
-        "apogee_m": 3045.4,
-        "altimeter_reading_m": 2898.1,
-        "error_percent": -10.8,
+        "apogee_m": 3043.7,
+        "altimeter_reading_m": 2896.4,
+        "error_percent": -10.9,
         "apogee_time_s": 22.9,
         "max_mach": 0.89
       },
@@ -153,7 +153,7 @@
       "monte_carlo": {
         "range_90_percent_m": [
           2762,
-          3614
+          3612
         ],
         "measured_true_height_m": 3417,
         "inside": true
@@ -164,29 +164,29 @@
       "measured_apogee_m": 2789,
       "measured_apogee_time_s": 23.0,
       "nominal": {
-        "apogee_m": 2801.0,
-        "altimeter_reading_m": 2683.2,
-        "error_percent": -3.8,
-        "apogee_time_s": 21.3,
+        "apogee_m": 2803.5,
+        "altimeter_reading_m": 2685.7,
+        "error_percent": -3.7,
+        "apogee_time_s": 21.4,
         "max_mach": 0.9
       },
       "low": {
-        "apogee_m": 3248.9,
-        "altimeter_reading_m": 3118.2,
-        "error_percent": 11.8,
+        "apogee_m": 3251.8,
+        "altimeter_reading_m": 3121.0,
+        "error_percent": 11.9,
         "apogee_time_s": 23.3,
         "max_mach": 0.94
       },
       "high": {
-        "apogee_m": 2300.1,
-        "altimeter_reading_m": 2199.6,
+        "apogee_m": 2302.1,
+        "altimeter_reading_m": 2201.5,
         "error_percent": -21.1,
         "apogee_time_s": 18.9,
         "max_mach": 0.85
       },
       "team_drag": {
-        "apogee_m": 2819.5,
-        "altimeter_reading_m": 2701.3,
+        "apogee_m": 2822.1,
+        "altimeter_reading_m": 2703.9,
         "error_percent": -3.1,
         "apogee_time_s": 21.6,
         "max_mach": 0.9
@@ -194,8 +194,8 @@
       "subsonic_v2": "stopped: outside the Mach range",
       "monte_carlo": {
         "range_90_percent_m": [
-          2439,
-          3221
+          2443,
+          3225
         ],
         "measured_true_height_m": 2911,
         "inside": true
@@ -206,29 +206,29 @@
       "measured_apogee_m": 3020,
       "measured_apogee_time_s": 22.7,
       "nominal": {
-        "apogee_m": 2717.4,
-        "altimeter_reading_m": 2623.9,
-        "error_percent": -13.1,
+        "apogee_m": 2715.7,
+        "altimeter_reading_m": 2622.3,
+        "error_percent": -13.2,
         "apogee_time_s": 21.3,
         "max_mach": 0.86
       },
       "low": {
-        "apogee_m": 3201.6,
-        "altimeter_reading_m": 3090.5,
+        "apogee_m": 3199.4,
+        "altimeter_reading_m": 3088.5,
         "error_percent": 2.3,
         "apogee_time_s": 23.5,
         "max_mach": 0.9
       },
       "high": {
-        "apogee_m": 2197.9,
-        "altimeter_reading_m": 2125.8,
+        "apogee_m": 2196.7,
+        "altimeter_reading_m": 2124.6,
         "error_percent": -29.6,
         "apogee_time_s": 18.7,
         "max_mach": 0.81
       },
       "team_drag": {
-        "apogee_m": 2752.7,
-        "altimeter_reading_m": 2658.2,
+        "apogee_m": 2751.1,
+        "altimeter_reading_m": 2656.6,
         "error_percent": -12.0,
         "apogee_time_s": 21.5,
         "max_mach": 0.86
@@ -236,8 +236,8 @@
       "subsonic_v2": "stopped: outside the Mach range",
       "monte_carlo": {
         "range_90_percent_m": [
-          2377,
-          3134
+          2376,
+          3131
         ],
         "measured_true_height_m": 3128,
         "inside": true
@@ -248,38 +248,38 @@
       "measured_apogee_m": 2916,
       "measured_apogee_time_s": 23.3,
       "nominal": {
-        "apogee_m": 2799.0,
-        "altimeter_reading_m": 2670.7,
+        "apogee_m": 2800.8,
+        "altimeter_reading_m": 2672.4,
         "error_percent": -8.4,
         "apogee_time_s": 22.1,
         "max_mach": 0.84
       },
       "low": {
-        "apogee_m": 3194.3,
-        "altimeter_reading_m": 3050.2,
-        "error_percent": 4.6,
-        "apogee_time_s": 23.9,
+        "apogee_m": 3196.2,
+        "altimeter_reading_m": 3052.0,
+        "error_percent": 4.7,
+        "apogee_time_s": 24.0,
         "max_mach": 0.86
       },
       "high": {
-        "apogee_m": 2340.9,
-        "altimeter_reading_m": 2234.0,
-        "error_percent": -23.4,
+        "apogee_m": 2342.4,
+        "altimeter_reading_m": 2235.4,
+        "error_percent": -23.3,
         "apogee_time_s": 19.8,
         "max_mach": 0.8
       },
       "team_drag": {
-        "apogee_m": 3046.6,
-        "altimeter_reading_m": 2911.7,
+        "apogee_m": 3048.5,
+        "altimeter_reading_m": 2913.4,
         "error_percent": -0.1,
-        "apogee_time_s": 23.3,
+        "apogee_time_s": 23.4,
         "max_mach": 0.85
       },
       "subsonic_v2": "stopped: outside the Mach range",
       "monte_carlo": {
         "range_90_percent_m": [
-          2430,
-          3205
+          2433,
+          3207
         ],
         "measured_true_height_m": 3056,
         "inside": true
@@ -294,13 +294,14 @@
           31.74304962158203
         ],
         "predicted_xy_m": [
-          571.1333438878044,
-          -67.9865404342344
+          574.5968668675546,
+          -45.98639404770673
         ],
-        "landing_error_m": 191.18340656963275,
+        "landing_error_m": 183.81741377295535,
         "same_height_error_m": null,
         "latest_landing_xy_m": null,
         "latest_uses_post_open_drift": false,
+        "outside_terrain": false,
         "apogee_error_xy_m": null,
         "gaps": 5,
         "rejected_fixes": 36
@@ -311,38 +312,38 @@
       "measured_apogee_m": 3450,
       "measured_apogee_time_s": 27.8,
       "nominal": {
-        "apogee_m": 3200.4,
-        "altimeter_reading_m": 3056.8,
-        "error_percent": -11.4,
+        "apogee_m": 3206.2,
+        "altimeter_reading_m": 3062.4,
+        "error_percent": -11.2,
         "apogee_time_s": 24.7,
         "max_mach": 0.81
       },
       "low": {
-        "apogee_m": 3522.2,
-        "altimeter_reading_m": 3370.2,
-        "error_percent": -2.3,
-        "apogee_time_s": 26.1,
+        "apogee_m": 3528.4,
+        "altimeter_reading_m": 3376.4,
+        "error_percent": -2.1,
+        "apogee_time_s": 26.2,
         "max_mach": 0.83
       },
       "high": {
-        "apogee_m": 2790.4,
-        "altimeter_reading_m": 2658.1,
-        "error_percent": -23.0,
+        "apogee_m": 2795.4,
+        "altimeter_reading_m": 2663.0,
+        "error_percent": -22.8,
         "apogee_time_s": 22.7,
         "max_mach": 0.79
       },
       "team_drag": {
-        "apogee_m": 3217.4,
-        "altimeter_reading_m": 3073.2,
-        "error_percent": -10.9,
+        "apogee_m": 3223.3,
+        "altimeter_reading_m": 3078.8,
+        "error_percent": -10.8,
         "apogee_time_s": 24.8,
         "max_mach": 0.81
       },
       "subsonic_v2": "stopped: outside the Mach range",
       "monte_carlo": {
         "range_90_percent_m": [
-          2747,
-          3705
+          2751,
+          3711
         ],
         "measured_true_height_m": 3612,
         "inside": true
@@ -357,17 +358,18 @@
           4176.115608215332
         ],
         "predicted_xy_m": [
-          4939.061285103683,
-          2051.4825247803337
+          4931.677524528161,
+          2110.9606595321698
         ],
         "landing_error_m": null,
-        "same_height_error_m": 2602.891371332175,
+        "same_height_error_m": 2558.926041868736,
         "latest_landing_xy_m": [
-          6446.000053432784,
-          5073.792856655068
+          6446.214978053741,
+          5074.035268095573
         ],
         "latest_uses_post_open_drift": false,
-        "apogee_error_xy_m": 665.9289397214617,
+        "outside_terrain": false,
+        "apogee_error_xy_m": 636.0757482184648,
         "gaps": 1,
         "rejected_fixes": 0
       }
@@ -377,29 +379,29 @@
       "measured_apogee_m": 3587,
       "measured_apogee_time_s": 25.2,
       "nominal": {
-        "apogee_m": 3695.9,
-        "altimeter_reading_m": 3526.5,
-        "error_percent": -1.7,
+        "apogee_m": 3699.3,
+        "altimeter_reading_m": 3529.7,
+        "error_percent": -1.6,
         "apogee_time_s": 25.4,
         "max_mach": 0.97
       },
       "low": {
-        "apogee_m": 4187.4,
-        "altimeter_reading_m": 3995.4,
-        "error_percent": 11.4,
-        "apogee_time_s": 27.4,
+        "apogee_m": 4191.5,
+        "altimeter_reading_m": 3999.4,
+        "error_percent": 11.5,
+        "apogee_time_s": 27.5,
         "max_mach": 1.0
       },
       "high": {
-        "apogee_m": 3099.3,
-        "altimeter_reading_m": 2955.0,
-        "error_percent": -17.6,
+        "apogee_m": 3102.0,
+        "altimeter_reading_m": 2957.6,
+        "error_percent": -17.5,
         "apogee_time_s": 22.8,
         "max_mach": 0.92
       },
       "team_drag": {
-        "apogee_m": 3295.8,
-        "altimeter_reading_m": 3140.5,
+        "apogee_m": 3298.9,
+        "altimeter_reading_m": 3143.4,
         "error_percent": -12.4,
         "apogee_time_s": 23.7,
         "max_mach": 0.94
@@ -407,8 +409,8 @@
       "subsonic_v2": "stopped: outside the Mach range",
       "monte_carlo": {
         "range_90_percent_m": [
-          3248,
-          4143
+          3254,
+          4151
         ],
         "measured_true_height_m": 3759,
         "inside": true
@@ -419,40 +421,40 @@
       "measured_apogee_m": 3213,
       "measured_apogee_time_s": 25.4,
       "nominal": {
-        "apogee_m": 2847.2,
-        "altimeter_reading_m": 2617.3,
-        "error_percent": -18.5,
-        "apogee_time_s": 24.0,
+        "apogee_m": 2913.5,
+        "altimeter_reading_m": 2680.5,
+        "error_percent": -16.6,
+        "apogee_time_s": 24.3,
         "max_mach": 0.72
       },
       "low": {
-        "apogee_m": 3039.0,
-        "altimeter_reading_m": 2798.3,
-        "error_percent": -12.9,
-        "apogee_time_s": 24.9,
+        "apogee_m": 3109.1,
+        "altimeter_reading_m": 2862.4,
+        "error_percent": -10.9,
+        "apogee_time_s": 25.2,
         "max_mach": 0.73
       },
       "high": {
-        "apogee_m": 2564.8,
-        "altimeter_reading_m": 2352.5,
-        "error_percent": -26.8,
-        "apogee_time_s": 22.5,
-        "max_mach": 0.71
+        "apogee_m": 2624.2,
+        "altimeter_reading_m": 2407.7,
+        "error_percent": -25.1,
+        "apogee_time_s": 22.7,
+        "max_mach": 0.7
       },
       "team_drag": {
-        "apogee_m": 3009.4,
-        "altimeter_reading_m": 2771.4,
-        "error_percent": -13.7,
-        "apogee_time_s": 24.8,
+        "apogee_m": 3079.6,
+        "altimeter_reading_m": 2835.4,
+        "error_percent": -11.8,
+        "apogee_time_s": 25.1,
         "max_mach": 0.73
       },
       "subsonic_v2": "stopped: outside the Mach range",
       "monte_carlo": {
         "range_90_percent_m": [
-          2418,
-          3248
+          2473,
+          3341
         ],
-        "measured_true_height_m": 3495,
+        "measured_true_height_m": 3492,
         "inside": false
       },
       "recovery": {
@@ -465,17 +467,18 @@
           154.19830999981485
         ],
         "predicted_xy_m": [
-          393.81262520959046,
-          -211.63834832223134
+          675.832658159408,
+          -76.72726989278621
         ],
         "landing_error_m": null,
-        "same_height_error_m": 1138.0343093720855,
+        "same_height_error_m": 828.4450864238493,
         "latest_landing_xy_m": [
-          1584.2655412383442,
-          216.20171843508965
+          1584.2647449383699,
+          216.2006060766704
         ],
         "latest_uses_post_open_drift": false,
-        "apogee_error_xy_m": 780.1544082239725,
+        "outside_terrain": false,
+        "apogee_error_xy_m": 602.2527773410626,
         "gaps": 0,
         "rejected_fixes": 0
       }
@@ -485,31 +488,31 @@
       "measured_apogee_m": 3904,
       "measured_apogee_time_s": 27.7,
       "nominal": {
-        "apogee_m": 3835.0,
-        "altimeter_reading_m": 3636.9,
-        "error_percent": -6.8,
-        "apogee_time_s": 26.6,
+        "apogee_m": 3839.9,
+        "altimeter_reading_m": 3641.5,
+        "error_percent": -6.7,
+        "apogee_time_s": 26.7,
         "max_mach": 0.95
       },
       "low": {
-        "apogee_m": 4175.2,
-        "altimeter_reading_m": 3960.5,
-        "error_percent": 1.4,
-        "apogee_time_s": 28.0,
+        "apogee_m": 4180.7,
+        "altimeter_reading_m": 3965.8,
+        "error_percent": 1.6,
+        "apogee_time_s": 28.1,
         "max_mach": 0.97
       },
       "high": {
-        "apogee_m": 3363.4,
-        "altimeter_reading_m": 3188.4,
-        "error_percent": -18.3,
+        "apogee_m": 3367.6,
+        "altimeter_reading_m": 3192.5,
+        "error_percent": -18.2,
         "apogee_time_s": 24.6,
         "max_mach": 0.92
       },
       "subsonic_v2": "stopped: outside the Mach range",
       "monte_carlo": {
         "range_90_percent_m": [
-          3298,
-          4359
+          3311,
+          4353
         ],
         "measured_true_height_m": 4117,
         "inside": true
@@ -520,44 +523,44 @@
       "measured_apogee_m": 1316.7,
       "measured_apogee_time_s": 16.3,
       "nominal": {
-        "apogee_m": 1479.5,
-        "altimeter_reading_m": 1505.7,
-        "error_percent": 14.4,
-        "apogee_time_s": 17.3,
+        "apogee_m": 1483.5,
+        "altimeter_reading_m": 1509.8,
+        "error_percent": 14.7,
+        "apogee_time_s": 17.4,
         "max_mach": 0.54
       },
       "low": {
-        "apogee_m": 1576.4,
-        "altimeter_reading_m": 1602.7,
-        "error_percent": 21.7,
+        "apogee_m": 1580.5,
+        "altimeter_reading_m": 1606.8,
+        "error_percent": 22.0,
         "apogee_time_s": 18.0,
         "max_mach": 0.55
       },
       "high": {
-        "apogee_m": 1368.7,
-        "altimeter_reading_m": 1393.2,
-        "error_percent": 5.8,
+        "apogee_m": 1372.5,
+        "altimeter_reading_m": 1397.0,
+        "error_percent": 6.1,
         "apogee_time_s": 16.5,
         "max_mach": 0.53
       },
       "team_drag": {
-        "apogee_m": 1292.8,
-        "altimeter_reading_m": 1316.8,
-        "error_percent": 0.0,
+        "apogee_m": 1296.4,
+        "altimeter_reading_m": 1320.4,
+        "error_percent": 0.3,
         "apogee_time_s": 16.0,
         "max_mach": 0.52
       },
       "subsonic_v2": {
-        "apogee_m": 1471.1,
-        "altimeter_reading_m": 1497.1,
-        "error_percent": 13.7,
+        "apogee_m": 1475.2,
+        "altimeter_reading_m": 1501.3,
+        "error_percent": 14.0,
         "apogee_time_s": 17.3,
         "max_mach": 0.54
       },
       "monte_carlo": {
         "range_90_percent_m": [
-          1265,
-          1693
+          1269,
+          1701
         ],
         "measured_true_height_m": 1294,
         "inside": true
@@ -568,37 +571,37 @@
       "measured_apogee_m": 458.97,
       "measured_apogee_time_s": 10.2,
       "nominal": {
-        "apogee_m": 461.7,
-        "altimeter_reading_m": 461.0,
-        "error_percent": 0.5,
+        "apogee_m": 461.3,
+        "altimeter_reading_m": 460.7,
+        "error_percent": 0.4,
         "apogee_time_s": 10.2,
         "max_mach": 0.25
       },
       "low": {
-        "apogee_m": 468.7,
-        "altimeter_reading_m": 468.1,
-        "error_percent": 2.0,
+        "apogee_m": 468.3,
+        "altimeter_reading_m": 467.7,
+        "error_percent": 1.9,
         "apogee_time_s": 10.3,
         "max_mach": 0.26
       },
       "high": {
-        "apogee_m": 445.4,
-        "altimeter_reading_m": 444.7,
-        "error_percent": -3.1,
+        "apogee_m": 445.2,
+        "altimeter_reading_m": 444.5,
+        "error_percent": -3.2,
         "apogee_time_s": 10.0,
         "max_mach": 0.25
       },
       "team_drag": {
-        "apogee_m": 460.7,
-        "altimeter_reading_m": 460.1,
+        "apogee_m": 460.4,
+        "altimeter_reading_m": 459.8,
         "error_percent": 0.2,
         "apogee_time_s": 10.2,
         "max_mach": 0.25
       },
       "subsonic_v2": {
-        "apogee_m": 461.5,
-        "altimeter_reading_m": 460.9,
-        "error_percent": 0.4,
+        "apogee_m": 461.1,
+        "altimeter_reading_m": 460.5,
+        "error_percent": 0.3,
         "apogee_time_s": 10.2,
         "max_mach": 0.25
       },

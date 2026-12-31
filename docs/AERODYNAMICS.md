@@ -69,7 +69,14 @@ check implementation and continuity with earlier results.
 - Explicit `niskanen_v1` treats a manual input as `Cd0` and evaluates
   angle-dependent tables at `α = β = 0`. Select `off` for the original law.
   The setting persists when switching between drag sources.
-- Fixed component increments are added after the correction. A Monte Carlo
+- With `off`, the supplied drag keeps its size but always opposes axial motion: it
+  reverses for tail-first flow and passes zero smoothly within 10° of broadside. RocketPy
+  alone pushes toward the tail at every angle, which accelerates a rocket that falls
+  tail first.
+- Surface lift uses the angle to the nearer end of the body axis, so straight tail-first
+  flow gives no side force. RocketPy extends the small-angle slope to 180°.
+- Fixed component increments are added after the correction and follow the flow
+  direction in the same way. A Monte Carlo
   drag factor scales the resulting coefficient. Mach limits stay in force.
 - Compiling a design resolves the mode before sending it to a worker.
   Saved run inputs without this field replay with `off`. Recompiling an

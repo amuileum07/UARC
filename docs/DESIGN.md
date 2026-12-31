@@ -165,14 +165,47 @@ at the declared axial attachment stations (`lower_attachment_m`,
 body's instantaneous CG and optional cord rupture at `breaking_tension_n`.
 RocketPy flies the joined stack to its apogee, or to an earlier separation with a
 known time; every later phase, including recovery of a stack that is still joined,
-uses the coupled integrator. Parachutes stay with their own stage. The Monte Carlo
-landing region covers the uppermost stage only. Tumbling tethered stages are
+uses the coupled integrator. Parachutes stay with their own stage. Monte Carlo reports
+a landing spread for every stage. A measured whole-rocket mass, CG or inertia is shared
+among the stages in proportion to their computed mass, so a separation neither adds nor
+removes mass; enter measured component masses when the real split is known.
+`SeparationConfig.charge` replaces the typed impulse with an
+[ejection charge](#ejection-charge). `push_offset_m` moves either push off the body axis
+and turns the stages. `summary.separations` reports the parting speed, the force the air
+and thrust already apply to the joint, and the first time the stages are closer together
+than when joined. Tumbling tethered stages are
 sensitive to small changes, so treat one landing point as a sample, not a forecast.
 Distributed tether mass/air-drag, cord tangling, parachute opening-shock canopy
 inflation dynamics, and near-field aerodynamic wake/plume impingement between
 closely spaced separating stages are not modelled. Strap-on boosters, pods and
 off-axis aerodynamic surfaces remain outside this contract and are rejected
 explicitly by importers.
+
+### Ejection charge
+
+`EjectionChargeConfig` describes a powder charge in the closed bay between two stages.
+The gas follows the ideal-gas sizing `p = m R T / V` of
+[Nakka, "Sizing the Ejection Charge"](https://www.nakka-rocketry.net/Appendix-E.htm), who
+measured pressures close to it for a similar powder. UARC lets the bay grow while the
+coupler slides:
+
+1. The powder feeds gas at a constant rate during `burn_time_s`. `gas_energy_j_kg` is
+   `R T`. The default 219 kJ/kg comes from the constants of common charge calculators;
+   the same source calculates about 300 kJ/kg for one real powder.
+2. The joint holds until the gas force on the bay plus the outside force exceeds
+   `shear_pins × pin_strength_n + friction_n`. The outside force is the difference between
+   the free accelerations of the two stages, so drag may help and a burning motor holds.
+3. The gas then expands adiabatically (`γ = 1.2`, assumed) against the outside air until
+   the stages have moved `stroke_m`. `vent_area_mm2` leaks through an orifice.
+
+If the pins hold or the coupler stops early, the stages stay joined and the upper motor is
+not lit. The default 100 N per pin is a 2-56 nylon screw: 42 MPa shear strength
+([Nakka, Appendix G](https://www.nakka-rocketry.net/Appendix-G.htm)) times its 2.4 mm²
+stress area. Reported tests of such pins scatter widely.
+
+The push acts at one instant, because the stroke lasts milliseconds. Heat lost to the walls,
+pin scatter, pressure trapped from the ground and a parachute blocked in an unopened bay are
+not modelled. Decide the real charge with a ground test.
 
 | Position field | Reference point |
 | --- | --- |

@@ -202,6 +202,7 @@ each independent trial.
 | `rail_angle_std_deg` | Standard deviation of the rail pointing error, 0–15°. It is applied independently about two perpendicular axes, so a vertical rail can lean in any direction. |
 | `parachute_drag_std_pct` | Relative standard deviation of parachute drag area, 0–100%. |
 | `parachute_delay_std_s` | Standard deviation of deployment delay in seconds, 0–60. The resulting lag is never below zero. |
+| `separation_std_pct` | Multi-stage designs only. Relative standard deviation of each separation impulse, or of the gas energy of an ejection charge, 0–100%. Joints are independent. |
 | `independent_parachutes` | Draw separate area and delay perturbations for each canopy in design order. Defaults to shared draws. |
 
 Omitted spreads are zero. Each mass, drag, thrust and parachute drag multiplier
@@ -229,6 +230,11 @@ observed distributions. Each metric gives the count, mean, population standard
 deviation and linearly interpolated 5th, 50th and 95th percentiles. The
 percentiles describe the sampled inputs and model. They do not establish a
 flight safety boundary.
+
+A multi-stage report also contains `stages`, with the same landing statistics for every
+stage, and each trial lists `stage_impacts_m` and `failed_separations`. The top-level
+landing values remain those of the uppermost stage. Check every stage when choosing a
+safety zone.
 
 With at least two paired impacts the report also gives 50%, 90% and 95%
 joint landing radii. The centre is the component-wise median. Each radius

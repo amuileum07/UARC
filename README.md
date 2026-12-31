@@ -22,8 +22,9 @@ PyPI; it updates after publication without editing this README.
 
 - Edit rocket components, materials, motors, tanks and recovery hardware;
   calculate mass, center of gravity and inertia with measured overrides.
-- Design rockets with 2 to 4 stages: set separation, upper-stage ignition and a
-  shock cord between stages, then compare each stage's flight and landing.
+- Design rockets with 2 to 4 stages: set separation, ejection charges with shear
+  pins, upper-stage ignition and a shock cord between stages, then compare each
+  stage's flight and landing spread.
 - Preview the same design in SVG 2D and Three.js 3D views.
 - Select launch locations by Korean/English place search, map picking or
   coordinates. Apply NOAA GFS / ECMWF IFS forecasts through Open-Meteo,
@@ -226,8 +227,8 @@ physical envelopes. Full equations, comparison tables and raw audit data are in
   and boattail wave drag and the base drag rise to `subsonic_v2`. Flown through
   UARC's engine, [11 published student rockets](./docs/VALIDATION.md#published-student-rocket-flights-2026-12-29)
   with simulated peak Mach numbers of 0.25–1.01 give a mean signed barometric
-  apogee error of −4.5% (range −18.5% to +14.4%) and a mean absolute percentage
-  error of 8.3%. The 5th–95th percentile intervals covered 10 of 11
+  apogee error of −4.3% (range −16.6% to +14.7%) and a mean absolute percentage
+  error of 8.1%. The 5th–95th percentile intervals covered 10 of 11
   height estimates after conversion from altimeter readings. The input spreads
   were chosen after seeing these errors. The [recovery audit](./docs/RECOVERY_VALIDATION_KO.md)
   compares two inferred touchdowns and two incomplete tracks separately.

@@ -1,5 +1,39 @@
 # Backend verification — 2026-10-25
 
+## Separation physics (2026-12-31)
+
+These checks compare equations and conservation laws. No multi-stage flight record was used.
+
+**RocketPy equations of motion.** `Flight.u_dot_generalized` in RocketPy 1.13.0 measures
+the center of mass from the wrong side of the dry-mass point while propellant is aboard.
+For the two-stage test design at 3° incidence it gave −20.75 rad/s² where Euler's equations
+give −17.33 rad/s². Both agree once the propellant is gone. UARC corrects this for single-
+and multi-stage flights in `app/simulation/flight_dynamics.py`; with propellant, spin and
+air loads the result now matches to 2 × 10⁻⁶. The flights below were calculated again: the
+standard deviation of the apogee error went from 9.2% to 9.0% and the largest error from
+−18.5% to −16.6%. The recovery, motor-fit and earlier audits were not repeated.
+
+**Mass.** For computed and measured mass properties, two and three stages, the mass, first
+moment and inertia of the separated bodies equal those of the joined body to 1 × 10⁻⁹.
+
+**Tether.** `tests/test_tether_physics.py` compares:
+
+| Check | Agreement |
+| --- | --- |
+| Peak tension, stretch and impulse of a damped spring, ζ = 0.05–0.8 | 0.5%, 0.5%, 2% |
+| Linear and angular momentum of two tumbling stages with offset cords | 10⁻⁵ m/s, 0.01% |
+| Energy without damping; with damping it never increases | 0.01% |
+| Two cords in a chain below a canopy against the weight they carry | 1% |
+| Snatch below a canopy against a separate DOP853 solution | 0.5% |
+| Peak tension at tolerances 10⁻⁶ and 10⁻¹⁰ | 0.3% |
+
+They found two errors, now fixed: the reported impulse of a damped cord included a false
+ramp before it became taut, and a cord turned a fueled stage about a mirrored center of
+mass.
+
+**Ejection charge.** `tests/test_ejection.py` compares the closed-bay pressure with the
+ideal gas law and the exit speed with the work of an adiabatic expansion (1%).
+
 ## Published student rocket flights (2026-12-29)
 
 Eleven rockets from the MIT-licensed examples of
@@ -15,24 +49,24 @@ uv run python scripts/validate_team_flights.py --rocketpy ../../RocketPy --outpu
 
 | Rocket | Max Mach | Altimeter apogee, m | UARC reading, m | Error | Error with team drag | Apogee time error, s | 90% range, m | Converted height, m |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Andromeda | 1.01 | 3443 | 3648 | +6.0% | +0.4% | −0.4 | 3411–4266 | 3609 ✓ |
-| Astra | 0.90 | 3250 | 3017 | −7.2% | −10.8% | −0.5 | 2762–3614 | 3417 ✓ |
-| Cavour | 0.90 | 2789 | 2683 | −3.8% | −3.1% | −1.7 | 2439–3221 | 2911 ✓ |
-| Erebus | 0.86 | 3020 | 2624 | −13.1% | −12.0% | −1.4 | 2377–3134 | 3128 ✓ |
-| Genesis | 0.84 | 2916 | 2671 | −8.4% | −0.1% | −1.2 | 2430–3205 | 3056 ✓ |
-| Halcyon | 0.81 | 3450 | 3057 | −11.4% | −10.9% | −3.1 | 2747–3705 | 3612 ✓ |
-| Lince | 0.97 | 3587 | 3526 | −1.7% | −12.4% | +0.2 | 3248–4143 | 3759 ✓ |
-| Juno III | 0.72 | 3213 | 2617 | −18.5% | −13.7% | −1.4 | 2418–3248 | 3495 ✗ |
-| Prometheus | 0.95 | 3904 | 3637 | −6.8% | – | −1.1 | 3298–4359 | 4117 ✓ |
-| NDRT 2020 | 0.54 | 1317 | 1506 | +14.4% | +0.0% | +1.0 | 1265–1693 | 1294 ✓ |
-| Bella Lui | 0.25 | 459 | 461 | +0.5% | +0.2% | 0.0 | 385–530 | 460 ✓ |
+| Andromeda | 1.01 | 3443 | 3646 | +5.9% | +0.3% | −0.4 | 3410–4264 | 3609 ✓ |
+| Astra | 0.90 | 3250 | 3015 | −7.2% | −10.9% | −0.5 | 2762–3612 | 3417 ✓ |
+| Cavour | 0.90 | 2789 | 2686 | −3.7% | −3.1% | −1.6 | 2443–3225 | 2911 ✓ |
+| Erebus | 0.86 | 3020 | 2622 | −13.2% | −12.0% | −1.4 | 2376–3131 | 3128 ✓ |
+| Genesis | 0.84 | 2916 | 2672 | −8.4% | −0.1% | −1.2 | 2433–3207 | 3056 ✓ |
+| Halcyon | 0.81 | 3450 | 3062 | −11.2% | −10.8% | −3.1 | 2751–3711 | 3612 ✓ |
+| Lince | 0.97 | 3587 | 3530 | −1.6% | −12.4% | +0.2 | 3254–4151 | 3759 ✓ |
+| Juno III | 0.72 | 3213 | 2680 | −16.6% | −11.8% | −1.1 | 2473–3341 | 3492 ✗ |
+| Prometheus | 0.95 | 3904 | 3642 | −6.7% | – | −1.0 | 3311–4353 | 4117 ✓ |
+| NDRT 2020 | 0.54 | 1317 | 1510 | +14.7% | +0.3% | +1.1 | 1269–1701 | 1294 ✓ |
+| Bella Lui | 0.25 | 459 | 461 | +0.4% | +0.2% | 0.0 | 385–530 | 460 ✓ |
 
-**Apogee.** The signed error averages −4.5% with a standard deviation of 9.2%.
-The mean absolute percentage error is 8.3%, with 7 of 11 flights within ±10%.
+**Apogee.** The signed error averages −4.3% with a standard deviation of 9.0%.
+The mean absolute percentage error is 8.1%, with 7 of 11 flights within ±10%.
 On the ten flights with team drag data, the mean absolute percentage error is
-8.5% with `transonic_v1` and 6.4% with team drag. See the
+8.3% with `transonic_v1` and 6.2% with team drag. See the
 [v0.7.1 assessment in Korean](SIMULATION_ASSESSMENT_KO.md) for the time step check. Juno III
-uses a student-built motor, and its error stays at −13.7% with the team's drag, so drag
+uses a student-built motor, and its error stays at −11.8% with the team's drag, so drag
 alone does not explain it. The notebook results of the seven EuRoC teams are reproduced within 12 m.
 
 **Altimeters.** Official heights are barometric. An altimeter assumes the standard
@@ -43,8 +77,8 @@ height the altimeter would show (`apogee_barometric_agl_m`). The conversion give
 
 **Fin construction.** The teams do not publish fin sections or finish. The nominal case
 is a 3 mm rounded fin with production paint, fixed before the first run. A streamlined
-section with smooth paint gives +5.7% on average, a 4 mm square section with rough
-paint −17.1%. Enter the real section: it matters more than any other input here.
+section with smooth paint gives +6.0% on average, a 4 mm square section with rough
+paint −16.8%. Enter the real section: it matters more than any other input here.
 
 **Uncertainty.** Sixty Monte Carlo trials per rocket used standard deviations of
 15% drag, 5% thrust, 1% mass, 1° rail angle and 2 m/s for each wind component.
@@ -54,7 +88,7 @@ estimates fall within the 5th–95th percentile range. The spreads were chosen
 after seeing the errors above. Coverage on new flights remains untested.
 
 **Apogee time.** Counted from the moment the rocket passes 1% of its apogee, UARC
-reaches apogee 3.1 s early to 1.0 s late, 0.9 s early on average. Do not use a predicted
+reaches apogee 3.1 s early to 1.1 s late, 0.8 s early on average. Do not use a predicted
 time as the only parachute trigger. An earlier version of this section gave 4.8 s early
 to 0.8 s late: it read the Juno III log in feet although it is in metres, and took one
 corrupt last row as the apogee. The apogee errors do not use that log and did not change.
