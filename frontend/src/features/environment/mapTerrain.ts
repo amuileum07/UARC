@@ -3,6 +3,9 @@ import * as Cesium from "cesium";
 import { terrainTile } from "../../lib/terrain.ts";
 import type { TerrainGrid } from "../../lib/types";
 
+// About 2.4 m between vertices at the equator, finer than 5 m acquisitions.
+const LAST_TERRAIN_LEVEL = 18;
+
 export function heightmapProvider(
   options: ConstructorParameters<
     typeof Cesium.CustomHeightmapTerrainProvider
@@ -10,11 +13,13 @@ export function heightmapProvider(
 ) {
   const provider = new Cesium.CustomHeightmapTerrainProvider(options);
   const levelZeroError = provider.getLevelMaximumGeometricError(0);
-  // Cap display detail at level 18 (~2.4 m samples), finer than 5 m acquisitions.
-  // Raise this cap if finer display grids are supported.
+  // We can generate any display tile directly. Unknown availability makes
+  // Cesium wait on every parent before it can even select the next level.
+  provider.getTileDataAvailable = (_x, _y, level) =>
+    level <= LAST_TERRAIN_LEVEL;
   // A leaf mask alone still lets Cesium refine upsampled tiles.
   provider.getLevelMaximumGeometricError = (level) =>
-    level >= 18 ? 0 : levelZeroError / 2 ** level;
+    level >= LAST_TERRAIN_LEVEL ? 0 : levelZeroError / 2 ** level;
   provider.requestTileGeometry = (x, y, level) => {
     const heights = options.callback(x, y, level);
     if (heights === undefined) return undefined;
@@ -24,7 +29,7 @@ export function heightmapProvider(
           buffer: Array.isArray(buffer) ? new Float64Array(buffer) : buffer,
           width: options.width,
           height: options.height,
-          childTileMask: level < 18 ? 15 : 0,
+          childTileMask: level < LAST_TERRAIN_LEVEL ? 15 : 0,
         }),
     );
   };
@@ -164,6 +169,25 @@ export type FlightView =
   | "body"
   | "site";
 
+/** Select display detail without changing source resolution or the saved DEM. */
+export function configureTerrainDetail(
+  globe: Cesium.Globe,
+  streamAWS: boolean,
+  mode: "2D" | "3D",
+  view: FlightView,
+) {
+  // Loading skipped ancestors competes with the visible tiles. Allow more
+  // descendants per traversal while the AWS provider bounds actual downloads.
+  const generated =
+    globe.terrainProvider instanceof Cesium.CustomHeightmapTerrainProvider;
+  const streamed3D = generated && streamAWS && mode === "3D";
+  globe.preloadAncestors = !generated;
+  globe.loadingDescendantLimit = streamed3D ? 50 : 20;
+  // Keep the usual two-pixel target on moving replay cameras and local grids.
+  globe.maximumScreenSpaceError =
+    streamed3D && view !== "follow" && view !== "body" ? 1.5 : 2;
+}
+
 function trajectoryView(
   points: Cesium.Cartesian3[],
   sphere: Cesium.BoundingSphere,
@@ -221,22 +245,39 @@ function trajectoryView(
   return new Cesium.HeadingPitchRange(heading, pitch, range);
 }
 
+const cameraHolds = new WeakMap<Cesium.Scene, () => void>();
+
 /**
  * Coarse tiles can briefly stand above a framed camera. Cesium would push the
  * camera up and leave it there, so ignore collisions until the terrain is ready.
  */
 export function holdCameraWhileTerrainLoads(viewer: Cesium.Viewer) {
   const { scene } = viewer;
+  // A refit supersedes the previous camera's pending completion check.
+  cameraHolds.get(scene)?.();
   scene.screenSpaceCameraController.enableCollisionDetection = false;
+  let wasLoaded = false;
   const release = scene.postRender.addEventListener(() => {
-    if (!scene.globe.tilesLoaded) return;
+    // The queue can empty for one frame as Cesium switches from a coarse
+    // parent to its descendants. Let the next traversal confirm completion.
+    if (!scene.globe.tilesLoaded) {
+      wasLoaded = false;
+      return;
+    }
+    if (!wasLoaded) {
+      wasLoaded = true;
+      scene.requestRender();
+      return;
+    }
     release();
+    cameraHolds.delete(scene);
     // Cesium can keep the ground height of a coarse tile after finer ones load.
     // It has no public refresh, and a stale value would still push the camera up.
     (scene as Cesium.Scene & { _globeHeightDirty: boolean })._globeHeightDirty =
       true;
     scene.screenSpaceCameraController.enableCollisionDetection = true;
   });
+  cameraHolds.set(scene, release);
 }
 
 export function frameMap(

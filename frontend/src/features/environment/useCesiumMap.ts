@@ -25,6 +25,7 @@ import {
 } from "./cesiumScene";
 import type { MapImagery, SecondaryStageOverlay } from "./cesiumScene";
 import {
+  configureTerrainDetail,
   frameMap,
   holdCameraWhileTerrainLoads,
   terrainBounds,
@@ -399,6 +400,7 @@ export function useCesiumMap({
     const current = viewer.current;
     const host = container.current;
     if (!ready || !current || !host) return;
+    configureTerrainDetail(current.scene.globe, streamAWS, mode, view);
     const targetMode =
       mode === "2D" ? Cesium.SceneMode.SCENE2D : Cesium.SceneMode.SCENE3D;
     if (current.scene.mode !== targetMode) {
@@ -427,7 +429,7 @@ export function useCesiumMap({
     });
     observer.observe(host);
     return () => observer.disconnect();
-  }, [mode, ready, fit, resultView]);
+  }, [mode, ready, fit, resultView, streamAWS, view]);
 
   useEffect(() => {
     const current = viewer.current;

@@ -12,6 +12,7 @@ import {
 import { editDesign } from "./edit.ts";
 import { automaticWeatherRequest, weatherRequest } from "./weather.ts";
 import {
+  configureTerrainDetail,
   terrainProvider,
   frameMap,
   holdCameraWhileTerrainLoads,
@@ -106,12 +107,41 @@ test("terrain camera bounds include interior height extrema without wire generat
   );
 });
 
+test("3D streaming refines stationary views and resets detail on camera and provider changes", () => {
+  const globe = { terrainProvider: awsTerrainProvider(grid, 0, assert.fail) };
+  for (const view of ["site", "whole", "side", "overhead"]) {
+    configureTerrainDetail(globe, true, "3D", view);
+    assert.equal(globe.preloadAncestors, false);
+    assert.equal(globe.loadingDescendantLimit, 50);
+    assert.equal(globe.maximumScreenSpaceError, 1.5);
+  }
+  for (const view of ["follow", "body"]) {
+    configureTerrainDetail(globe, true, "3D", view);
+    assert.equal(globe.maximumScreenSpaceError, 2);
+  }
+  configureTerrainDetail(globe, true, "2D", "whole");
+  assert.equal(globe.maximumScreenSpaceError, 2);
+  assert.equal(globe.loadingDescendantLimit, 20);
+  globe.terrainProvider = terrainProvider(grid, 0);
+  configureTerrainDetail(globe, false, "3D", "site");
+  assert.equal(globe.preloadAncestors, false);
+  assert.equal(globe.maximumScreenSpaceError, 2);
+  globe.terrainProvider = new Cesium.EllipsoidTerrainProvider();
+  configureTerrainDetail(globe, true, "3D", "site");
+  assert.equal(globe.preloadAncestors, true);
+  assert.equal(globe.maximumScreenSpaceError, 2);
+});
+
 test("terrain providers stop adding geometric detail beyond supported source resolution", async () => {
   const location = Cesium.Cartographic.fromDegrees(20.01, 10.01);
   for (const provider of [
     terrainProvider(grid, 0),
     awsTerrainProvider(grid, 0, assert.fail),
   ]) {
+    for (const level of [0, 1, 10, 14, 17, 18, 19, 30]) {
+      const { x, y } = provider.tilingScheme.positionToTileXY(location, level);
+      assert.equal(provider.getTileDataAvailable(x, y, level), level <= 18);
+    }
     assert.ok(provider.getLevelMaximumGeometricError(17) > 0);
     for (const level of [18, 19, 30, 31])
       assert.equal(provider.getLevelMaximumGeometricError(level), 0);
@@ -352,20 +382,34 @@ test("camera collisions pause only until the terrain around a framed view loads"
   const controller = { enableCollisionDetection: true };
   const postRender = new Cesium.Event();
   const globe = { tilesLoaded: false };
+  let renders = 0;
   const viewer = {
     scene: {
       screenSpaceCameraController: controller,
       postRender,
       globe,
+      requestRender: () => renders++,
       _globeHeightDirty: false,
     },
   };
   holdCameraWhileTerrainLoads(viewer);
   holdCameraWhileTerrainLoads(viewer); // A resize can refit before a render.
+  assert.equal(postRender.numberOfListeners, 1);
   postRender.raiseEvent();
   assert.equal(controller.enableCollisionDetection, false);
   assert.equal(viewer.scene._globeHeightDirty, false);
   globe.tilesLoaded = true;
+  postRender.raiseEvent();
+  assert.equal(renders, 1);
+  holdCameraWhileTerrainLoads(viewer);
+  postRender.raiseEvent();
+  assert.equal(controller.enableCollisionDetection, false);
+  // A coarse tile can empty the queue before the next traversal refines it.
+  globe.tilesLoaded = false;
+  postRender.raiseEvent();
+  globe.tilesLoaded = true;
+  postRender.raiseEvent();
+  assert.equal(controller.enableCollisionDetection, false);
   postRender.raiseEvent();
   assert.equal(viewer.scene._globeHeightDirty, true);
   assert.equal(controller.enableCollisionDetection, true);
@@ -647,16 +691,64 @@ function terrainImages(t, image) {
   };
 }
 
+function solidTile(height) {
+  const pixels = new Uint8ClampedArray(256 * 256 * 4);
+  for (let i = 0; i < pixels.length; i += 4)
+    pixels.set([128, height, 0, 255], i);
+  return pixels;
+}
+
+test("busy AWS streaming defers new sources but shares pending parents and renders saved tiles", async (t) => {
+  const pixels = solidTile(71);
+  const invalid = new Uint8ClampedArray(pixels.length);
+  const images = terrainImages(t, (key) =>
+    key === "14/0/0" ? invalid : pixels,
+  );
+  const { awsTerrainProvider: freshProvider } = await import(
+    "../features/environment/awsTerrain.ts?busy"
+  );
+  let fallbacks = 0;
+  const provider = freshProvider(grid, 5, assert.fail, () => fallbacks++);
+  await provider.requestTileGeometry(9, 0, 14);
+  const pending = Array.from({ length: 8 }, (_, x) =>
+    provider.requestTileGeometry(x, 0, 14),
+  );
+  assert.equal(images.requests.length, 9);
+  assert.equal(provider.requestTileGeometry(8, 0, 14), undefined);
+  const sibling = provider.requestTileGeometry(1, 1, 15);
+  const cached = provider.requestTileGeometry(9, 0, 14);
+  const { x, y } = provider.tilingScheme.positionToTileXY(
+    Cesium.Cartographic.fromDegrees(20.01, 10.01),
+    18,
+  );
+  const saved = provider.requestTileGeometry(x, y, 18);
+  assert.ok(saved && sibling && cached);
+  await Promise.all([...pending, sibling, saved, cached]);
+  assert.equal(fallbacks, 2);
+  assert.equal(images.closed(), 10);
+  assert.equal(images.requests.length, 10);
+  assert.equal(images.requests.at(-1), "13/0/0");
+  assert.ok(await provider.requestTileGeometry(8, 0, 14));
+  assert.equal(images.requests.at(-1), "14/8/0");
+});
+
+test("AWS display cache keeps recently visited sources when the 65th tile arrives", async (t) => {
+  const pixels = solidTile(11);
+  const images = terrainImages(t, () => pixels);
+  const { awsTerrainProvider: freshProvider } = await import(
+    "../features/environment/awsTerrain.ts?lru"
+  );
+  const provider = freshProvider(null, 0, assert.fail);
+  for (let x = 0; x < 64; x++) await provider.requestTileGeometry(x, 0, 7);
+  for (const x of [0, 64, 0, 1]) await provider.requestTileGeometry(x, 0, 7);
+  assert.equal(images.requests.length, 66);
+  assert.deepEqual(images.requests.slice(64), ["7/64/0", "7/1/0"]);
+});
+
 test("concurrent tile decoding reuses one canvas and clears transparent source pixels", async (t) => {
-  const rgba = (height) => {
-    const pixels = new Uint8ClampedArray(256 * 256 * 4);
-    for (let i = 0; i < pixels.length; i += 4)
-      pixels.set([128, height, 0, 255], i);
-    return pixels;
-  };
   const images = terrainImages(t, (key) => {
     if (key === "2/2/1") return new Uint8ClampedArray(256 * 256 * 4);
-    return rgba({ "2/0/1": 16, "2/1/1": 32, "1/1/0": 64 }[key]);
+    return solidTile({ "2/0/1": 16, "2/1/1": 32, "1/1/0": 64 }[key]);
   });
   const { awsTerrainProvider: freshProvider } = await import(
     "../features/environment/awsTerrain.ts?shared-canvas"
