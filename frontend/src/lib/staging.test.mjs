@@ -8,6 +8,7 @@ import { stabilityIssue } from "./stability.ts";
 import {
   addUpperStage,
   defaultStageTether,
+  detachedStageCount,
   disableMultiStage,
   enableMultiStage,
   removeStageById,
@@ -101,6 +102,19 @@ test("enableMultiStage splits components into valid stages and disableMultiStage
   const single = disableMultiStage(backToTwo);
   assert.equal(single.stages.length, 0);
   assert.ok(single.components.every((c) => !("stage_id" in c)));
+});
+
+test("a separated stage and every stage below it leave the uppermost stage", () => {
+  // The uppermost stage repeats the time it was released, which must not count twice.
+  const stages = [3, 5, 5].map((separation_time_s) => ({ separation_time_s }));
+  assert.deepEqual(
+    [0, 2.9, 3, 4.9, 5, 9].map((time) => detachedStageCount(stages, time)),
+    [0, 0, 1, 1, 2, 2],
+  );
+  stages[0].separation_time_s = null;
+  assert.equal(detachedStageCount(stages, 4), 0);
+  assert.equal(detachedStageCount(stages, 6), 2);
+  assert.equal(detachedStageCount(undefined, 6), 0);
 });
 
 test("sampleMultistageAt, flightStages, and stabilityIssue handle tether & stage events", () => {

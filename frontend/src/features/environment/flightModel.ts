@@ -68,7 +68,29 @@ export function createFlightModel(
     disposeGroup(shell);
     throw Error("Empty flight model");
   }
-  shell.position.copy(box.getCenter(new THREE.Vector3())).negate();
+  // Parts of a separated stage leave the model; what remains is centered on the marker.
+  const order = new Map(design.stages?.map((stage, i) => [stage.id, i]));
+  const partStage = new Map(
+    design.components.map((c) => [c.id, order.get(c.stage_id ?? "") ?? 0]),
+  );
+  const boxes = new Map(
+    shell.children.map((mesh) => [mesh, new THREE.Box3().setFromObject(mesh)]),
+  );
+  let detached = -1;
+  const detach = (count: number) => {
+    if (count === detached) return;
+    detached = count;
+    const rest = new THREE.Box3();
+    for (const mesh of shell.children) {
+      mesh.visible =
+        !count || (partStage.get(mesh.userData.componentId) ?? 0) >= count;
+      const part = boxes.get(mesh);
+      if (mesh.visible && part) rest.union(part);
+    }
+    if (!rest.isEmpty())
+      shell.position.copy(rest.getCenter(new THREE.Vector3())).negate();
+  };
+  detach(0);
   body.scale.setScalar(1 / size);
   body.add(shell);
   root.add(body);
@@ -102,7 +124,7 @@ export function createFlightModel(
   const basis = new THREE.Matrix4();
   let point: Cesium.Cartesian3 | undefined;
   let pixels = 0;
-  const detach = viewer.scene.postRender.addEventListener(() => {
+  const stopRendering = viewer.scene.postRender.addEventListener(() => {
     if (lost) return;
     const pos =
       point &&
@@ -128,8 +150,14 @@ export function createFlightModel(
     canvas.dataset.rendered = "true";
   });
   return {
-    show(frame: Frame, position: Cesium.Cartesian3, tracking: boolean) {
+    show(
+      frame: Frame,
+      position: Cesium.Cartesian3,
+      tracking: boolean,
+      detachedStages: number,
+    ) {
       point = position;
+      detach(detachedStages);
       const q = frame.attitude;
       if (!q) {
         pixels = 0;
@@ -151,7 +179,7 @@ export function createFlightModel(
       canvas.style.width = canvas.style.height = `${pixels}px`;
     },
     destroy() {
-      detach();
+      stopRendering();
       canvas.removeEventListener("webglcontextlost", hideModel);
       disposeGroup(root);
       renderer.dispose();

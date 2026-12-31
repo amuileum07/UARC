@@ -5,7 +5,7 @@ import { reportFrontendError } from "../../lib/diagnostics";
 import { flightCoordinates, flightPath } from "../../lib/geography";
 import { bracket } from "../../lib/replay";
 import type { Frame, Replay } from "../../lib/replay";
-import { sampleMultistageAt } from "../../lib/staging";
+import { detachedStageCount, sampleMultistageAt } from "../../lib/staging";
 import { createFlightModel } from "./flightModel";
 import type { FlightView } from "./mapTerrain";
 import type {
@@ -526,7 +526,12 @@ export function useCesiumMap({
     follow(current);
     const glyph = modelError ? null : model.current;
     marker.current.show = view !== "body" && (!glyph || !frame.attitude);
-    glyph?.show(frame, selectedPosition, view === "follow");
+    glyph?.show(
+      frame,
+      selectedPosition,
+      view === "follow",
+      detachedStageCount(result?.summary.stages, frame.time),
+    );
     marker.current.position = new Cesium.ConstantPositionProperty(
       selectedPosition,
     );

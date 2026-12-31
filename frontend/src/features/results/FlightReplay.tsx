@@ -185,6 +185,11 @@ export function FlightReplay({ run }: { run: Run }) {
               )}
         </p>
       )}
+      {(s.stages?.length ?? 0) > 1 && (
+        <p className="caption">
+          {t("지도에서 분리된 하단은 점으로, 연결줄은 선으로 표시합니다.")}
+        </p>
+      )}
       <section aria-label={t("비행 이벤트")}>
         <div className="panel-toolbar">
           <h3>{t("비행 이벤트")}</h3>

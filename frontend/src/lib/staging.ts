@@ -434,6 +434,22 @@ export interface SampledStagePoint {
 }
 
 /** Interpolate decimated multi-stage and tether tracks at playback time `time`. */
+/** Number of lower stages that have already left the uppermost stage. */
+export function detachedStageCount(
+  stages: { separation_time_s?: number | null }[] | null | undefined,
+  time: number,
+): number {
+  return (stages ?? [])
+    .slice(0, -1)
+    .reduce(
+      (count, stage, i) =>
+        stage.separation_time_s != null && time >= stage.separation_time_s
+          ? i + 1
+          : count,
+      0,
+    );
+}
+
 export function sampleMultistageAt(
   multistage: MultiStageTelemetry | null | undefined,
   time: number,

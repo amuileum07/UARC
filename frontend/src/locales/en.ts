@@ -47,6 +47,8 @@ export const en: Record<string, string> = {
     "3 DOF flights do not resolve attitude or angle of attack.",
   "낙하산 전개 후 자세는 마지막 계산값입니다. 낙하산 모양은 전개 상태를 나타냅니다.":
     "After deployment the model holds the last computed attitude. The canopy illustrates deployment status.",
+  "지도에서 분리된 하단은 점으로, 연결줄은 선으로 표시합니다.":
+    "On the map, a separated lower stage is a dot and the cord is a line.",
   "비행 이벤트": "Flight events",
   "비행 그래프": "Flight graph",
   확대: "Zoom in",
