@@ -11,7 +11,7 @@ export function ComponentDragEditor() {
   const entries = design.component_drag ?? [];
   const radius =
     previewState === "ready" && preview?.design === design
-      ? preview.result.simulation.rocket.radius
+      ? preview.result.simulation?.rocket.radius
       : null;
   const area = radius ? Math.PI * radius ** 2 : null;
   return (

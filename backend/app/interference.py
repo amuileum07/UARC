@@ -13,7 +13,7 @@ from math import cos, isfinite, pi, radians, sin
 import numpy as np
 
 from app.cad import _moments, _rotation, volume_centroid
-from app.design import compile_design, resolve_joints
+from app.design import compile_design, parts_report, resolve_joints
 from app.schemas.design import (
     AssemblyBody,
     AssemblyCheck,
@@ -303,7 +303,7 @@ def check_assembly(design: RocketDesign, *, tolerance_m: float = 1e-4) -> Assemb
     if not isfinite(tolerance_m) or not 0 < tolerance_m <= 0.01:
         raise ValueError("간섭 허용값은 0보다 크고 10 mm 이하여야 합니다.")
     design, _ = resolve_joints(design)
-    _, report = compile_design(design)
+    report = compile_design(design)[1] if design.has_airframe else parts_report(design)
     bodies = [
         (name, solid.shrink(min(tolerance_m / 2, thickness / 4)))
         for name, solid, thickness in _bodies(

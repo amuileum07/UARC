@@ -194,7 +194,16 @@ export function StepRocket() {
         {file.busy ? t("기체 분석 중…") : t("전체 STEP 선택")}
       </button>
       <InstallProgress busy={file.busy} />
-      {file.error && <p role="alert">{file.error}</p>}
+      {file.error && (
+        <>
+          <p role="alert">{file.error}</p>
+          <p className="muted">
+            {t(
+              "기체 전체가 아닌 부품 파일이면 아래 CAD 부품 추가에서 여세요. 형상과 질량을 그대로 쓸 수 있습니다.",
+            )}
+          </p>
+        </>
+      )}
       {review ? (
         <>
           <Review result={review} />

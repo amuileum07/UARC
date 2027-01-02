@@ -13,7 +13,6 @@ import { designHistory, startHistory } from "./lib/designHistory";
 import {
   componentRemovalIssue,
   editDesign,
-  hasAirframe,
   missingPart,
   removeDesignComponent,
 } from "./lib/edit";
@@ -134,7 +133,7 @@ export function WorkspaceProvider({
     [fieldIssue],
   );
   useEffect(() => {
-    if (hasAirframe(design)) {
+    if (design.components.length) {
       queue.push(design);
       setPreviewState("pending");
       return;

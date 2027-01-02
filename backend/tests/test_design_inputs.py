@@ -13,12 +13,12 @@ from unittest.mock import patch
 import numpy as np
 
 from app.bridge import DesktopBridge
-from app.design import compile_design
+from app.design import compile_design, parts_report
 from app.design_files import validate_design_file
 from app.importers.measurements import read_component_drag, read_measurements
 from app.importers.step import add_step
 from app.importers.stl import add_stl, read_stl
-from app.schemas import MonteCarloConfig, SimulationConfig
+from app.schemas import DesignPreview, MonteCarloConfig, SimulationConfig
 from app.schemas.aerodynamics import AutomaticDrag
 from app.simulation.engine import build_simulation, run_simulation, summarize_flight
 from app.simulation.monte_carlo import sample_inputs
@@ -115,6 +115,48 @@ class DesignInputTests(unittest.TestCase):
         self.assertAlmostEqual(report["components"][-1]["mass_kg"], 0.0072)
         with self.assertRaises(ValueError):
             add_step(self.design, path, "body_stock", 3)
+
+    def test_cad_part_alone_has_a_preview_but_no_flight(self):
+        self.design.components = [self.block()]
+        bridge = DesktopBridge(library_dir=self.root)
+        preview = bridge.preview_design(self.design.model_dump_json())
+        DesignPreview.model_validate_json(json.dumps(preview))
+        self.assertIsNone(preview["simulation"])
+        self.assertIsNone(preview["stability"])
+        report = preview["mass_properties"]
+        self.assertAlmostEqual(report["effective"]["mass_kg"], 0.0072)
+        self.assertEqual(len(report["components"][0]["cad_centroid_m"]), 3)
+        self.assertFalse(
+            bridge.check_assembly(self.design.model_dump_json())["interferences"]
+        )
+        with self.assertRaises(ValueError):
+            compile_design(self.design)
+
+    def test_imported_part_starts_at_the_rear_of_the_airframe(self):
+        def rear(design):
+            part = add_stl(design, BLOCK, "mm", "body_stock")
+            design = design.model_copy(update={"components": [part]})
+            outline = parts_report(design)["components"][0]["outline_z_radius_m"]
+            return min(z for z, _ in outline)
+
+        tube = self.design.components[0]
+        tube.position = -0.25
+        self.design.components = [tube]
+        self.assertAlmostEqual(rear(self.design), -0.25)
+        self.design.components = []
+        self.assertAlmostEqual(rear(self.design), 0)
+
+    def test_zero_length_sides_at_a_cone_tip_are_dropped(self):
+        box = read_stl(BLOCK, "mm")
+        a, b, c = box.faces[0]
+        raw = b"tip".ljust(80, b" ") + struct.pack("<I", len(box.faces) + 2)
+        for face in [*box.faces, (a, a, b), (c, c, c)]:
+            points = [v for j in face for v in box.vertices_m[j]]
+            raw += struct.pack("<12x9f2x", *points)
+        path = self.root / "tip.stl"
+        path.write_bytes(raw)
+        self.assertEqual(read_stl(path, "m").faces, box.faces)
+        add_stl(self.design, path, "m", "body_stock")
 
     def test_binary_stl_with_solid_header_and_reversed_winding(self):
         box = read_stl(BLOCK, "mm")

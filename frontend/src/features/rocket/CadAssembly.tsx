@@ -1,7 +1,12 @@
 import { t } from "../../lib/i18n";
 import { useState } from "react";
 import { NumberField } from "../../components/Fields";
-import { alignedPosition } from "../../lib/assembly";
+import {
+  alignedPosition,
+  noseAxes,
+  noseAxis,
+  pointToNose,
+} from "../../lib/assembly";
 import type { Anchor } from "../../lib/assembly";
 import { desktopApi } from "../../lib/bridge";
 import type { CadPartDesign, CadSolid } from "../../lib/types";
@@ -11,11 +16,12 @@ import { StationChoice } from "./Joints";
 import { useDesignImport } from "./useDesignImport";
 
 export function CadImporter() {
-  const { design, edit, setSelection } = useWorkspace();
+  const { design, change, setSelection } = useWorkspace();
   const [unit, setUnit] = useState<CadSolid["source_unit"]>("mm");
   const [choice, setChoice] = useState("");
-  const [step, setStep] = useState(false);
-  const [bodyIndex, setBodyIndex] = useState(0);
+  const [step, setStep] = useState(true);
+  const [single, setSingle] = useState(false);
+  const [bodyIndex, setBodyIndex] = useState(1);
   const file = useDesignImport();
   const materials = Object.entries(design.materials ?? {}).filter(
     ([, m]) => (m.density_type ?? "bulk") === "bulk",
@@ -24,10 +30,10 @@ export function CadImporter() {
     materials.find(([k]) => k === choice)?.[0] ?? materials[0]?.[0] ?? "";
   return (
     <details className="library-panel">
-      <summary>{t("CAD 질량 부품 추가 · STL / STEP")}</summary>
+      <summary>{t("CAD 부품 추가 · STEP / STL")}</summary>
       <p className="muted">
         {t(
-          "공력면을 유지하고 질량과 관성만 추가합니다. 부품당 삼각형은 최대 20,000개입니다.",
+          "브래킷·탑재물 같은 부품의 형상과 질량·관성을 더합니다. 항력에는 반영하지 않습니다. 부품당 삼각형은 최대 20,000개입니다.",
         )}
       </p>
       <label className="field">
@@ -36,20 +42,31 @@ export function CadImporter() {
           value={step ? "step" : "stl"}
           onChange={(e) => setStep(e.target.value === "step")}
         >
+          <option value="step">STEP (.step, .stp)</option>
           <option value="stl">{t("STL · 단일 솔리드")}</option>
-          <option value="step">{t("STEP · 개별 또는 전체")}</option>
         </select>
       </label>
       {step ? (
         <>
-          <NumberField
-            label={t("솔리드 번호")}
-            value={bodyIndex}
-            onChange={setBodyIndex}
-            integer
-          />
+          <label className="field">
+            {t("가져올 범위")}
+            <select
+              value={single ? "single" : "all"}
+              onChange={(e) => setSingle(e.target.value === "single")}
+            >
+              <option value="all">{t("파일 전체 · 원래 배치 유지")}</option>
+              <option value="single">{t("솔리드 하나")}</option>
+            </select>
+          </label>
+          {single && (
+            <NumberField
+              label={t("솔리드 번호")}
+              value={bodyIndex}
+              onChange={setBodyIndex}
+              integer
+            />
+          )}
           <p className="muted">
-            {t("0은 원래 배치를 유지한 전체 묶음, 1부터는 개별 솔리드입니다.")}{" "}
             {t(
               "STEP 변환기가 없으면 처음 한 번 Open CASCADE(50~70 MB)를 자동으로 내려받아 앱 데이터 폴더에 설치합니다.",
             )}
@@ -92,15 +109,16 @@ export function CadImporter() {
               const api = await desktopApi();
               if (step) {
                 if (
-                  !Number.isInteger(bodyIndex) ||
-                  bodyIndex < 0 ||
-                  bodyIndex > 128
+                  single &&
+                  (!Number.isInteger(bodyIndex) ||
+                    bodyIndex < 1 ||
+                    bodyIndex > 128)
                 )
-                  throw new Error(t("0~128 사이의 솔리드 번호를 선택하세요."));
+                  throw new Error(t("1~128 사이의 솔리드 번호를 선택하세요."));
                 return api.import_step_part(
                   JSON.stringify(design),
                   material,
-                  bodyIndex,
+                  single ? bodyIndex : 0,
                 );
               }
               return api.import_cad_part(
@@ -111,15 +129,20 @@ export function CadImporter() {
             },
             (part) => {
               const stageId = design.stages?.at(-1)?.id;
-              edit(
-                ["components"],
-                [
-                  ...design.components,
+              change((old) => ({
+                ...old,
+                components: [
+                  ...old.components,
                   stageId ? { ...part, stage_id: stageId } : part,
                 ],
-              );
+              }));
               setSelection(part.id);
             },
+            // Terrain and weather update by themselves while a file is read.
+            (now, before) =>
+              now.components === before.components &&
+              now.materials === before.materials &&
+              now.stages === before.stages,
           )
         }
       >
@@ -232,6 +255,27 @@ export function CadPlacement({
           ))}
         </details>
       )}
+      <label className="field">
+        {t("노즈 쪽을 향할 파일 축")}
+        <select
+          value={noseAxis(angles)}
+          disabled={!ready || !self?.cad_centroid_m || driven}
+          onChange={(e) => {
+            if (self?.cad_centroid_m && e.target.value)
+              w.edit(
+                path,
+                pointToNose(part, self.cad_centroid_m, e.target.value),
+              );
+          }}
+        >
+          {!noseAxis(angles) && (
+            <option value="">{t("직접 입력한 각도")}</option>
+          )}
+          {Object.keys(noseAxes).map((axis) => (
+            <option key={axis}>{axis}</option>
+          ))}
+        </select>
+      </label>
       {angles.map((value, index) => (
         <NumberField
           key={"XYZ"[index]}
@@ -246,12 +290,6 @@ export function CadPlacement({
           }
         />
       ))}
-      <button
-        type="button"
-        onClick={() => w.edit([...path, "rotation_deg"], [0, 0, 0])}
-      >
-        {t("회전 초기화")}
-      </button>
       <StationChoice label={t("이 부품 기준점")} anchor={own} set={setOwn} />
       <label className="field">
         {t("정렬 대상")}

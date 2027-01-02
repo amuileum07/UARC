@@ -175,7 +175,7 @@ export type CompressibleGeometry = {
 };
 
 export type DesignPreview = {
-  simulation: SimulationConfig;
+  simulation: SimulationConfig | null;
   mass_properties: DesignReport;
   stability: StabilityReport | null;
   stability_error?: string;

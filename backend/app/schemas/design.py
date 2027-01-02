@@ -675,7 +675,9 @@ class StabilityReport(EngineConfig):
 
 
 class DesignPreview(EngineConfig):
-    simulation: SimulationConfig
+    simulation: SimulationConfig | None = Field(
+        description="Flight input; null while the design has no airframe."
+    )
     mass_properties: DesignReport
     stability: StabilityReport | None
     stability_error: str = Field(

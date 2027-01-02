@@ -1,5 +1,7 @@
 import { t } from "./i18n.ts";
+import { cadOutlines } from "./cadOutline.ts";
 import type {
+  CadPartDesign,
   ComponentMassProperties,
   DesignReport,
   JointConfig,
@@ -25,6 +27,35 @@ export function alignedPosition(
   anchor: Anchor,
 ): number {
   return position + (station(target, anchor) - station(part, own));
+}
+
+/** Fixed-axis rotations that turn one axis of a CAD file toward the nose. */
+export const noseAxes: Record<string, [number, number, number]> = {
+  "+Z": [0, 0, 0],
+  "−Z": [180, 0, 0],
+  "+X": [0, -90, 0],
+  "−X": [0, 90, 0],
+  "+Y": [90, 0, 0],
+  "−Y": [-90, 0, 0],
+};
+
+/** The file axis that points to the nose, or "" for any other rotation. */
+export const noseAxis = (angles: readonly number[]): string =>
+  Object.keys(noseAxes).find((axis) =>
+    noseAxes[axis].every((angle, i) => angle === angles[i]),
+  ) ?? "";
+
+/** Turn a CAD part toward the nose about its center and keep its rear in place. */
+export function pointToNose(
+  part: CadPartDesign,
+  centroid: readonly number[],
+  axis: string,
+): CadPartDesign {
+  const rear = (item: CadPartDesign) =>
+    Math.min(...cadOutlines(item, centroid).flatMap((o) => o.map(([z]) => z)));
+  const turned = { ...part, rotation_deg: noseAxes[axis] };
+  const position = rounded(part.position + rear(part) - rear(turned));
+  return { ...turned, position };
 }
 
 type Component = RocketDesign["components"][number];

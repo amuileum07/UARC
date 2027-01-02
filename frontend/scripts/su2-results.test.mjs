@@ -100,7 +100,8 @@ test("flight incidence correction follows the baseline and the saved override", 
   const { DragEditor } = await server.ssrLoadModule(
     "/src/features/rocket/DragEditor.tsx",
   );
-  function render(design) {
+  function render(inputs) {
+    const design = { components: [], ...inputs };
     return renderToStaticMarkup(
       createElement(
         DesignContext.Provider,

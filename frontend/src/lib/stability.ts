@@ -20,9 +20,12 @@ export function marginText(stability: StabilityReport): string {
 
 /** A design can be ready to simulate and still not be safe to fly. */
 export function stabilityIssue(
-  preview: Pick<DesignPreview, "stability" | "stability_error"> | undefined,
+  preview:
+    | Pick<DesignPreview, "simulation" | "stability" | "stability_error">
+    | undefined,
 ): string {
-  if (!preview) return "";
+  // Without an airframe there is nothing to be stable yet.
+  if (!preview || preview.simulation === null) return "";
   const { stability } = preview;
   if (!stability)
     return t(

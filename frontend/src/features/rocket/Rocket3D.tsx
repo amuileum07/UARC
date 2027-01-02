@@ -9,10 +9,50 @@ import type { GeometryGuide } from "../../lib/geometry";
 import { reportFrontendError } from "../../lib/diagnostics";
 import type { DesignReport, RocketDesign } from "../../lib/types";
 import { createWebGL2Canvas } from "../../lib/webgl";
+
+/** Keep the viewing direction and move back until the whole box is visible. */
+function frameBox(
+  camera: THREE.PerspectiveCamera,
+  controls: OrbitControls,
+  box: THREE.Box3,
+  element: HTMLElement | null,
+) {
+  const center = box.getCenter(new THREE.Vector3());
+  const back = camera.position.clone().sub(controls.target).normalize();
+  const right = camera.up.clone().cross(back).normalize();
+  const up = back.clone().cross(right);
+  const rise = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  const aspect =
+    element?.clientWidth && element.clientHeight
+      ? element.clientWidth / element.clientHeight
+      : camera.aspect;
+  let distance = 0;
+  for (let corner = 0; corner < 8; corner++) {
+    const point = new THREE.Vector3(
+      corner & 1 ? box.max.x : box.min.x,
+      corner & 2 ? box.max.y : box.min.y,
+      corner & 4 ? box.max.z : box.min.z,
+    ).sub(center);
+    distance = Math.max(
+      distance,
+      point.dot(back) + Math.abs(point.dot(up)) / rise,
+      point.dot(back) + Math.abs(point.dot(right)) / (rise * aspect),
+    );
+  }
+  distance *= 1.15;
+  camera.near = distance / 1000;
+  camera.far = distance * 1000;
+  camera.updateProjectionMatrix();
+  controls.target.copy(center);
+  camera.position.copy(center).addScaledVector(back, distance);
+  controls.update();
+}
+
 export function Rocket3D({
   design,
   report,
   interior,
+  fit,
   selection,
   tool,
   commit,
@@ -23,6 +63,8 @@ export function Rocket3D({
   design: RocketDesign;
   report: DesignReport;
   interior: boolean;
+  /** Changes when the user asks to see the whole design again. */
+  fit: number;
   selection: string;
   tool: "orbit" | "translate" | "rotate";
   commit: (
@@ -43,8 +85,10 @@ export function Rocket3D({
     canvas: HTMLCanvasElement;
     camera: THREE.PerspectiveCamera;
     transform: TransformControls;
+    controls: OrbitControls;
     render: () => void;
   } | null>(null);
+  const framed = useRef("");
   const callbacks = useRef({ select, fallback, commit });
   callbacks.current = { select, fallback, commit };
   useEffect(() => {
@@ -169,6 +213,7 @@ export function Rocket3D({
       canvas: renderer.domElement,
       camera,
       transform,
+      controls,
       render,
     };
     return () => {
@@ -186,6 +231,7 @@ export function Rocket3D({
       renderer.forceContextLoss();
       renderer.domElement.remove();
       engine.current = null;
+      framed.current = "";
     };
   }, []);
   useEffect(() => {
@@ -226,15 +272,23 @@ export function Rocket3D({
       mesh.userData.componentId = "motor";
       current.group.add(mesh);
     }
+    const box = new THREE.Box3().setFromObject(current.group);
+    const size = box.isEmpty() ? 1 : box.getSize(new THREE.Vector3()).length();
     const cg = new THREE.Mesh(
-      new THREE.SphereGeometry(0.008, 12, 8),
+      new THREE.SphereGeometry(size * 0.01, 12, 8),
       new THREE.MeshBasicMaterial({ color: "#666666" }),
     );
     const [cgX, cgY] = report.effective.center_of_mass_lateral_m ?? [0, 0];
     cg.position.set(cgX, report.effective.center_of_mass_m, -cgY);
     current.group.add(cg);
+    // Adding or removing a part shows everything; editing one keeps the view.
+    const frame = [fit, ...design.components.map((part) => part.id)].join();
+    if (framed.current !== frame && !box.isEmpty()) {
+      framed.current = frame;
+      frameBox(current.camera, current.controls, box, container.current);
+    }
     current.render();
-  }, [design, report, selection, interior, tool]);
+  }, [design, report, selection, interior, tool, fit]);
   useEffect(() => {
     const current = engine.current;
     if (!current) return;

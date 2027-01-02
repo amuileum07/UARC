@@ -1,6 +1,9 @@
 import { t } from "../../lib/i18n.ts";
 import { useRef, useState } from "react";
+import type { RocketDesign } from "../../lib/types";
 import { useWorkspace } from "../../workspace";
+
+const identical = (a: RocketDesign, b: RocketDesign) => a === b;
 
 // A file picker may resolve after another project or edit has replaced the input.
 export function useDesignImport() {
@@ -13,6 +16,8 @@ export function useDesignImport() {
   async function open<T>(
     choose: () => Promise<T | null>,
     apply: (result: T) => void,
+    /** Whether a design edited meanwhile can still take this result. */
+    accepts = identical,
   ) {
     if (active.current) return;
     active.current = true;
@@ -21,7 +26,7 @@ export function useDesignImport() {
     try {
       const result = await choose();
       if (result == null) return;
-      if (latest.current !== design)
+      if (!accepts(latest.current, design))
         throw new Error(
           t("파일을 읽는 동안 설계가 바뀌었습니다. 다시 선택하세요."),
         );

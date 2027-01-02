@@ -55,7 +55,7 @@ export function Explorer() {
       id,
       name: t(parts[kind].label),
       material: newId(),
-      radius: w.preview?.result.simulation.rocket.radius || 0.025,
+      radius: w.preview?.result.simulation?.rocket.radius || 0.025,
     };
     w.change((old) => addComponent(old, kind, inputs, t("사용자 재질")));
     w.setSelection(id);
@@ -66,7 +66,7 @@ export function Explorer() {
       <h2>
         <ProjectName />
       </h2>
-      <div className="panel-toolbar">
+      <div className="file-actions">
         <button
           type="button"
           onClick={() =>
@@ -111,6 +111,7 @@ export function Explorer() {
           {t("설계 파일 내보내기")}
         </button>
       </div>
+      <h3>{t("로켓 부품")}</h3>
       <fieldset className="tree" aria-label={t("로켓 부품")}>
         <button
           type="button"
@@ -137,6 +138,12 @@ export function Explorer() {
             </button>
           );
         })}
+      </fieldset>
+      {w.design.components.some((c) => c.id === w.selection) && (
+        <DeleteComponent />
+      )}
+      <h3>{t("비행 준비")}</h3>
+      <fieldset className="tree" aria-label={t("비행 준비")}>
         <button
           type="button"
           className={w.selection === "stages" ? "selected" : ""}
@@ -166,7 +173,6 @@ export function Explorer() {
           {t("▦ 재질")}
         </button>
       </fieldset>
-      <DeleteComponent />
       <h3>{t("부품 추가")}</h3>
       <div className="button-row">
         {creatableKinds.map((kind) => (
@@ -180,6 +186,7 @@ export function Explorer() {
           </button>
         ))}
       </div>
+      <h3>{t("파일에서 가져오기")}</h3>
       <StepRocket />
       <CadImporter />
       <OpenRocketImporter />

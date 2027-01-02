@@ -71,7 +71,7 @@ test("Three.js world transforms reproduce the body frame after gizmo rotation", 
   assert.ok(turned.distanceTo(new Vector3(0, 1, 0)) < 1e-8);
 });
 
-test("solid mounts by its centroid, remains an internal part, and can be moved without rebuilding mesh data", () => {
+test("solid mounts by its centroid, stays out of the airframe, and can be moved without rebuilding mesh data", () => {
   const part = {
     id: "cad1",
     component_type: "cad",
@@ -125,7 +125,7 @@ test("solid mounts by its centroid, remains an internal part, and can be moved w
       },
     ],
   });
-  assert.equal(parts[0].type, "internal");
+  assert.equal(parts[0].type, "cad");
   mesh.material.dispose();
   mesh.geometry.dispose();
 });

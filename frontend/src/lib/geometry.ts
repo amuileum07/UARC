@@ -7,7 +7,11 @@ export const PART_COLORS = {
   body: "#bcbcbc",
   fin: "#888888",
   internal: "#dddddd",
+  cad: "#678da4",
 } as const;
+
+export const partColor = (type: keyof typeof PART_COLORS, selected: boolean) =>
+  selected ? (type === "cad" ? "#008b91" : "#666666") : PART_COLORS[type];
 
 export interface PreviewPart {
   id: string;

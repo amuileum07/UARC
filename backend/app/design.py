@@ -754,6 +754,82 @@ def storable_config(design: RocketDesign) -> SimulationConfig:
     return config
 
 
+def aft_end(design: RocketDesign) -> float:
+    """Rear of the airframe, or the origin while there is none yet."""
+    design, _ = resolve_joints(design)
+    return min(
+        (
+            z
+            for c in design.components
+            if isinstance(c, (BodyTubeDesign, SurfaceDesign))
+            for z, _ in _component_properties(c, design)[0]["outline_z_radius_m"]
+        ),
+        default=0.0,
+    )
+
+
+def _effective_mass(automatic: dict, design: RocketDesign):
+    """Apply measured whole-rocket values to the summed component properties."""
+    mass = automatic["mass_kg"]
+    center = automatic["center_of_mass_m"]
+    inertia = np.array(automatic["inertia_kg_m2"], dtype=float)
+    if design.overrides.mass is not None:
+        inertia *= design.overrides.mass / mass
+        mass = design.overrides.mass
+    if design.overrides.center_of_mass is not None:
+        center = design.overrides.center_of_mass
+    if design.overrides.inertia is not None:
+        inertia = np.array((*design.overrides.inertia, 0, 0, 0)[:6])
+    return mass, center, inertia
+
+
+def _mass_sources(design: RocketDesign) -> dict:
+    return {
+        key: "measured" if getattr(design.overrides, key) is not None else "computed"
+        for key in ("mass", "center_of_mass", "inertia")
+    }
+
+
+def parts_report(design: RocketDesign) -> dict:
+    """Shape and mass of parts that do not form an airframe yet, such as one CAD file.
+
+    There is no reference radius, so no drag, stability or flight input.
+    """
+    if not design.components:
+        raise ValueError(NO_AIRFRAME)
+    design, poses = resolve_joints(design)
+    try:
+        with np.errstate(over="raise", invalid="raise", divide="raise"):
+            components = [
+                _component_properties(component, design)[0]
+                for component in design.components
+            ]
+            automatic = _combine_mass_properties(components)
+            mass, center, inertia = _effective_mass(automatic, design)
+    except ArithmeticError as error:
+        raise ValueError(
+            "Design dimensions exceed the supported numerical range."
+        ) from error
+    report = {
+        "scope": "airframe_without_motor",
+        "coordinate_system": "tail_to_nose",
+        "automatic": automatic,
+        "effective": {
+            "mass_kg": mass,
+            "center_of_mass_m": center,
+            "center_of_mass_lateral_m": automatic["center_of_mass_lateral_m"],
+            "inertia_kg_m2": inertia.tolist(),
+        },
+        "sources": _mass_sources(design),
+        "components": components,
+        "joints": poses,
+        "notes": [
+            "There is no body tube or aerodynamic surface yet: only shape and mass are calculated."
+        ],
+    }
+    return DesignReport.model_validate(report).model_dump(mode="json")
+
+
 def compile_design(design: RocketDesign) -> tuple[SimulationConfig, dict]:
     """Compute airframe properties; motor and propellant are added by RocketPy."""
     if not design.has_airframe:
@@ -772,17 +848,8 @@ def compile_design(design: RocketDesign) -> tuple[SimulationConfig, dict]:
                 components.append(properties)
                 radii.append(radius)
             automatic = _combine_mass_properties(components)
-            mass = automatic["mass_kg"]
-            center = automatic["center_of_mass_m"]
             lateral = automatic["center_of_mass_lateral_m"]
-            inertia = np.array(automatic["inertia_kg_m2"], dtype=float)
-            if design.overrides.mass is not None:
-                inertia *= design.overrides.mass / mass
-                mass = design.overrides.mass
-            if design.overrides.center_of_mass is not None:
-                center = design.overrides.center_of_mass
-            if design.overrides.inertia is not None:
-                inertia = np.array((*design.overrides.inertia, 0, 0, 0)[:6])
+            mass, center, inertia = _effective_mass(automatic, design)
             if design.automatic_drag is not None:
                 from app.aerodynamics import compile_drag
 
@@ -952,12 +1019,7 @@ def compile_design(design: RocketDesign) -> tuple[SimulationConfig, dict]:
             "center_of_mass_lateral_m": config.rocket.center_of_mass_lateral_m,
             "inertia_kg_m2": list(config.rocket.inertia),
         },
-        "sources": {
-            key: "measured"
-            if getattr(design.overrides, key) is not None
-            else "computed"
-            for key in ("mass", "center_of_mass", "inertia")
-        },
+        "sources": _mass_sources(design),
         "components": components,
         "stages": stage_reports,
         "joints": poses,

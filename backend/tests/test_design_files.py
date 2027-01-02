@@ -45,7 +45,7 @@ class DesignFileTests(unittest.TestCase):
                 write_design_file(Path(directory) / "invalid.uarc", json.dumps(invalid))
             self.assertFalse((Path(directory) / "invalid.uarc").exists())
 
-    def test_designs_without_an_airframe_are_kept_but_never_calculated(self):
+    def test_designs_without_an_airframe_are_kept_but_never_flown(self):
         from app.bridge import DesktopBridge
         from app.design import compile_design
         from app.simulation.jobs import JobManager
@@ -84,11 +84,19 @@ class DesignFileTests(unittest.TestCase):
                     )
                     for action, value in (
                         (compile_design, design),
-                        (bridge.preview_design, text),
                         (bridge.submit_design, text),
                     ):
                         with self.assertRaisesRegex(ValueError, "외형 부품"):
                             action(value)
+            with self.assertRaisesRegex(ValueError, "외형 부품"):
+                bridge.preview_design(json.dumps(new))
+            # The remaining parts can still be seen and weighed.
+            preview = bridge.preview_design(json.dumps(stripped))
+            self.assertIsNone(preview["simulation"])
+            self.assertEqual(
+                preview["mass_properties"]["effective"]["mass_kg"],
+                stripped["components"][0]["mass"],
+            )
             self.assertEqual(jobs.list_runs(), [])
             # The other inputs are still checked.
             broken = {**new, "flight": {**new["flight"], "rail_length": -1}}

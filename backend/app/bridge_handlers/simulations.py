@@ -6,7 +6,7 @@ from pathlib import Path
 from pydantic import TypeAdapter
 
 from app.bridge_handlers._common import bridge_method
-from app.design import compile_design
+from app.design import compile_design, parts_report
 from app.schemas import (
     CsvSource,
     OpenRocketOptions,
@@ -34,16 +34,20 @@ class SimulationBridgeMixin:
                 "A design preview is already running; retry after it finishes."
             )
         try:
-            config, report = compile_design(design)
-            stability, problem = self._stability(config)
-            circuit = config.flight.ignition
+            config, stability, problem = None, None, ""
+            if design.has_airframe:
+                config, report = compile_design(design)
+                stability, problem = self._stability(config)
+            else:
+                report = parts_report(design)
+            circuit = design.flight.ignition
             ignition = None
             if circuit is not None:
                 from app.simulation.ignition import ignition_report
 
                 ignition = ignition_report(circuit).model_dump(mode="json")
             return {
-                "simulation": config.model_dump(mode="json"),
+                "simulation": config.model_dump(mode="json") if config else None,
                 "mass_properties": report,
                 "stability": stability,
                 "stability_error": problem,

@@ -261,9 +261,16 @@ export const en: Record<string, string> = {
   "새 로켓": "New rocket",
   "새 설계": "New design",
   "예제 로켓 열기": "Open example rocket",
-  "외형 부품 없음": "No airframe yet",
-  "프로젝트의 부품 추가에서 노즈나 동체를 추가하면 여기에 표시됩니다.":
-    "Add a nose cone or body tube under Add part in the Project panel to see it here.",
+  "부품 없음": "No parts yet",
+  "화면 맞춤": "Fit view",
+  "선택한 부품이 보이도록 내부를 함께 표시합니다.":
+    "Internals are shown so that the selected part is visible.",
+  "CAD 부품은 형상·질량·관성만 계산합니다. 비행하려면 부품 추가에서 동체·노즈를 더하거나, 기체 전체 파일이면 전체 로켓 STEP 가져오기를 사용하세요.":
+    "A CAD part provides only shape, mass and inertia. To fly, add a body tube and nose cone under Add part, or use Import whole rocket STEP for a file of the complete airframe.",
+  "비행하려면 부품 추가에서 동체나 노즈를 더하세요.":
+    "To fly, add a body tube or nose cone under Add part.",
+  "프로젝트 패널에서 부품을 추가하거나 STEP·STL 파일을 가져오면 여기에 표시됩니다.":
+    "Add parts or import a STEP or STL file in the Project panel to see them here.",
   "동체나 노즈 같은 외형 부품을 추가하세요.":
     "Add an airframe part such as a body tube or nose cone.",
   "외형 부품을 추가하면 항력을 계산합니다.":
@@ -985,19 +992,19 @@ export const en: Record<string, string> = {
     "Values at the selected time / keyboard access",
 
   // features/rocket/CadAssembly.tsx
-  "CAD 질량 부품 추가 · STL / STEP": "Add CAD mass part · STL / STEP",
-  "공력면을 유지하고 질량과 관성만 추가합니다. 부품당 삼각형은 최대 20,000개입니다.":
-    "Aerodynamic surfaces stay the same; only mass and inertia are added. At most 20,000 triangles per part.",
+  "CAD 부품 추가 · STEP / STL": "Add CAD part · STEP / STL",
+  "브래킷·탑재물 같은 부품의 형상과 질량·관성을 더합니다. 항력에는 반영하지 않습니다. 부품당 삼각형은 최대 20,000개입니다.":
+    "Adds the shape, mass and inertia of a part such as a bracket or payload. Drag does not include it. At most 20,000 triangles per part.",
   형식: "Format",
   "STL · 단일 솔리드": "STL · single solid",
-  "STEP · 개별 또는 전체": "STEP · one or all solids",
+  "가져올 범위": "What to import",
+  "파일 전체 · 원래 배치 유지": "Whole file · keep original arrangement",
+  "솔리드 하나": "One solid",
   "솔리드 번호": "Solid number",
-  "0은 원래 배치를 유지한 전체 묶음, 1부터는 개별 솔리드입니다.":
-    "0 keeps the original arrangement of all solids; 1 and up select one solid.",
   "STL 단위": "STL unit",
   "체적 밀도 재질 추가": "Add a bulk-density material",
-  "0~128 사이의 솔리드 번호를 선택하세요.":
-    "Choose a solid number from 0 to 128.",
+  "1~128 사이의 솔리드 번호를 선택하세요.":
+    "Choose a solid number from 1 to 128.",
   "읽는 중…": "Reading…",
   "STEP 파일 선택": "Choose STEP file",
   "STL 파일 선택": "Choose STL file",
@@ -1013,7 +1020,8 @@ export const en: Record<string, string> = {
   "솔리드 #{0}": "Solid #{0}",
   "부품 재질 · {0}": "Part material · {0}",
   "{0}축 회전": "Rotation about {0}",
-  "회전 초기화": "Reset rotation",
+  "노즈 쪽을 향할 파일 축": "File axis pointing to the nose",
+  "직접 입력한 각도": "Custom angles",
   "이 부품 기준점": "Reference on this part",
   "정렬 대상": "Align to",
   "대상 기준점": "Reference on target",
@@ -1161,6 +1169,8 @@ export const en: Record<string, string> = {
   "↗ 비행 설정": "↗ Flight settings",
   "▦ 재질": "▦ Materials",
   "부품 추가": "Add part",
+  "비행 준비": "Flight setup",
+  "파일에서 가져오기": "Import from file",
   "저장한 설계": "Saved designs",
   "저장하면 여기에 표시됩니다.": "Saved designs appear here.",
   "핀 단면": "Fin section",
@@ -1531,6 +1541,8 @@ export const en: Record<string, string> = {
   "비행 전 모터를 선택하세요.": "Choose a motor before the flight.",
   "지형·기상 자료를 갱신하고 있습니다.": "Updating terrain and weather data.",
   "전체 로켓 STEP 가져오기": "Import whole rocket STEP",
+  "기체 전체가 아닌 부품 파일이면 아래 CAD 부품 추가에서 여세요. 형상과 질량을 그대로 쓸 수 있습니다.":
+    "If the file is a part and not a complete airframe, open it with Add CAD part below. Its shape and mass are used as they are.",
   "노즈콘·원통 동체·원뿔형 트랜지션과 보트테일·대칭 단면 핀을 편집 가능한 부품으로 변환합니다. 적용 전에 재질과 기존 모터, 탑재물, 발사 조건을 확인하세요.":
     "Converts nose cones, cylindrical bodies, conical transitions and boattails, and fins with symmetric sections into editable parts. Before applying, check materials, the existing motor, payload and launch conditions.",
   "기체 분석 중…": "Analyzing airframe…",

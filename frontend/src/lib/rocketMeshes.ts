@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { cadMesh } from "./cadMesh.ts";
-import { PART_COLORS, previewParts } from "./geometry.ts";
+import { partColor, previewParts } from "./geometry.ts";
 import type { DesignReport, RocketDesign } from "./types";
 export function disposeGroup(group: THREE.Group) {
   group.traverse((object) => {
@@ -29,7 +29,7 @@ export function addRocketMeshes(
   for (const part of parts) {
     if (part.type === "internal" && !interior) continue;
     const material = new THREE.MeshStandardMaterial({
-      color: part.id === selection ? "#666666" : PART_COLORS[part.type],
+      color: partColor(part.type, part.id === selection),
       roughness: 0.8,
       metalness: 0.05,
       transparent: interior && part.type === "body",
@@ -46,7 +46,6 @@ export function addRocketMeshes(
         material.dispose();
         continue;
       }
-      material.color.set(part.id === selection ? "#008b91" : "#678da4");
       const mesh = cadMesh(solid, centroid, material);
       group.add(mesh);
       if (part.id === selection) selected = mesh;

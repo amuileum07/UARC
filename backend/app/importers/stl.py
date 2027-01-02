@@ -66,7 +66,10 @@ def read_stl(path: Path, unit: str) -> CadSolid:
             if not all(isfinite(v) for v in point):
                 raise ValueError("STL 좌표에 유한한 숫자가 필요합니다.")
             face.append(vertices.setdefault(point, len(vertices)))
-        faces.append(tuple(face))
+        # A cone tip is meshed with sides of zero length. Its neighbors already meet
+        # without that triangle, so the solid stays closed.
+        if len(set(face)) == 3:
+            faces.append(tuple(face))
     return CadSolid(
         filename=path.name,
         sha256=hashlib.sha256(raw).hexdigest(),
@@ -86,6 +89,7 @@ def make_part(
     design: RocketDesign, name: str, material: str, solids: list[CadSolid]
 ) -> CadPartDesign:
     from app.cad import solid_properties
+    from app.design import aft_end
     from app.storage import MAX_PAYLOAD_BYTES
 
     part = CadPartDesign(
@@ -102,5 +106,9 @@ def make_part(
     if len(payload.encode("utf-8")) > MAX_PAYLOAD_BYTES:
         raise ValueError("설계 파일은 2 MiB 이하여야 합니다.")
     validated = RocketDesign.model_validate_json(payload)
-    solid_properties(part, [validated.materials[material].density] * len(solids))
-    return part
+    densities = [validated.materials[material].density] * len(solids)
+    _, _, _, profile, _, _ = solid_properties(part, densities)
+    # The file's own origin is arbitrary. Start flush with the rear of the airframe
+    # instead of centered on it, where half of the part would hang out behind.
+    position = round(aft_end(design) - min(z for z, _ in profile), 9)
+    return part.model_copy(update={"position": position})

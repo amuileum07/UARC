@@ -21,7 +21,7 @@ interface PartDefinition {
   label: string;
   /** Backend model that supplies the property form. */
   schema: string;
-  drawing: "body" | "fin" | "internal";
+  drawing: "body" | "fin" | "internal" | "cad";
   /** Outer skin: on the body axis, with a surface finish. */
   airframe: boolean;
   /** Accepted material densities; empty when the part has a direct mass. */
@@ -198,7 +198,7 @@ export const parts: Record<PartKind, PartDefinition> = {
   cad: {
     label: "CAD 부품",
     schema: "CadPartDesign",
-    drawing: "internal",
+    drawing: "cad",
     airframe: false,
     densities: ["bulk"],
     positionReference: "기체 원점 → 부품 중심",

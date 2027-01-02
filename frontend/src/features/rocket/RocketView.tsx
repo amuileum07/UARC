@@ -1,12 +1,17 @@
 import { t, useLanguage } from "../../lib/i18n";
 import { lazy, Suspense, useId, useMemo, useState } from "react";
 import {
-  PART_COLORS,
   finVertices,
   geometryGuide,
+  partColor,
   previewParts,
 } from "../../lib/geometry";
+import type { PreviewPart } from "../../lib/geometry";
 import { applyPoses } from "../../lib/assembly";
+import { cadOutlines } from "../../lib/cadOutline";
+import { hasAirframe } from "../../lib/edit";
+import { partDefinition } from "../../lib/parts";
+import type { DesignReport, RocketDesign } from "../../lib/types";
 import {
   marginText,
   stabilityIssue,
@@ -18,6 +23,48 @@ import { useWorkspace } from "../../workspace";
 const Rocket3D = lazy(() =>
   import("./Rocket3D").then((module) => ({ default: module.Rocket3D })),
 );
+
+interface Outline {
+  id: string;
+  part: PreviewPart;
+  /** Closed side view as [z, x] in rocket axes, m. */
+  points: number[][];
+}
+
+function sideOutlines(
+  design: RocketDesign,
+  report: DesignReport,
+  parts: PreviewPart[],
+): Outline[] {
+  return parts.flatMap((part) => {
+    const component = design.components.find((c) => c.id === part.id);
+    const properties = report.components.find((c) => c.id === part.id);
+    if (component?.component_type === "cad" && properties?.cad_centroid_m)
+      return cadOutlines(component, properties.cad_centroid_m).map(
+        (points, i) => ({ id: `${part.id}-solid-${i}`, part, points }),
+      );
+    if (part.type === "fin")
+      return Array.from({ length: part.count }, (_, i) => ({
+        id: `${part.id}-fin-${i}`,
+        part,
+        points: finVertices(part, properties?.fin_outline_m ?? [], i).map(
+          ([x, y]) => [y, x],
+        ),
+      }));
+    const mirrored = part.profile.map(([z, r]) => [z, -r]).reverse();
+    return [
+      {
+        id: part.id,
+        part,
+        points: [...part.profile, ...mirrored].map(([z, r]) => [
+          z,
+          r + part.offset[0],
+        ]),
+      },
+    ];
+  });
+}
+
 export function RocketView() {
   const w = useWorkspace();
   const [mode, setMode] = useState<"2D" | "3D">("2D");
@@ -26,8 +73,16 @@ export function RocketView() {
   const index = w.design.components.findIndex((c) => c.id === w.selection);
   const selected = w.design.components[index];
   const cad = selected?.component_type === "cad" ? selected : null;
-  const showInternals = interior || !!cad;
+  const drawing = selected && partDefinition(selected).drawing;
+  const airframe = hasAirframe(w.design);
+  // A hidden part must appear when it is selected or is all there is to see.
+  const mustShow =
+    (!airframe && w.design.components.length > 0) ||
+    drawing === "internal" ||
+    drawing === "cad";
+  const showInternals = interior || mustShow;
   const [error, setError] = useState("");
+  const [fit, setFit] = useState(0);
   const preview = w.preview;
   const shown = useMemo(
     () => preview && applyPoses(preview.design, preview.result.mass_properties),
@@ -53,8 +108,20 @@ export function RocketView() {
       : current;
   }, [preview, shown, w.geometryField, w.selection, language]);
   const marker = useId().replaceAll(":", "");
-  const parts =
-    preview && shown ? previewParts(shown, preview.result.mass_properties) : [];
+  const { parts, outlines } = useMemo(() => {
+    if (!preview || !shown) return { parts: [], outlines: [] };
+    const report = preview.result.mass_properties;
+    const parts = previewParts(shown, report);
+    return { parts, outlines: sideOutlines(shown, report, parts) };
+  }, [preview, shown]);
+  // Later shapes cover earlier ones and take the click: internals go on top of a
+  // see-through body, and CAD goes behind a solid one.
+  const behind = showInternals ? "body" : "cad";
+  const drawn = outlines
+    .filter(({ part }) => showInternals || part.type !== "internal")
+    .sort(
+      (a, b) => Number(b.part.type === behind) - Number(a.part.type === behind),
+    );
   const lateral = preview?.result.mass_properties.effective
     .center_of_mass_lateral_m ?? [0, 0];
   const guidePoints = guide ? [guide.origin, guide.from, guide.to] : [];
@@ -62,17 +129,19 @@ export function RocketView() {
     ...parts.flatMap((part) => part.profile.map(([z]) => z)),
     ...guidePoints.map((point) => point[1]),
   ];
-  const low = Math.min(0, ...positions),
-    high = Math.max(1, ...positions);
-  const length = high - low;
+  const low = positions.length ? Math.min(...positions) : 0,
+    high = positions.length ? Math.max(...positions) : 1;
+  const length = Math.max(high - low, 1e-3);
   const radius = Math.max(
-    0.08,
+    length * 0.08,
     guide ? length * 0.08 : 0,
     ...parts.flatMap((part) =>
       part.profile.map(([, r]) => Math.abs(r) + Math.abs(part.offset[0])),
     ),
     ...guidePoints.map((point) => Math.abs(point[0])),
   );
+  // Text and lines follow the visible size, also for a part wider than it is long.
+  const scale = Math.max(length, radius * 4.5);
   return (
     <section className="view-panel">
       <div className="panel-toolbar">
@@ -91,15 +160,26 @@ export function RocketView() {
             </button>
           ))}
         </fieldset>
-        <label>
+        <label
+          title={
+            mustShow
+              ? t("선택한 부품이 보이도록 내부를 함께 표시합니다.")
+              : undefined
+          }
+        >
           <input
             type="checkbox"
             checked={showInternals}
-            disabled={!!cad}
+            disabled={mustShow}
             onChange={(e) => setInterior(e.target.checked)}
           />{" "}
           {t("내부 표시")}
         </label>
+        {mode === "3D" && preview && (
+          <button type="button" onClick={() => setFit((count) => count + 1)}>
+            {t("화면 맞춤")}
+          </button>
+        )}
         {mode === "3D" && cad && !driven && (
           <fieldset className="segmented" aria-label={t("CAD 조립 도구")}>
             {(["orbit", "translate", "rotate"] as const).map((key) => (
@@ -122,13 +202,22 @@ export function RocketView() {
           {w.previewState === "ready"
             ? t("최신 설계")
             : w.previewState === "empty"
-              ? t("외형 부품 없음")
+              ? t("부품 없음")
               : w.previewState === "pending"
                 ? t("계산 중 · 이전 형상")
                 : t("입력 확인 · 이전 형상")}
         </span>
       </div>
       {error && <p className="notice">{error}</p>}
+      {preview && !airframe && w.design.components.length > 0 && (
+        <p className="notice" role="status">
+          {cad || parts.some((part) => part.type === "cad")
+            ? t(
+                "CAD 부품은 형상·질량·관성만 계산합니다. 비행하려면 부품 추가에서 동체·노즈를 더하거나, 기체 전체 파일이면 전체 로켓 STEP 가져오기를 사용하세요.",
+              )
+            : t("비행하려면 부품 추가에서 동체나 노즈를 더하세요.")}
+        </p>
+      )}
       {preview && shown ? (
         <>
           <div className="viewport">
@@ -142,6 +231,7 @@ export function RocketView() {
                   design={shown}
                   report={preview.result.mass_properties}
                   interior={showInternals}
+                  fit={fit}
                   tool={
                     cad &&
                     !driven &&
@@ -178,80 +268,46 @@ export function RocketView() {
                   y1="0"
                   y2="0"
                   stroke="#bcbcbc"
-                  strokeWidth={length / 1000}
-                  strokeDasharray={`${length / 100} ${length / 100}`}
+                  strokeWidth={scale / 1000}
+                  strokeDasharray={`${scale / 100} ${scale / 100}`}
                 />
-                {parts
-                  .filter((p) => showInternals || p.type !== "internal")
-                  .flatMap((part) => {
-                    let outlines: { id: string; points: number[][] }[];
-                    if (part.type === "fin") {
-                      const raw =
-                        preview.result.mass_properties.components.find(
-                          (p) => p.id === part.id,
-                        )?.fin_outline_m || [];
-                      outlines = Array.from({ length: part.count }, (_, i) => ({
-                        id: `${part.id}-fin-${i}`,
-                        points: finVertices(part, raw, i).map(([x, y]) => [
-                          y,
-                          x,
-                        ]),
-                      }));
-                    } else
-                      outlines = [
-                        {
-                          id: part.id,
-                          points: [
-                            ...part.profile,
-                            ...part.profile
-                              .slice()
-                              .reverse()
-                              .map(([z, r]) => [z, -r]),
-                          ].map(([z, r]) => [z, r + part.offset[0]]),
-                        },
-                      ];
-                    return outlines.map(({ id, points }) => (
-                      // biome-ignore lint/a11y/useSemanticElements: SVG polygons cannot be HTML buttons; keyboard activation and the component tree both support selection.
-                      <polygon
-                        key={id}
-                        role="button"
-                        tabIndex={0}
-                        aria-label={part.name}
-                        aria-pressed={part.id === w.selection}
-                        points={points.map(([z, r]) => `${z},${-r}`).join(" ")}
-                        fill={
-                          part.id === w.selection
-                            ? "#666666"
-                            : PART_COLORS[part.type]
-                        }
-                        fillOpacity={
-                          showInternals && part.type === "body" ? 0.25 : 0.85
-                        }
-                        stroke={part.id === w.selection ? "#111111" : "#555555"}
-                        strokeWidth={length / 700}
-                        onClick={() => w.setSelection(part.id)}
-                        onKeyDown={(event) => {
-                          if (event.key === "Enter" || event.key === " ") {
-                            event.preventDefault();
-                            w.setSelection(part.id);
-                          }
-                        }}
-                      >
-                        <title>{part.name}</title>
-                      </polygon>
-                    ));
-                  })}
+                {drawn.map(({ id, part, points }) => (
+                  // biome-ignore lint/a11y/useSemanticElements: SVG polygons cannot be HTML buttons; keyboard activation and the component tree both support selection.
+                  <polygon
+                    key={id}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={part.name}
+                    aria-pressed={part.id === w.selection}
+                    points={points.map(([z, r]) => `${z},${-r}`).join(" ")}
+                    fill={partColor(part.type, part.id === w.selection)}
+                    fillOpacity={
+                      showInternals && part.type === "body" ? 0.25 : 0.85
+                    }
+                    stroke={part.id === w.selection ? "#111111" : "#555555"}
+                    strokeWidth={scale / 700}
+                    onClick={() => w.setSelection(part.id)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        w.setSelection(part.id);
+                      }
+                    }}
+                  >
+                    <title>{part.name}</title>
+                  </polygon>
+                ))}
                 <circle
                   cx={preview.result.mass_properties.effective.center_of_mass_m}
                   cy={-lateral[0]}
-                  r={length / 150}
+                  r={scale / 150}
                   fill="#666666"
                 />
                 <text
                   x={preview.result.mass_properties.effective.center_of_mass_m}
                   y={radius * 1.5}
                   textAnchor="middle"
-                  fontSize={length / 45}
+                  fontSize={scale / 45}
                   fill="#333333"
                 >
                   {t("CG · 기체만")}
@@ -261,14 +317,14 @@ export function RocketView() {
                     <circle
                       cx={stability.ignition.center_of_mass_m}
                       cy={0}
-                      r={length / 128}
+                      r={scale / 128}
                       fill="#b65400"
                     />
                     <text
                       x={stability.ignition.center_of_mass_m}
-                      y={radius * 1.5 - length / 35}
+                      y={radius * 1.5 - scale / 35}
                       textAnchor="middle"
-                      fontSize={length / 45}
+                      fontSize={scale / 45}
                       fill="#b65400"
                     >
                       {t("CG · 점화 시")}
@@ -287,14 +343,14 @@ export function RocketView() {
                       y1={-radius * 1.15}
                       y2={0}
                       stroke="#006b68"
-                      strokeWidth={length / 600}
+                      strokeWidth={scale / 600}
                     />
-                    <circle cx={cp} cy={0} r={length / 128} />
+                    <circle cx={cp} cy={0} r={scale / 128} />
                     <text
                       x={cp}
                       y={-radius * 1.28}
                       textAnchor="middle"
-                      fontSize={length / 45}
+                      fontSize={scale / 45}
                     >
                       CP · M {stability?.mach}
                     </text>
@@ -334,7 +390,7 @@ export function RocketView() {
                     <text
                       x={guide.origin[1] + length * 0.13}
                       y={-guide.origin[0]}
-                      fontSize={length / 60}
+                      fontSize={scale / 60}
                       fill="#2464a6"
                     >
                       +z
@@ -350,7 +406,7 @@ export function RocketView() {
                     <text
                       x={guide.origin[1]}
                       y={-guide.origin[0] - radius * 0.9}
-                      fontSize={length / 60}
+                      fontSize={scale / 60}
                       fill="#137354"
                     >
                       +r
@@ -367,7 +423,7 @@ export function RocketView() {
                     <circle
                       cx={guide.origin[1]}
                       cy={-guide.origin[0]}
-                      r={length / 180}
+                      r={scale / 180}
                       fill="#ffffff"
                       stroke="#b65400"
                     />
@@ -377,7 +433,7 @@ export function RocketView() {
                           key={end}
                           cx={point[1]}
                           cy={-point[0]}
-                          r={length / 220}
+                          r={scale / 220}
                           fill="#b65400"
                         />
                       ),
@@ -495,7 +551,7 @@ export function RocketView() {
               {issue}
             </p>
           )}
-          <p className="caption">
+          <p className="caption" hidden={!airframe}>
             {t(
               "안정 여유 = (모터 포함 CG − CP) ÷ 최대 지름. 작은 받음각의 저속 값이며 1 cal 이상을 권장합니다. 기체 CG·관성은 모터 제외. 내부 형상은 배치 확인용 근사이며 구조·열 해석을 나타내지 않습니다.",
             )}
@@ -505,7 +561,7 @@ export function RocketView() {
         <div className="empty">
           <p>
             {t(
-              "프로젝트의 부품 추가에서 노즈나 동체를 추가하면 여기에 표시됩니다.",
+              "프로젝트 패널에서 부품을 추가하거나 STEP·STL 파일을 가져오면 여기에 표시됩니다.",
             )}
           </p>
           {!w.design.components.length && (

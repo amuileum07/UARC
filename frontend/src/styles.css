@@ -223,6 +223,15 @@ p {
   margin-top: 0;
   color: var(--muted);
 }
+.file-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(88px, 1fr));
+  gap: 6px;
+  word-break: keep-all;
+}
+.tree + div {
+  margin-top: 6px;
+}
 .tree {
   border: 0;
   padding: 0;
