@@ -62,7 +62,10 @@ class Climb:
         self.burnout = float(flight.rocket.motor.burn_out_time) - start
 
     def at(self, times) -> np.ndarray:
-        return np.interp(times, self.times, self.heights)
+        # The run stops at apogee. A slower record still reads points after that time,
+        # where the rocket has begun to fall.
+        late = np.maximum(np.asarray(times) - self.apogee_time, 0)
+        return np.interp(times, self.times, self.heights) - 9.80665 * late**2 / 2
 
 
 def fly(config: SimulationConfig, drag: float, thrust: float) -> Climb:
@@ -121,7 +124,7 @@ def fit_flight(
         before = climb(np.log(config.fitted_factors))
     # Compare the coast only, where the motor no longer hides the drag.
     begin = max(flown.burnout, 0.15 * record.apogee_time_s)
-    if begin > 0.7 * record.apogee_time_s:
+    if begin > min(0.7, 0.9 * until) * record.apogee_time_s:
         raise ValueError("연소가 끝난 뒤의 상승 구간이 짧아 항력을 구할 수 없습니다.")
     grid = np.linspace(begin, until * record.apogee_time_s, POINTS)
     measured = np.interp(grid, times, heights)
@@ -130,6 +133,15 @@ def fit_flight(
 
     def misfit(flight: Climb, shift: float) -> np.ndarray:
         return (flight.at(grid + shift) - measured) / top
+
+    def weighting(error: np.ndarray) -> np.ndarray:
+        scale = max(FLOOR, 1.4826 * float(np.median(np.abs(error))))
+        # Huber weights keep short pressure spikes near Mach 1 from steering the fit.
+        weight = np.minimum(1, 1.5 * scale / np.maximum(np.abs(error), 1e-12))
+        return weight * INDEPENDENT / POINTS / scale**2
+
+    def information(weight: np.ndarray) -> np.ndarray:
+        return slopes.T @ (weight[:, None] * slopes) + np.diag(prior**-2)
 
     slopes = np.zeros((POINTS, 3))
     for iteration in range(6):
@@ -142,11 +154,8 @@ def fit_flight(
                     moved[column] - now[column]
                 )
         slopes[:, 2] = (misfit(flown, now[2] + 0.05) - error) / 0.05
-        scale = max(FLOOR, 1.4826 * float(np.median(np.abs(error))))
-        # Huber weights keep short pressure spikes near Mach 1 from steering the fit.
-        weight = np.minimum(1, 1.5 * scale / np.maximum(np.abs(error), 1e-12))
-        weight *= INDEPENDENT / POINTS / scale**2
-        normal = slopes.T @ (weight[:, None] * slopes) + np.diag(prior**-2)
+        weight = weighting(error)
+        normal = information(weight)
         change = -np.linalg.solve(normal, slopes.T @ (weight * error) + now / prior**2)
         change = np.clip(change, [-0.3, -0.1, -1], [0.3, 0.1, 1])
         for _ in range(4):
@@ -162,7 +171,8 @@ def fit_flight(
         if np.all(np.abs(change[:2]) < 0.003):
             break
     error = misfit(flown, now[2])
-    deviation = np.sqrt(np.diag(np.linalg.inv(normal)))
+    # The spread belongs to the accepted flight, not to the step that led to it.
+    deviation = np.sqrt(np.diag(np.linalg.inv(information(weighting(error)))))
     spread = float(np.sqrt(np.mean(error**2)))
     drag, thrust = (float(np.exp(value)) for value in now[:2])
     notes = []

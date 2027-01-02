@@ -78,7 +78,7 @@ PyPI; it updates after publication without editing this README.
   See [P0 checks](./docs/AVIONICS_P0_KO.md) and the
   [landing and response measurements](./docs/FLIGHT_SENSOR_INTEGRATION_KO.md).
 - Import Arduino, GitHub and ZIP packages with the
-  [library manager](./docs/VIRTUAL_HARDWARE_KO.md). Test 25 IMU and barometer
+  [library manager](./docs/VIRTUAL_HARDWARE_KO.md). Test 49 IMU and barometer
   combinations over virtual I²C and replay control traces through
   [register and radio models](./docs/VIRTUAL_PROTOCOLS_KO.md).
 - Build the [isolated USB bench](./docs/AVIONICS_BENCH.md#isolated-usb-boards)
@@ -204,8 +204,9 @@ physical envelopes. Full equations, comparison tables and raw audit data are in
   **32–59% higher** drag at Mach 0.9. Prefer `transonic_v1` up to Mach 1.2
   for supported geometries. The example rocket's standard and fine meshes
   differed by 1.0–3.0% at Mach 1.05, 1.50 and 2.50.
-  In separate model comparisons, UARC gave 4–9% lower power-off `Cd0` than
-  RASAero II for the `ARCAS-Long` surrogate at Mach 1.05–2.96. The subsonic
+  In separate model comparisons, UARC gave 4–15% lower power-off `Cd0` than
+  RASAero II for the `ARCAS-Long` surrogate at Mach 1.05–2.96 and 9–25% lower
+  than the wind tunnel, although the surrogate has the larger base. The subsonic
   `Caliber ISP` center of pressure differed by 0.06%.
   [STEP import](./docs/STEP_ROCKET_KO.md) supports six nose profiles and one
   set of 3–16 equally spaced, uncanted fins for SU2. Check that the selected
@@ -225,13 +226,15 @@ physical envelopes. Full equations, comparison tables and raw audit data are in
   NASA SP-3004 Taylor–Maccoll cone tables (`≤ 0.055%`), NACA TN 1371 2D double
   wedges (`≤ 0.68%`) and Herrin & Dutton `Mach 2.46` cylindrical base drag
   (`−0.37%`); transonic joins and 2D strip fins remain preliminary estimates
-  without 3D fin-body interference.
+  without 3D fin-body interference. Against two blunt NACA bodies, with a cone and
+  unswept fins standing in for the tested shapes, total Cd is 44–46% high at Mach 0.9
+  and 9–21% high at Mach 1.05–1.2. Use `transonic_v1` near Mach 1.
 - **Transonic model (`transonic_v1`, Mach 0–1.2, recommended):** adds nose, fin
   and boattail wave drag and the base drag rise to `subsonic_v2`. Flown through
   UARC's engine, [11 published student rockets](./docs/VALIDATION.md#published-student-rocket-flights-2026-12-29)
   with simulated peak Mach numbers of 0.25–1.01 give a mean signed barometric
-  apogee error of −4.3% (range −16.6% to +14.7%) and a mean absolute percentage
-  error of 8.1%. The 5th–95th percentile intervals covered 10 of 11
+  apogee error of −4.5% (range −17.5% to +10.6%) and a mean absolute percentage
+  error of 7.5%. The 5th–95th percentile intervals covered 10 of 11
   height estimates after conversion from altimeter readings. The input spreads
   were chosen after seeing these errors. The [recovery audit](./docs/RECOVERY_VALIDATION_KO.md)
   compares two inferred touchdowns and two incomplete tracks separately.
@@ -239,13 +242,13 @@ physical envelopes. Full equations, comparison tables and raw audit data are in
 - **Detailed subsonic model (`subsonic_v2`, Mach 0–0.7):** adds fin
   edges, fin–body interference and launch guides. Four Estes flight-test
   variants are matched within −14 to +23% on Cd (`subsonic_v1`: −51 to −4%).
-  Apogee error is −2 to +2% for one student rocket and +9 to +14% for another.
+  Apogee error is −3 to +1% for one student rocket and +6 to +10% for another.
   See [the comparison](./docs/AERODYNAMICS.md#comparison-with-flights).
 - **Subsonic preliminary model (`subsonic_v1`, Mach 0–0.7):** pointed-nose,
   equal-radius cylindrical bodies with thin streamlined trapezoidal or
   elliptical fins (`−0.8%` to `−1.5%` finless and `±6.6–10.0%` finned vs
   OpenRocket 24.12). Total `Cd0` of six finned free-flight bodies with conical
-  boattails up to 9° half-angle (NACA RM L53I01) is matched within `±0.016`,
+  boattails up to 9° half-angle (NACA RM L53I01) is matched within `±0.017`,
   comparing the model at Mach 0.7 with tests at Mach 0.9.
   Flights exceeding Mach 0.7 halt explicitly.
 - **[Angle of attack in flight](./docs/AERODYNAMICS.md#angle-of-attack-in-flight).**
@@ -277,12 +280,12 @@ physical envelopes. Full equations, comparison tables and raw audit data are in
   deployed airbrakes are excluded from every smooth baseline (add paired CFD
   increments via [`component_drag`](./docs/DESIGN_INPUTS_KO.md) or supply manual
   drag curves).
-- **Laminar boundary-layer regimes (`Re_L < 1.6×10⁶`) and `Mach ≥ 2` Haack-tip
-  bow-shock smearing:** skin friction assumes fully turbulent flow from the nose
+- **Laminar boundary-layer regimes (`Re_L < 1.6×10⁶`) and supersonic nose
+  drag in SU2:** skin friction assumes fully turbulent flow from the nose
   tip (overpredicting subsonic drag on small laminar tunnel models by
-  `+10–14%`), and unstructured tetrahedral grids without shock-aligned tip
-  adaptation smear infinite-slope (`r ∝ x^(3/4)`) Haack/Von Kármán nose tips by
-  `ΔCd ≈ +0.02–0.03` at `Mach ≥ 2`.
+  `+10–14%`). On fineness-3 noses at Mach 1.44–1.96 the SU2 nose pressure drag is
+  `0.025–0.053` Cd above the NACA tests. This includes the plain cone, which is
+  23–34% above the exact Taylor–Maccoll solution.
 - **Mach > 3.0 (or exceeding the solved SU2 table limit):** not extrapolated;
   flight integration stops with an explicit error.
 

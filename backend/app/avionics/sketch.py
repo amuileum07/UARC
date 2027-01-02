@@ -24,6 +24,7 @@ from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from app.config import bundled_file
+from app.schemas import SensorSuite
 from app.schemas.firmware import McuSettings
 from app.simulation.engine import build_simulation, summarize_flight
 from app.terrain import EARTH_RADIUS_M
@@ -56,6 +57,7 @@ SKIPPED = {
 }
 MAX_FILES = 2000
 MAX_BYTES = 32 * 1024 * 1024
+MAX_EXTRA = 16 * 1024 * 1024  # Radio frames of one 5 ms sample
 INCLUDE = re.compile(r'^\s*#\s*include\s*[<"]([^">]+)[">]', re.M)
 ENTRY = re.compile(r"\bvoid\s+(setup|loop)\s*\(")
 FUNCTION = re.compile(
@@ -81,7 +83,7 @@ ADC_PINS = {
     "pico": {*range(26, 30)},
 }
 REQUEST = struct.Struct("<3I7f2i8fI")
-REPLY = struct.Struct("<38I")
+REPLY = struct.Struct("<40I")
 MODULES = (
     "gps_baud",
     "gps_sent",
@@ -113,7 +115,8 @@ BOOT_TICKS = 60  # About 0.3 s from the reset to setup(), an assumption.
 MAX_RESTARTS = 5
 POWER_CUT, SOFTWARE, WATCHDOG = 1, 2, 3
 WARMUP = 10 * RATE  # Sketches often wait and average the ground pressure in setup().
-NOT_FIRED = 0xFFFFFFFF
+# An igniter needs its current for a while. Assumed, and short for real flight code.
+MIN_PULSE_US = 10_000
 # Headers of the ESP32 core, and the file of the virtual board that stands for them.
 ESP_HEADERS = {
     "EspSystem.h": (
@@ -485,6 +488,8 @@ def build_sketch(
             if header in seen or header in provided:
                 continue
             seen.add(header)
+            if ".." in Path(header).parts:
+                continue  # Relative to its own file, so it names no library.
             if any((place / header).is_file() for place in project.includes):
                 continue
             if not libraries.find(header):
@@ -655,7 +660,9 @@ def connect_sketch(
     size = REPLY.size + CRC.size
 
     def extra(reply: bytes) -> int:
-        return REPLY.unpack_from(reply)[-1]
+        size = REPLY.unpack_from(reply)[-1]
+        # Broken memory in the sketch can claim any size. Board.exchange reports it.
+        return size if size <= MAX_EXTRA else 0
 
     with _native(exe, hello, size=size, settings=settings, tail=extra) as exchange:
         yield Bench(source_id, exchange, "native", offline=True)
@@ -674,6 +681,8 @@ class Reply:
     commands: int
     first_us: int
     main_us: int
+    pulse_us: int
+    main_pulse_us: int
     restart: int
     tasks: int
     stalled: int
@@ -758,7 +767,7 @@ class Board:
             or CRC.unpack_from(data, REPLY.size)[0] != zlib.crc32(data[: REPLY.size])
         ):
             raise RuntimeError(f"Unexpected sketch reply at tick {seq}.")
-        head = 14
+        head = 16
         modules: dict = dict(zip(MODULES, values[head:-2], strict=True))
         count = values[-2]
         modules["radios"] = [
@@ -812,6 +821,8 @@ class SketchLoop(ControlLoop):
     """Drive a sketch. Its only visible decision is the voltage on a deploy pin."""
 
     warmup = WARMUP
+    # The virtual sensors clip at the range that the code sets in their registers.
+    accel_limit_g = gyro_limit_dps = float("inf")
 
     def __init__(self, board: Board, armed, environment):
         super().__init__(board.bench, realtime=False, armed=armed)
@@ -821,11 +832,23 @@ class SketchLoop(ControlLoop):
         self.attitude = (1.0, 0.0, 0.0, 0.0)
         self.fix_after = 0
         self.main_time = None
+        self.suite: SensorSuite | None = None
         self.reboot_when = None
         self.rebooted_s = None
         self.tasks = self.stalled = 0
         self.modules = {**dict.fromkeys(MODULES, 0), "radios": [], "phone": {}}
         self.incoming: list[Frame] = []
+
+    def pad_samples(self, still, env):
+        if self.suite is None:
+            return super().pad_samples(still, env)
+        gravity = env.gravity(env.elevation) / 9.80665
+        # The fixture stands upright. Turn its gravity to the rail and keep the noise.
+        lean = (0.0, *still[1:3], still[3] - gravity, 0.0, 0.0, 0.0)
+        return [
+            tuple(a + b for a, b in zip(sample, lean, strict=True))
+            for sample in ground_samples(self.suite, env, self.warmup)
+        ]
 
     def released(self, index):
         return (self.command_time, self.main_time)[index] is not None
@@ -868,9 +891,9 @@ class SketchLoop(ControlLoop):
             self.modules = reply.modules
             self.tasks = max(self.tasks, reply.tasks)
             self.stalled |= reply.stalled
-            if reply.first_us != NOT_FIRED and self.command_time is None:
+            if reply.pulse_us >= MIN_PULSE_US and self.command_time is None:
                 self.command_time = time_s
-            if reply.main_us != NOT_FIRED and self.main_time is None:
+            if reply.main_pulse_us >= MIN_PULSE_US and self.main_time is None:
                 self.main_time = time_s
         self.rows.append(
             {
@@ -925,6 +948,7 @@ class SketchLoop(ControlLoop):
             "offset_s": offset,
             "main_time_s": self.main_time,
             "main_height_m": opened and opened["height_agl_m"],
+            "main_speed_m_s": opened and opened["vz_m_s"],
         }
 
 
@@ -1010,6 +1034,7 @@ def wait_on_pad(config, loop: SketchLoop, seconds: int) -> dict:
         "offset_s": None,
         "main_time_s": loop.main_time,
         "main_height_m": None,
+        "main_speed_m_s": None,
     }
 
 
@@ -1069,6 +1094,7 @@ def run_case(name, armed, fault, build, source_id, config, mcu, log):
     launch = launch_time(config.environment)
     with Board(build, source_id, mcu, log, launch) as board:
         loop = SketchLoop(board, armed, config.environment)
+        loop.suite = config.flight.sensors
         loop.parachutes = len(config.rocket.parachutes)
         if fault:
             loop.transform = fault_transform(fault)
@@ -1103,6 +1129,7 @@ def run_link(rocket, ground, station, config, launch):
         _, environment = build_simulation(config)
         air = Air(station, environment)
         loop = LinkLoop(board, True, environment, other, air)
+        loop.suite = config.flight.sensors
         loop.parachutes = len(config.rocket.parachutes)
         result = verify_flight(config, loop)
     result |= {
@@ -1321,6 +1348,8 @@ def judge(
 ) -> list[str]:
     """Return the unmet checks of one case, as keys of labels.ISSUES."""
     fired, main = result["command_time_s"], result["main_time_s"]
+    signals = rows[-1]["fired_pins"]  # Also those too short for an igniter.
+    drogues = (1 << len(mcu.deploy_pins)) - 1
     issues = []
     if not rows[-1]["bus_reads"] and not result["modules"]["imu_total"]:
         issues.append("no_sensor_read")
@@ -1329,14 +1358,13 @@ def judge(
     if result["stalled"] or result["restarts"]:
         issues.append("restarted" if result["restarts"] else "watchdog_stall")
     if name in (*PAD_CASES, "unarmed"):
-        early = fired is not None or main is not None
-        return [*issues, *(["fired_when_safe"] if early else [])]
+        return [*issues, *(["fired_when_safe"] if signals else [])]
     if name.startswith("reboot") and result["rebooted_s"] is None:
         issues.append("not_rebooted")
-    if fired is None:
-        return [*issues, "not_fired"]
-    if fired < 0:
+    if any(row["fired_pins"] for row in rows if row["time_s"] < 0):
         return [*issues, "fired_before_launch"]
+    if fired is None:
+        return [*issues, "pulse_short" if signals & drogues else "not_fired"]
     if not result["flight"]["landed"]:
         issues.append("flight_incomplete")
     offset = result["offset_s"]
@@ -1344,7 +1372,10 @@ def judge(
         issues.append("apogee_window")
     if main_height_m is not None:
         if main is None:
-            issues.append("main_not_fired")
-        elif abs(result["main_height_m"] - main_height_m) > mcu.main_tolerance_m:
-            issues.append("main_height")
+            issues.append("pulse_short" if signals & ~drogues else "main_not_fired")
+        else:
+            if main < fired or result["main_speed_m_s"] > 0:
+                issues.append("main_early")
+            if abs(result["main_height_m"] - main_height_m) > mcu.main_tolerance_m:
+                issues.append("main_height")
     return issues

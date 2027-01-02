@@ -263,9 +263,9 @@ class DragFin(EngineConfig):
                 "Compressible Cd0 requires fin thickness/chord ≤ 0.05 everywhere."
             )
         area = (self.root_chord_m + self.tip_chord_m) * self.span_m / 2
-        parameter = (
-            self.span_m**2 / area * (self.thickness_m / self.root_chord_m) ** (1 / 3)
-        )
+        # The same similarity parameter as app.compressible_drag.sonic_parameter.
+        ratio = self.thickness_m * self.span_m / area
+        parameter = 2 * self.span_m**2 / area * ratio ** (1 / 3)
         # Eq. 4-35's fitted sonic coefficient becomes negative below this value;
         # reject the fit's nonphysical tail rather than silently clipping drag.
         if parameter <= 0.0308 / 6.08:

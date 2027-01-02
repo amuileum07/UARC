@@ -157,7 +157,7 @@ svg{{width:100%}}a{{color:#126e80}}code{{overflow-wrap:anywhere}}</style>
 {_chart(rows, ["height_agl_m", "height_m", "ekf_height_m"], "m")}
 <p>비행 중 정상 표시가 꺼진 주기 수는 IMU {sensors["imu_unhealthy_ticks"]:,}회,
 기압계 {sensors["barometer_unhealthy_ticks"]:,}회입니다. EKF 고도 오차(RMSE)는 {sensors["ekf_height_rmse_m"]:.2f} m입니다.</p>
-<p>가속도계 입력이 ±16 g 범위를 벗어난 주기는 {sensors["accel_clipped_ticks"]:,}회,
+<p>가속도계 입력이 ±{sensors.get("accel_limit_g", 16):.0f} g 범위를 벗어난 주기는 {sensors["accel_clipped_ticks"]:,}회,
 자이로 입력이 ±2,000 °/s 범위를 벗어난 주기는 {sensors["gyro_clipped_ticks"]:,}회입니다.
 이때 펌웨어에는 각 축의 측정 한계값을 적용했습니다.</p></section>
 {response}
@@ -211,7 +211,7 @@ small,p,text{{color:#49616e;fill:#49616e}}text{{font-size:13px}}svg{{width:100%}
 · <a href="rocket.serial.txt">로켓 Serial 출력</a> · <a href="link.csv">비행 주기별 CSV</a></p></section>
 {charts}
 <section><h2>실행 범위</h2>
-<p>신호 세기는 자유 공간 손실과 지면 반사 손실 중 큰 값에 지상국 안테나 이득 {station.antenna_gain_dbi:.0f} dBi와
+<p>신호 세기는 자유 공간 손실과 지면 반사 손실 중 큰 값에서 지상국 안테나 이득 {station.antenna_gain_dbi:.0f} dBi를 빼고
 여유 손실 {station.loss_db:.0f} dB를 더해 계산했습니다. 지형과 건물에 가리는 경우, 로켓 자세에 따른 안테나 방향,
 다른 전파의 간섭은 계산하지 않았습니다. 실제 통신 거리는 현장에서 확인하세요.</p></section></html>"""
 
@@ -244,7 +244,7 @@ def render_sketch_report(mcu, records, source_id, sensors) -> str:
                 if rows[-1]["fired_pins"] >> index & 1
             ]
             facts.append(f"작동한 핀 {', '.join(pins)}")
-        facts.append(f"I²C 통신 {rows[-1]['bus_reads']:,}회")
+        facts.append(f"센서 읽기 {rows[-1]['bus_reads']:,}회")
         if rows[-1]["bus_nacks"]:
             facts.append(
                 f"응답 없는 I²C 주소 0x{rows[-1]['nack_address']:02X} 등 {rows[-1]['bus_nacks']:,}회"
@@ -275,7 +275,7 @@ svg{{width:100%}}a{{color:#126e80}}code{{overflow-wrap:anywhere}}</style>
 <p>사출 핀 {", ".join(map(str, mcu.deploy_pins))} · 허용 시각 최고점 대비 {mcu.earliest_s:+.1f} ~ {mcu.latest_s:+.1f} s</p></header>
 {sections}
 <section><h2>실행 범위</h2>
-<p>0 s가 발사 시점이고 그 전 10초는 발사대 대기입니다. 스케치를 PC용으로 컴파일해 가상 핀과 I²C 센서에 연결했습니다. 사출 핀의 첫 신호에서 낙하산을 펼쳤습니다. 전원이 끊기면 0.3초 뒤에 setup()부터 다시 실행하며, 플래시와 SD 카드, FRAM의 내용은 남깁니다.
+<p>0 s가 발사 시점이고 그 전 10초는 발사대 대기입니다. 스케치를 PC용으로 컴파일해 가상 핀과 센서에 연결했습니다. 사출 신호가 10 ms 동안 이어지면 낙하산을 펼쳤습니다. 전원이 끊기면 0.3초 뒤에 setup()부터 다시 실행하며, 플래시와 SD 카드, FRAM의 내용은 남깁니다.
 최고점 전에 신호가 나오면 그때 속도로 남은 상승 시간을 계산해 비교합니다.</p>
-<p>GPS, 무선 모듈, EBIMU, FRAM과 배터리 전압은 지정했을 때만 연결했습니다. EBIMU의 자세에는 오차를 넣지 않았습니다. 보드의 처리 속도, SPI 센서, 웹 페이지 요청, 전원과 실제 사출 장치는 시험하지 않았습니다. 배터리 핀이 아닌 아날로그 입력은 항상 중간값입니다. 전파가 지상국에 닿는지는 지상국 시험에서 확인합니다.</p>
+<p>GPS, 무선 모듈, EBIMU, FRAM과 배터리 전압은 지정했을 때만 연결했습니다. EBIMU의 자세에는 오차를 넣지 않았습니다. 보드의 처리 속도, 전원과 실제 사출 장치는 시험하지 않았습니다. 배터리 핀이 아닌 아날로그 입력은 항상 중간값입니다. 전파가 지상국에 닿는지는 지상국 시험에서 확인합니다.</p>
 <small>소스 <code>{escape(source_id)}</code></small></section></html>"""

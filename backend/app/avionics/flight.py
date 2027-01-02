@@ -26,8 +26,10 @@ from .link import PERIOD_US, RATE, Bench, decode, request
 
 WARMUP = 2 * RATE
 GROUND_TICKS = 3 * RATE
-# The virtual driver models the ranges selected in the flight tree's sensors.cpp.
+# The ranges that the flight tree's sensors.cpp selects, and those of the wider parts
+# in bench/drivers/FlightSensors.h.
 ACCEL_LIMIT_G = 16.0
+ACCEL_LIMITS_G = {"lsm6dso32": 32.0, "bmi088": 24.0}
 GYRO_LIMIT_DPS = 2000.0
 STATES = (
     "SAFE",
@@ -141,6 +143,8 @@ class ControlLoop:
     sampling_rate = RATE
     is_continuous = False
     warmup = WARMUP
+    accel_limit_g = ACCEL_LIMIT_G
+    gyro_limit_dps = GYRO_LIMIT_DPS
 
     def __init__(self, bench: Bench, realtime: bool, armed: bool):
         self.bench = bench
@@ -163,6 +167,10 @@ class ControlLoop:
         """Whether the firmware has opened this parachute of recovery_order()."""
         return self.command_time is not None
 
+    def pad_samples(self, still, env):
+        """Sensor values of the wait on the pad before the launch."""
+        return [still] * self.warmup
+
     def _input(self, sample):
         """Pins and clamped sensor values for the next tick, with any fault."""
         seq = len(self.rows)
@@ -176,11 +184,12 @@ class ControlLoop:
             raise ValueError("Non-finite virtual sensor input.")
         accel_peak = float(max(map(abs, sample[1:4])))
         gyro_peak = float(max(map(abs, sample[4:7])))
-        if accel_peak > ACCEL_LIMIT_G or gyro_peak > GYRO_LIMIT_DPS:
+        force, rate = self.accel_limit_g, self.gyro_limit_dps
+        if accel_peak > force or gyro_peak > rate:
             sample = (
                 sample[0],
-                *(min(ACCEL_LIMIT_G, max(-ACCEL_LIMIT_G, x)) for x in sample[1:4]),
-                *(min(GYRO_LIMIT_DPS, max(-GYRO_LIMIT_DPS, x)) for x in sample[4:7]),
+                *(min(force, max(-force, x)) for x in sample[1:4]),
+                *(min(rate, max(-rate, x)) for x in sample[4:7]),
             )
         return flags, sample, accel_peak, gyro_peak
 
@@ -264,10 +273,9 @@ class ControlLoop:
             # Two seconds of stationary input allow the firmware's own ground
             # reference and prearm checks to settle before virtual wire release.
             rest = specific_force((0, 0, 0), state[6:10], env.gravity(state[2]))
-            for _ in range(self.warmup):
-                self._exchange(
-                    (env.pressure(state[2]) + baro.constant_bias, *rest, 0, 0, 0), 0, 0
-                )
+            pressure = env.pressure(state[2]) + baro.constant_bias
+            for sample in self.pad_samples((pressure, *rest, 0, 0, 0), env):
+                self._exchange(sample, 0, 0)
         if self.accel_g is None:
             raise RuntimeError("Missing initial specific force.")
         rates = tuple(map(degrees, gyro.measurement))
@@ -320,11 +328,12 @@ class ControlLoop:
             "post_impact_ticks": self.ground_ticks,
             "fixed_attitude_samples": self.fixed_attitude_samples,
             "burnout_sample": self.burnout_sample,
+            "accel_limit_g": self.accel_limit_g,
             "accel_clipped_ticks": sum(
-                r["raw_accel_peak_g"] > ACCEL_LIMIT_G for r in active
+                r["raw_accel_peak_g"] > self.accel_limit_g for r in active
             ),
             "gyro_clipped_ticks": sum(
-                r["raw_gyro_peak_dps"] > GYRO_LIMIT_DPS for r in active
+                r["raw_gyro_peak_dps"] > self.gyro_limit_dps for r in active
             ),
             "imu_unhealthy_ticks": len(unhealthy),
             "imu_first_unhealthy_s": unhealthy[0] if unhealthy else None,

@@ -500,7 +500,7 @@ def configuration(flight, data: Path, drag, *, descend=False):
             assumed["section"],
             BUTTONS,
             sweep,
-        ).model_dump() | {"nozzle_radius_m": 0.0}
+        ).model_dump() | {"nozzle_radius_m": motor["nozzle_radius"]}
     environment = {**flight["site"], "datum": "WGS84", "max_expected_height": 6000}
     if "air" in flight:
         pressure, warm = flight["air"]

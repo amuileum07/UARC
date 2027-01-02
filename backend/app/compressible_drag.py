@@ -212,6 +212,24 @@ def _interpolate_pressure(geometry: CompressibleGeometry, mach: float, key: str)
     ) / (right.mach - left.mach)
 
 
+def sonic_parameter(root, tip, span, thickness) -> float:
+    """A (t/c)^(1/3) of the transonic similarity rule, with the mean chord.
+
+    The rule describes whole wings. The body reflects the flow of a fin, so a fin is
+    half a wing of twice its span and area: A = 2 span² / area.
+    """
+    area = (root + tip) * span / 2
+    return 2 * span**2 / area * (thickness * span / area) ** (1 / 3)
+
+
+def sonic_thickness_cd(root, tip, span, thickness) -> float:
+    """Barrowman (1967) Eq. 4-35 on the planform area of one fin."""
+    mean_chord = (root + tip) / 2
+    parameter = sonic_parameter(root, tip, span, thickness)
+    fit = 1.61 + parameter - sqrt((parameter - 1.43) ** 2 + 0.578)
+    return 1.15 * (thickness / mean_chord) ** (5 / 3) * fit
+
+
 def pressure_drag(
     geometry: DragGeometry, mach: float, body_skin: float, body_skin_at_one: float
 ) -> tuple[float, float, float]:
@@ -253,15 +271,12 @@ def pressure_drag(
     sonic_fins = 0.0
     for fin in compressible.fins:
         area = (fin.root_chord_m + fin.tip_chord_m) * fin.span_m / 2
-        ratio = fin.thickness_m / fin.root_chord_m
-        aspect = fin.span_m**2 / area
-        parameter = aspect * ratio ** (1 / 3)
         # NASA-hosted thesis Eq. 4-35, summed over individual exposed fins.
         sonic_fins += (
             fin.count
-            * 1.15
-            * ratio ** (5 / 3)
-            * (1.61 + parameter - sqrt((parameter - 1.43) ** 2 + 0.578))
+            * sonic_thickness_cd(
+                fin.root_chord_m, fin.tip_chord_m, fin.span_m, fin.thickness_m
+            )
             * area
             / (pi * radius**2)
         )

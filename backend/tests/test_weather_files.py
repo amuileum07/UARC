@@ -10,6 +10,7 @@ from openpyxl import Workbook
 from pydantic import ValidationError
 
 from app.bridge import DesktopBridge
+from app.design_files import read_design_file, write_design_file
 from app.importers.weather import import_weather_file, preview_weather_file
 from app.schemas import RocketDesign, WeatherImportOptions, WeatherProfile
 from app.simulation.engine import build_environment
@@ -253,6 +254,15 @@ class WeatherFileTests(unittest.TestCase):
             restored = RocketDesign.model_validate_json(
                 json.dumps(jobs.get_saved_design(record["design_id"]))
             )
+            # An exported file works on another computer and hides the local folders.
+            portable = Path(self.root) / "portable.uarc"
+            write_design_file(portable, restored.model_dump_json())
+            opened = RocketDesign.model_validate_json(
+                json.dumps(read_design_file(portable))
+            )
+            asset_name = opened.environment.weather_profile.source_asset
+            self.assertEqual(Path(asset_name).name, asset_name)
+            jobs.save_design(opened)
             source = Path(restored.environment.weather_profile.source_asset)
             self.assertTrue(source.is_file())
             self.assertIn("designs", source.parts)

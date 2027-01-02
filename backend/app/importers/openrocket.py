@@ -355,7 +355,7 @@ def import_openrocket(source: Path, options: OpenRocketOptions) -> OpenRocketImp
                         "Only tangent ogives and full parabolic noses are supported."
                     )
             thickness = (
-                min(r for r in (r0, r1) if r > 0)
+                max(r0, r1)  # Solid: no bore at either end.
                 if _text(node, "filled", "false") == "true"
                 else _number(node, "thickness")
             )
@@ -424,6 +424,11 @@ def import_openrocket(source: Path, options: OpenRocketOptions) -> OpenRocketImp
                             f"Deployment event {event!r} requires an explicit parachute_trigger import option."
                         )
                 area = math.pi * (_number(node, "diameter") / 2) ** 2
+                if _number(node, "spillholediameter", "0") > 0:
+                    warnings.append(
+                        f"{base['name']}: the spill hole was ignored; the full canopy "
+                        "area is used for mass and drag. Lower the Cd to allow for it."
+                    )
                 surface_material = node.find("material")
                 if surface_material is None:
                     raise ValueError("Parachute requires a surface material.")
@@ -459,7 +464,7 @@ def import_openrocket(source: Path, options: OpenRocketOptions) -> OpenRocketImp
                     )
                 line_mass = line_count * line_length * line_density
                 cd = _text(node, "cd", "auto")
-                if cd == "auto":
+                if cd.startswith("auto"):
                     raise ValueError(
                         "Parachute Cd must be explicit; automatic simulator defaults are not imported."
                     )

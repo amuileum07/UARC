@@ -30,7 +30,7 @@ def sample_currents(
     circuit: IgnitionConfig, *, seed: int, samples: int, circuits: int
 ) -> np.ndarray:
     """Rows of trials, columns of circuits. One battery feeds every circuit."""
-    # Streams 0 to 3 of a seed belong to the flight inputs.
+    # Streams 0 to 3 and 5 of a seed belong to the flight inputs.
     normal = np.random.default_rng((seed, 4)).standard_normal(
         (samples, 1 + 2 * circuits)
     )

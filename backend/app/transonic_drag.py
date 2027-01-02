@@ -4,11 +4,11 @@ Every term comes from theory or from data other than the team flights used for
 validation. Equations, sources and errors: docs/AERODYNAMICS.md, transonic_v1.
 """
 
-from math import atan, cos, pi, sqrt
+from math import atan, cos, pi
 
 import numpy as np
 
-from app.compressible_drag import _TRANSONIC_CONE
+from app.compressible_drag import _TRANSONIC_CONE, sonic_thickness_cd
 from app.schemas.aerodynamics import DragGeometry, TransonicGeometry
 
 MAX_MACH = 1.2
@@ -65,10 +65,7 @@ def nose_wave_cd(kind, profile, length, radius, reference) -> float:
 def fin_wave_cd(count, root, tip, span, thickness, sweep, reference) -> float:
     """Sonic thickness drag, Barrowman (1967) Eq. 4-35, with cos² midchord sweep."""
     area = (root + tip) * span / 2
-    ratio = thickness * span / area
-    parameter = span**2 / area * ratio ** (1 / 3)
-    sonic = 1.15 * ratio ** (5 / 3)
-    sonic *= 1.61 + parameter - sqrt((parameter - 1.43) ** 2 + 0.578)
+    sonic = sonic_thickness_cd(root, tip, span, thickness)
     midchord = atan((sweep + (tip - root) / 2) / span)
     return max(0.0, count * sonic * area / (pi * reference**2) * cos(midchord) ** 2)
 

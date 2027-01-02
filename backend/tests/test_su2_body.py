@@ -116,6 +116,17 @@ class BodyLayerTests(unittest.TestCase):
             self.assertAlmostEqual(area, math.pi * 0.05**2)
         with self.assertRaises(ValueError):
             case_config(self.shape, 0.9, 4500, axis_model="SA", split_walls=True)
+        for mach in (0.05, 0.3, 0.9):
+            sections = {
+                case_config(
+                    {**self.shape, "fin_section": section},
+                    mach,
+                    4500,
+                    axis_model="SST",
+                )[1]
+                for section in ("square", "double_wedge", "hexagonal")
+            }
+            self.assertEqual(len(sections), 1, mach)
         csv = self.root / "history.csv"
         csv.write_text(
             "Inner_Iter,CD,rms[Rho],rms[RhoU],rms[RhoV],rms[RhoE],rms[k],rms[w]\n"

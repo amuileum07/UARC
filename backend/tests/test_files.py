@@ -1,6 +1,7 @@
 """Persistent designs, explicit file capabilities, typed results, and CSV exports."""
 
 import csv
+import errno
 import json
 import os
 import subprocess
@@ -203,6 +204,21 @@ class FileWorkflowTests(unittest.TestCase):
                         directory / "racing.json", {"value": 1}, overwrite=False
                     )
                 self.assertFalse((directory / "racing.json").exists())
+                # FAT and network drives cannot make hard links.
+                with patch(
+                    "app.storage.os.link",
+                    side_effect=OSError(errno.EINVAL, "Incorrect function"),
+                ):
+                    atomic_json(
+                        directory / "copied.json", {"value": 1}, overwrite=False
+                    )
+                    with self.assertRaises(FileExistsError):
+                        atomic_json(
+                            directory / "copied.json", {"value": 2}, overwrite=False
+                        )
+                self.assertEqual(
+                    json.loads((directory / "copied.json").read_text()), {"value": 1}
+                )
             finally:
                 store.close()
 

@@ -42,7 +42,7 @@ from rocketpy import (
     Tank,
     TrapezoidalFins,
 )
-from rocketpy.mathutils.vector_matrix import Vector
+from rocketpy.mathutils.vector_matrix import Matrix, Vector
 
 from app.schemas import (
     EnvironmentConfig,
@@ -59,6 +59,7 @@ from app.schemas import (
     SensorSuite,
     SimulationConfig,
     SurfaceConfig,
+    TailConfig,
     WeatherLevel,
 )
 from app.simulation.flight_dynamics import CenteredFlight
@@ -74,9 +75,26 @@ MOTOR_TYPES = {
     "generic": GenericMotor,
 }
 
+
+class _BodyAccelerometer(Accelerometer):
+    """RocketPy 1.13 adds the rotation terms, which are in the body frame, to the
+    inertial acceleration and then turns the sum into the body frame again."""
+
+    def measure(self, time, **kwargs):
+        u, u_dot, relative_position = (
+            kwargs[key] for key in ("u", "u_dot", "relative_position")
+        )
+        omega, omega_dot = Vector(u[10:13]), Vector(u_dot[10:13])
+        arm = (omega_dot ^ relative_position) + (omega ^ (omega ^ relative_position))
+        turned = np.array(u_dot, dtype=float)
+        turned[3:6] += [*(Matrix.transformation(u[6:10]) @ arm)]
+        kwargs |= {"u_dot": turned, "relative_position": Vector([0, 0, 0])}
+        super().measure(time, **kwargs)
+
+
 SENSOR_TYPES = {
     "barometer": Barometer,
-    "accelerometer": Accelerometer,
+    "accelerometer": _BodyAccelerometer,
     "gyroscope": Gyroscope,
 }
 
@@ -126,6 +144,13 @@ def _limit_reverse_lift(surface: AeroSurface) -> AeroSurface:
 
 
 def build_surface(config: SurfaceConfig) -> AeroSurface:
+    if isinstance(config, NoseConeConfig) and config.base_radius is None:
+        # RocketPy leaves the profile of such a nose undefined.
+        config = config.model_copy(update={"base_radius": config.rocket_radius})
+    if isinstance(config, TailConfig) and config.top_radius == config.bottom_radius:
+        raise ValueError(
+            "트랜지션의 양쪽 반지름이 같습니다. 반지름을 다르게 하거나 원통 동체를 사용하세요."
+        )
     if isinstance(config, NoseConeConfig) and config.kind == "haack":
         return _limit_reverse_lift(_HaackNoseCone(config))
     surface_types = {
@@ -485,7 +510,9 @@ def _flow_directed_drag(base: Function) -> Function:
 
     def directed(alpha, beta, mach, reynolds, pitch_rate, yaw_rate, roll_rate):
         cd = base(alpha, beta, mach, reynolds, pitch_rate, yaw_rate, roll_rate)
-        return cd * axial_flow_direction(alpha, beta)
+        direction = axial_flow_direction(alpha, beta)
+        # A table over angles can already hold negative values for reversed flow.
+        return (abs(cd) if direction < 0 else cd) * direction
 
     return Function(directed, inputs=base.get_inputs(), outputs=base.get_outputs())
 

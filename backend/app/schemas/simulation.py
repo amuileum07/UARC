@@ -53,7 +53,7 @@ class FlightConfig(EngineConfig):
     time_overshoot: bool = True
     verbose: bool = False
     name: str = "Flight"
-    equations_of_motion: Literal["standard", "solid_propulsion"] = "standard"
+    equations_of_motion: Literal["standard"] = "standard"
     ode_solver: Literal["LSODA", "RK23", "RK45", "DOP853", "Radau", "BDF"] = "LSODA"
     simulation_mode: Literal["6 DOF", "3 DOF"] = "6 DOF"
     sensors: SensorSuite | None = Field(default=None, exclude_if=lambda v: v is None)
@@ -64,6 +64,13 @@ class FlightConfig(EngineConfig):
     ignition: IgnitionConfig | None = Field(
         default=None, exclude_if=lambda v: v is None
     )
+
+    @field_validator("equations_of_motion", mode="before")
+    @classmethod
+    def working_equations(cls, value):
+        """RocketPy 1.13's solid-motor equations never turn the rocket. Older files
+        that chose them fly with the standard ones."""
+        return "standard" if value == "solid_propulsion" else value
 
     @model_validator(mode="after")
     def consistent_flight(self):

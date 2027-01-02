@@ -262,6 +262,18 @@ export function StageResults({
               })}
             </tbody>
           </table>
+          {stages
+            .filter(({ burn_end_time_s: end, parachute_events: events }) =>
+              events?.some((e) => end != null && e.trigger_time_s < end),
+            )
+            .map((st) => (
+              <p className="notice warning" key={st.stage_id}>
+                {t(
+                  "{0}: 연소가 끝나기 전에 낙하산이 펼쳐집니다. 분리·점화·전개 조건을 확인하세요.",
+                  st.name,
+                )}
+              </p>
+            ))}
         </div>
       )}
     </section>

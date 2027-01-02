@@ -86,6 +86,8 @@ ISSUES = {
     "not_fired": "사출 신호 없음",
     "flight_incomplete": "비행 미완료",
     "main_not_fired": "주 낙하산 신호 없음",
+    "main_early": "주 낙하산 신호가 최고점이나 첫 낙하산보다 먼저 나옴",
+    "pulse_short": "사출 신호가 10 ms보다 짧음",
     "main_height": "주 낙하산 전개 고도가 허용 범위를 벗어남",
     "not_rebooted": "재부팅 시점에 이르지 못함",
     "restarted": "코드가 스스로 다시 시작함",

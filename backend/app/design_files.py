@@ -2,7 +2,7 @@
 
 import re
 from ntpath import isreserved
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 from app.design import storable_config
 from app.schemas import RocketDesign
@@ -54,6 +54,10 @@ def validate_design_file(payload: bytes | str) -> RocketDesign:
                 check(item)
 
     check(design.model_dump(mode="json"))
+    profile = design.environment.weather_profile
+    if profile is not None and profile.source_asset is not None:
+        # Levels are stored in the design. The full path would show the user's folders.
+        profile.source_asset = PureWindowsPath(profile.source_asset).name or "file"
     storable_config(design)
     return design
 
@@ -67,6 +71,7 @@ def read_design_file(path: Path) -> dict:
 def write_design_file(path: Path, payload: str) -> Path:
     design = validate_design_file(payload)
     if path.suffix.lower() != ".uarc":
-        path = path.with_suffix(".uarc")
+        # with_suffix would turn "flight.v1.2" into "flight.v1.uarc".
+        path = path.with_name(path.name + ".uarc")
     atomic_json(path, design.model_dump(mode="json"), overwrite=False)
     return path

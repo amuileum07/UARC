@@ -18,6 +18,11 @@ from app.schemas import (
 _LOGGER = logging.getLogger(__name__)
 
 
+def _save_path(selected) -> Path:
+    """pywebview's save dialog returns a string on macOS and a tuple elsewhere."""
+    return Path(selected if isinstance(selected, str) else selected[0])
+
+
 class SimulationBridgeMixin:
     @bridge_method
     def submit_simulation(self, payload_json: str) -> dict:
@@ -129,7 +134,7 @@ class SimulationBridgeMixin:
             file_types=("UARC design (*.uarc)",),
         )
         return (
-            str(write_design_file(Path(selected[0]), payload_json))
+            str(write_design_file(_save_path(selected), payload_json))
             if selected
             else None
         )
@@ -171,7 +176,9 @@ class SimulationBridgeMixin:
         )
         if not selected:
             return None
-        return str(self._manager().export_csv(run_id, Path(selected[0]), source=source))
+        return str(
+            self._manager().export_csv(run_id, _save_path(selected), source=source)
+        )
 
     @bridge_method
     def rerun(self, run_id: str) -> dict:

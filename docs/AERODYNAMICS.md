@@ -100,7 +100,8 @@ fins):
    during STEP import, `app/importers/airframe.py` slices each projecting fin at
    15 spanwise stations and classifies its chordwise thickness distribution into
    a square-edged plate (`square`), symmetric 50%-chord diamond (`double_wedge`),
-   or symmetric 25%-chord leading/trailing-edge bevel (`hexagonal`), supporting
+   or symmetric leading/trailing-edge bevel (`hexagonal`; the SU2 mesh uses the
+   bevel length measured in the CAD file, or 25% of the chord without one), supporting
    both uniform physical thickness `t` and uniform thickness-to-chord `t/c`
    taper. Curved symmetric sections are kept as `airfoil` and other symmetric
    faceted sections as `beveled`; the SU2 mesher does not reproduce either and
@@ -179,7 +180,8 @@ Comparing `su2_rans_sa_v1` (`standard` 1/8-sector mesh, `40,471` cells) against
 `40,471` cells, `fine`: `89,040` cells): `standard` differs from `fine` by
 **`+1.00%` at `M = 1.05`**, **`+1.54%` at `M = 1.50`**, **`+2.96%` at `M = 2.50`**,
 and `+7.45%` at subsonic `M = 0.30` (where base recirculation pressure is most
-grid-sensitive). On this rocket the standard-mesh `square` results exceed
+grid-sensitive). `preview` is 7–10% above `fine` at these supersonic points and 16.5%
+above it at `M = 0.30`, where refinement has not converged. On this rocket the standard-mesh `square` results exceed
 `double_wedge` by 42.2% at Mach 2.0 and 48.4% at Mach 2.5, using
 `100 × (Cd_square / Cd_double_wedge − 1)`.
 
@@ -237,11 +239,13 @@ forebody surface-pressure integration (`x ≤ L_N`) yields:
 
 SU2 reproduces the experimental transonic wave-drag ordering
 `Von Kármán < LV-Haack < Ogive < Parabolic << Conical` at `M = 0.80–1.05` and
-keeps `Von Kármán` lowest through `M = 1.44`. At `M = 1.96`, unstructured
-tetrahedral cells without shock-aligned bow-tip adaptation smear the infinite
-tip slope (`r ∝ x^(3/4)`) of Haack-series noses by `+0.03–0.05` Cd relative to
-wind-tunnel forebody taps, causing `conical` (`0.1293`) to fall `0.0064` below
-`vonkarman` (`0.1357`). Note also that RocketPy's `parabolic` profile is a full
+keeps `Von Kármán` lowest through `M = 1.44`. Above that the nose drag is too high
+for every shape with a measurement: by `0.045–0.049` Cd at `M = 1.44` and
+`0.051–0.053` at `M = 1.96` for the Haack-series noses, and by `0.025–0.026` for the
+cone. The exact Taylor–Maccoll solution for this cone is `0.1165` and `0.0965`, so SU2
+is 23% and 34% above it. The blunt-tip slope of the Haack series (`r ∝ x^(3/4)`)
+therefore explains only part of the error. At `M = 1.96` it also puts `conical`
+(`0.1293`) `0.0064` below `vonkarman` (`0.1357`), opposite to the tests. Note also that RocketPy's `parabolic` profile is a full
 tangent parabola (`K' = 1`), closer to a tangent ogive than Stoney's `K' = 3/4`
 parabolic series.
 
@@ -256,12 +260,13 @@ parabolic series.
   `0.375 × 0.3438 in` rail guides (adding `~0.04–0.05` subsonic and higher
   transonic parasitic wave drag).
 - **Flush-base cylindrical `ARCAS-Long` surrogate vs [NASA TN D-4013](https://ntrs.nasa.gov/citations/19670020050), [NASA TN D-4014](https://ntrs.nasa.gov/citations/19670020031), and RASAero II (`double_wedge` fins, `M = 0.60–2.96`):**
-  in supersonic flow (`M = 1.05, 1.80, 2.30, 2.96`), UARC SU2 `Cd0`
-  (`0.5524, 0.4218, 0.3628, 0.3037`) agrees with RASAero II Power-Off `Cd0`
-  (`0.607, 0.450, 0.378, 0.326`) within **`−4.0%` to `−9.0%`**, and lies
-  `−9.4%` to `−17.0%` below the half-scale wind-tunnel `C_A` (`0.508, 0.410, 0.335`
-  at `M = 1.80–2.96`), where the physical tunnel model carried eight external
-  fin-anchor brackets. At subsonic `M = 0.60–0.80`, UARC's flush cylindrical
+  in supersonic flow (`M = 1.05, 1.20, 1.80, 2.30, 2.96`), UARC SU2 `Cd0`
+  (`0.5524, 0.5147, 0.4218, 0.3628, 0.3037`) lies **4–15% below** RASAero II Power-Off
+  `Cd0` (`0.607, 0.607, 0.450, 0.378, 0.326`) and **9–25% below** the half-scale
+  wind-tunnel `C_A` (`0.740, 0.606, 0.508, 0.410, 0.335`; −25% at `M = 1.05`). The
+  tunnel model carried eight external fin-anchor brackets. It also had a boattail,
+  while the surrogate has a full-size base, so the real underprediction is larger than
+  these differences. At subsonic `M = 0.60–0.80`, UARC's flush cylindrical
   base predicts higher drag (`0.4661, 0.4638`) than the boattailed ARCAS
   (`0.353, 0.362`) because the real vehicle's `1.81 in` (`1.00 D → 0.65 D`) aft
   boattail reduces base area by `58%`. RocketPy `CP` tracks RASAero II and NASA
@@ -307,7 +312,7 @@ Change in Cd from the square-base body, measured / UARC `fine` mesh:
   including mixed-speed tables and saved designs of any shape. The warning
   leaves Cd unchanged. For supported flights up to Mach 0.7 prefer
   `subsonic_v1`. Comparing its Mach 0.7 estimates with the Mach 0.9 tests
-  gives differences within `±0.016` Cd across the six bodies.
+  gives differences within `±0.017` Cd across the six bodies.
 - **The benefit of a boattail is overestimated in every case,** by a factor of
   1.2–1.5 except for the short 4.8° and 9° cones above Mach 1 (1.5–2.9). At Mach 1.2
   the test shows the 9° cone losing part of the 4.8° cone's gain; UARC predicts the
@@ -360,6 +365,23 @@ edge-port pressures improved on four of five matched points. Wall spacing
 alone had mixed effects. The [validation report](SU2_BODY_VALIDATION_KO.md)
 includes the unresolved controls, two degraded boattail cases, one
 unconverged baseline and [per-case data](validation/su2_layers_audit.json).
+**Solver settings (2027-01-03).** Below Mach 0.5 the body solve took its slope-limiter
+setting from the fin section, although it has no fins. With `square` fins the limiter was
+never frozen, and the drag passed the convergence check while still falling: on the
+L/D 5.0, ratio 0.7 body at Mach 0.3 the SST body pressure Cd was 0.0607 instead of 0.0475.
+It is now frozen at iteration 450 for every section. Solve tables again if they used
+`body_layers`, `square` fins and a Mach number below 0.5. Changing one preview setting at
+a time on the same body at Mach 0.9 and 1.2 gave these changes in body pressure Cd:
+
+| Change | Mach 0.9 | Mach 1.2 |
+| --- | ---: | ---: |
+| Far boundary at 4 instead of 2 body lengths | +0.0001 | +0.0014 |
+| Limiter frozen at iteration 1000 instead of 250 | +0.0006 | −0.0012 |
+| Base cells graded from the wall spacing at the rim | +0.0010 | +0.0007 |
+
+All are small against the test scatter of ±0.008. The rim-graded mesh also missed the
+residual criterion, so the mesh is unchanged.
+
 The axisymmetric solve cannot capture fin effects on the body wake. The
 measurements constrain local pressure and total drag separately. They do
 not establish accuracy for the area-integrated base force or powered flow.
@@ -446,7 +468,9 @@ Below Mach 0.7, forebody pressure uses the regularized expression from
 [Barrowman (1967), NASA-hosted original](https://ntrs.nasa.gov/citations/20010047838),
 Eqs. 4-41/42/44. Fin pressure joins zero at Mach 0.7, the finite-fin sonic
 thickness correlation of Eq. 4-35 at Mach 1, and shock/expansion strips at Mach
-1.2. It uses exposed-fin aspect ratio `span²/planform_area`. These joins are
+1.2. Eq. 4-35 follows the similarity rule for whole wings. The body reflects the flow
+of a fin, so the aspect ratio is `2 span²/planform_area`, and the thickness ratio uses
+the mean chord. Releases up to v0.14.1 left out the factor 2. These joins are
 UARC adaptations, not a complete solution of transonic flow or a wing/body
 interference calculation.
 
@@ -904,9 +928,12 @@ integrator with RocketPy's constant Cd gives 461 m and 1315 m; RocketPy gives
 
 | Rocket | Measured | Assumed | `subsonic_v1` | `subsonic_v2` |
 | --- | ---: | --- | ---: | ---: |
-| Notre Dame 2020 | 1316.7 m | 3.2 mm fins, sanded (rounded) edges | +21.6% | +13.7% |
-| Notre Dame 2020 | 1316.7 m | Same fins, square edges | +21.6% | +9.2% |
-| Bella Lui | 459.0 m | Fin thickness 3–5 mm, any section | +3.1% | −2.3 to +1.9% |
+| Notre Dame 2020 | 1316.7 m | 3.2 mm fins, sanded (rounded) edges | +16.7% | +9.6% |
+| Notre Dame 2020 | 1316.7 m | Same fins, square edges | +16.7% | +5.5% |
+| Bella Lui | 459.0 m | Fin thickness 3–5 mm, any section | +2.6% | −2.8 to +1.3% |
+
+Both boattails are steeper than 10°, so their flow counts as separated, as in the app.
+Earlier versions of this table treated them as attached and gave +9 to +14% for Notre Dame.
 
 The Notre Dame apogee is still too high: matching it needs a constant Cd near 0.44, while
 `subsonic_v2` gives about 0.29 and the team's own wind-tunnel test gave 0.30. Wind,
@@ -947,14 +974,14 @@ so they are a consistency check, not an independent test.
 
 | Afterbody `L/D` | `R_base/R_max` | Mach 0.90 | Mach 1.05 | Mach 1.20 |
 | ---: | ---: | ---: | ---: | ---: |
-| 1.78 | 1.000 | 0.250 / 0.260 (+4%) | 0.361 / 0.412 (+14%) | 0.339 / 0.374 (+10%) |
-| 1.78 | 0.700 | 0.167 / 0.199 (+19%) | 0.260 / 0.295 (+14%) | 0.255 / 0.277 (+8%) |
-| 1.78 | 0.438 | 0.137 / 0.183 (+34%) | 0.281 / 0.315 (+12%) | 0.279 / 0.304 (+9%) |
-| 5.00 | 1.000 | 0.277 / 0.277 (0%) | 0.380 / 0.442 (+16%) | 0.361 / 0.402 (+11%) |
-| 5.00 | 0.700 | 0.205 / 0.216 (+5%) | 0.271 / 0.292 (+8%) | 0.268 / 0.272 (+2%) |
-| 5.00 | 0.438 | 0.155 / 0.190 (+22%) | 0.227 / 0.253 (+12%) | 0.225 / 0.241 (+7%) |
+| 1.78 | 1.000 | 0.250 / 0.262 (+5%) | 0.361 / 0.417 (+15%) | 0.339 / 0.378 (+12%) |
+| 1.78 | 0.700 | 0.167 / 0.200 (+20%) | 0.260 / 0.300 (+15%) | 0.255 / 0.281 (+10%) |
+| 1.78 | 0.438 | 0.137 / 0.184 (+34%) | 0.281 / 0.319 (+14%) | 0.279 / 0.308 (+10%) |
+| 5.00 | 1.000 | 0.277 / 0.278 (0%) | 0.380 / 0.446 (+17%) | 0.361 / 0.406 (+12%) |
+| 5.00 | 0.700 | 0.205 / 0.217 (+6%) | 0.271 / 0.296 (+9%) | 0.268 / 0.277 (+3%) |
+| 5.00 | 0.438 | 0.155 / 0.191 (+23%) | 0.227 / 0.257 (+13%) | 0.225 / 0.246 (+9%) |
 
-The model is high almost everywhere, by up to 0.062. These fins are thin and sharp,
+The model is high almost everywhere, by up to 0.066. These fins are thin and sharp,
 and the interference term is known to be too large for them.
 
 ### Comparison with student rocket flights

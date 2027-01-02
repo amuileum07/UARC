@@ -7,8 +7,11 @@ import subprocess
 import sys
 from contextlib import contextmanager
 from pathlib import Path
+from threading import Lock
 
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+_dll_lock = Lock()
+_dll_users = 0
 
 
 def _windows_compilers():
@@ -57,14 +60,21 @@ def external_programs():
     if sys.platform != "win32" or not getattr(sys, "frozen", False):
         yield
         return
+    global _dll_users
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel.SetDllDirectoryW.argtypes = [ctypes.c_wchar_p]
     kernel.SetDllDirectoryW.restype = ctypes.c_int
-    kernel.SetDllDirectoryW(None)
+    # The setting belongs to the whole process, and sources compile in parallel.
+    with _dll_lock:
+        _dll_users += 1
+        kernel.SetDllDirectoryW(None)
     try:
         yield
     finally:
-        kernel.SetDllDirectoryW(str(sys._MEIPASS))
+        with _dll_lock:
+            _dll_users -= 1
+            if not _dll_users:
+                kernel.SetDllDirectoryW(str(sys._MEIPASS))
 
 
 def compile_native(command: list[str], folder: Path, *, timeout=180):

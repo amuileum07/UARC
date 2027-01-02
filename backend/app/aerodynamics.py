@@ -216,15 +216,32 @@ class DragFunction:
         return cd0 * axial_drag_factor(alpha, beta) if self.correct_incidence else cd0
 
 
+def outer_tubes(components) -> list[BodyTubeDesign]:
+    """Body tubes that air flows over. Motor mounts, couplers and rings are inside."""
+    tubes = [c for c in components if isinstance(c, BodyTubeDesign)]
+    spans = [(c.position, c.position + c.length, c.outer_radius) for c in tubes]
+    spans += [
+        (s.position - s.length, s.position, min(s.top_radius, s.bottom_radius))
+        for s in (c.surface for c in components if isinstance(c, SurfaceDesign))
+        if isinstance(s, TailConfig)
+    ]
+
+    def hidden(tube: BodyTubeDesign) -> bool:
+        reached, end = tube.position, tube.position + tube.length
+        for low, high, radius in sorted(spans):
+            if radius > tube.outer_radius * (1 + 1e-6) and low <= reached + 1e-7:
+                reached = max(reached, high)
+        return reached >= end - 1e-7
+
+    return [tube for tube in tubes if not hidden(tube)]
+
+
 def compile_drag(design: RocketDesign, components: list[dict], radius: float):
     """Validate the supported outer mold line and derive immutable solver geometry."""
     high_speed = design.automatic_drag.model == "compressible_v1"
     transonic = design.automatic_drag.model == "transonic_v1"
     detailed = design.automatic_drag.model in DETAILED_MODELS
-    tubes = sorted(
-        (c for c in design.components if isinstance(c, BodyTubeDesign)),
-        key=lambda c: c.position,
-    )
+    tubes = sorted(outer_tubes(design.components), key=lambda c: c.position)
     noses = [
         c
         for c in design.components
@@ -378,6 +395,11 @@ def compile_drag(design: RocketDesign, components: list[dict], radius: float):
             raise ValueError(
                 f"{fin.id}: Mach 0–3 automatic Cd0 assumes sharp faceted fins, "
                 f"not the {fin.fin_section} section."
+            )
+        if high_speed and fin.fin_section in (None, "square"):
+            notes.append(
+                f"{fin.id}: treated as a sharp double wedge; "
+                "blunt fin edges add drag that is not included."
             )
         if high_speed:
             if not isinstance(surface, TrapezoidalFinsConfig) or surface.tip_chord <= 0:

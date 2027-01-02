@@ -44,7 +44,8 @@ def sample_inputs(
     extra = np.random.default_rng((settings.seed, 1))
     layers = np.random.default_rng((settings.seed, 2))
     canopies = np.random.default_rng((settings.seed, 3))
-    joints = np.random.default_rng((settings.seed, 4))
+    # Stream 4 belongs to the igniter circuits, see ignition.py.
+    joints = np.random.default_rng((settings.seed, 5))
     for trial in range(1, settings.samples + 1):
         east, north, mass, drag = rng.standard_normal(4)
         thrust, tilt, side, canopy, delay = extra.standard_normal(5)

@@ -62,7 +62,8 @@ def _fin_tool(occ, shape, points, lines):
                 occ.addPoint(xm, y, -z_half),
             ]
         elif section == "hexagonal":
-            x1, x2 = x_le + 0.25 * chord, x_te - 0.25 * chord
+            bevel = shape.get("bevel", 0.25) * chord
+            x1, x2 = x_le + bevel, x_te - bevel
             ring = [
                 occ.addPoint(x_le, y, 0.0),
                 occ.addPoint(x1, y, z_half),

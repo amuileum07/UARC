@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from importlib.metadata import version
 from itertools import pairwise
-from math import acos, degrees, hypot, isfinite, pi, sqrt
+from math import acos, atan2, degrees, hypot, isfinite, pi, sqrt
 from types import SimpleNamespace
 from typing import Any, override
 
@@ -171,8 +171,6 @@ class _ActiveBody:
             return np.asarray(
                 self.helper.u_dot_generalized_3dof(tau, u_clean.tolist()), dtype=float
             )
-        if self.helper.equations_of_motion == "solid_propulsion":
-            return np.asarray(self.helper.u_dot(tau, u_clean.tolist()), dtype=float)
         return np.asarray(
             self.helper.u_dot_generalized(tau, u_clean.tolist()), dtype=float
         )
@@ -394,8 +392,11 @@ def _tether_state(
         else 0.0
     )
     elongation = max(0.0, dist - tether.config.length_m)
-    active = (not tether.ruptured) and (
-        tether.is_taut if force_taut is None else force_taut
+    active = (
+        (not tether.ruptured)
+        # A cord whose two stages both lie on the ground carries no load.
+        and not (low_body.landed and up_body.landed)
+        and (tether.is_taut if force_taut is None else force_taut)
     )
     tension = 0.0
     if active and dist > tether.config.length_m:
@@ -409,9 +410,7 @@ def _tether_state(
             if up_body.landed
             else up_body.effective_inertia_mass(time_s, float(u_up[2]))
         )
-        if m_low is None and m_up is None:
-            reduced_mass = 0.0
-        elif m_low is None:
+        if m_low is None:
             reduced_mass = m_up
         elif m_up is None:
             reduced_mass = m_low
@@ -609,7 +608,13 @@ def _check_weather_bounds(solution: np.ndarray, environment: Environment) -> flo
     if bounds is None:
         return 0.0
     ground = getattr(environment, "uarc_ground", None)
-    extended = max(0.0, float(bounds[0]) - float(np.min(solution[:, 3])))
+    # The uppermost stage starts at the pad height, so the stages joined below it start
+    # lower by their distance along the rocket. That is not a flight below the profile.
+    start = min(float(solution[0, 3]), float(environment.elevation))
+    lowest = float(np.min(solution[:, 3]))
+    if lowest >= start:
+        lowest = max(lowest, float(environment.elevation))
+    extended = max(0.0, float(bounds[0]) - lowest)
     if ground is not None and extended > WEATHER_EXTENSION_M + 1e-3:
         raise RuntimeError(
             f"로켓이 기상 자료의 가장 낮은 고도 ({bounds[0]:.0f} m)보다 {extended:.0f} m 아래까지 내려갔습니다. "
@@ -623,6 +628,71 @@ def _check_weather_bounds(solution: np.ndarray, environment: Environment) -> flo
             "범위 밖으로 외삽한 결과는 저장하지 않습니다."
         )
     return extended
+
+
+def _axial_loads(
+    body: _ActiveBody, time_s: float, u: np.ndarray
+) -> tuple[float, float, float]:
+    """Thrust, axial drag and the drag of a flat base, in N along the body axis."""
+    env, rocket = body.helper.env, body.rocket
+    z = float(u[2])
+    rho = float(env.density.get_value_opt(z))
+    wind = [
+        float(f.get_value_opt(z)) for f in (env.wind_velocity_x, env.wind_velocity_y)
+    ]
+    air = u[3:6] - np.array([*wind, 0.0])
+    speed = float(np.linalg.norm(air))
+    side, lift, axial = _quat_to_matrix(u[6:10]).T @ air
+    mach = speed / float(env.speed_of_sound.get_value_opt(z))
+    tau, motor = body.motor_clock(time_s), rocket.motor
+    burning = motor.burn_start_time < tau < motor.burn_out_time
+    thrust = 0.0
+    if burning:
+        pressure = float(env.pressure.get_value_opt(z))
+        thrust = float(motor.thrust.get_value_opt(tau))
+        thrust = max(0.0, thrust + float(motor.pressure_thrust(pressure)))
+    drag = rocket.power_on_drag_7d if burning else rocket.power_off_drag_7d
+    reynolds = rho * speed * 2 * rocket.radius
+    reynolds /= float(env.dynamic_viscosity.get_value_opt(z))
+    alpha, beta = atan2(lift, axial), atan2(side, axial)
+    force = 0.5 * rho * speed**2 * rocket.area
+    cd = float(drag(alpha, beta, mach, reynolds, *map(float, u[10:13])))
+    # Fleeman's blunt base, as in compressible_drag.pressure_drag.
+    base = 0.12 + 0.13 * mach**2 if mach <= 1 else 0.25 / mach
+    return thrust, force * cd, force * base
+
+
+def _joint_pull(
+    parent: _ActiveBody,
+    low: _ActiveBody,
+    up: _ActiveBody,
+    time_s: float,
+) -> float:
+    """Force pulling a still closed joint open, N. Negative while it is pushed shut.
+
+    The stages' own drag coefficients describe them apart, with the front of the lower
+    stage and the base of the upper one in the airstream. Both are covered here, so the
+    upper stage keeps its drag without a base and the lower one the rest of the whole.
+    """
+    thrust, whole, _ = _axial_loads(parent, time_s, parent.state)
+    _, alone, base = _axial_loads(up, time_s, up.state)
+    if whole >= 0:
+        upper = min(max(alone - base, 0.0), whole)
+    else:  # Tail first, the drag points to the nose.
+        upper = max(min(alone + base, 0.0), whole)
+    lower = whole - upper
+    m_low, m_up = low.mass_at(time_s), up.mass_at(time_s)
+    centers = [
+        _body_point_from_cdm(
+            parent.rocket,
+            float(body.rocket.center_of_mass.get_value_opt(body.motor_clock(time_s))),
+        )[2]
+        for body in (low, up)
+    ]
+    spin = float(parent.state[10]) ** 2 + float(parent.state[11]) ** 2
+    reduced = m_low * m_up / (m_low + m_up)
+    apart = -upper / m_up - (thrust - lower) / m_low
+    return float(reduced * (apart + spin * (centers[1] - centers[0])))
 
 
 def run_multistage_simulation(
@@ -973,6 +1043,8 @@ def run_multistage_simulation(
         up_rocket = rocket_for_indices(up_indices)
         u_low = _shift_state_to_rocket(u_parent, parent_rocket, low_rocket)
         u_up = _shift_state_to_rocket(u_parent, parent_rocket, up_rocket)
+        # A joint that stays shut must leave no trace of the separated stages.
+        events = [list(items) for items in stage_chute_events]
         low_body = make_body(
             (low_idx,),
             u_low,
@@ -994,13 +1066,16 @@ def run_multistage_simulation(
         m_low = low_body.effective_inertia_mass(sep_time, height)
         m_up = up_body.effective_inertia_mass(sep_time, height)
         reduced = m_low * m_up / (m_low + m_up)
-        pull = reduced * float(
-            (
-                up_body.free_derivative(sep_time, up_body.state)[3:6]
-                - low_body.free_derivative(sep_time, low_body.state)[3:6]
+        if parent.active_canopy is None and parent.helper.simulation_mode != "3 DOF":
+            pull = _joint_pull(parent, low_body, up_body, sep_time)
+        else:
+            pull = reduced * float(
+                (
+                    up_body.free_derivative(sep_time, up_body.state)[3:6]
+                    - low_body.free_derivative(sep_time, low_body.state)[3:6]
+                )
+                @ axis_enu
             )
-            @ axis_enu
-        )
         factor = (
             draw.separation_factors[low_idx]
             if draw is not None and draw.separation_factors
@@ -1045,6 +1120,7 @@ def run_multistage_simulation(
             stage_ign_times[up_indices[0]] = None
             stage_burn_ends[up_indices[0]] = None
             stage_ign_inhibited[up_indices[0]] = False
+            stage_chute_events[:] = events
             return None
         if impulse > 0:
             # Equal and opposite pushes along one line, possibly beside the body axis.
@@ -1231,7 +1307,7 @@ def run_multistage_simulation(
                 prev_t = tether.samples[-1][1]
                 if tension >= prev_t:
                     tether.samples[-1] = (time_s, tension, dist, elong, ext_rate)
-            else:
+            elif not tether.samples or tether.samples[-1][0] < time_s:
                 tether.samples.append((time_s, tension, dist, elong, ext_rate))
 
     if not crashed:
@@ -1346,6 +1422,9 @@ def run_multistage_simulation(
             if children is None:
                 parent_b.separation = None
                 parent_b.scheduled_separation_s = None
+                # A parachute can share its height with the separation that just failed.
+                if parent_b.apogee_time_s is not None:
+                    start_descent(parent_b, t_now)
                 continue
             bodies[sep_idx : sep_idx + 1] = children
             # A cord as long as the joined stages is taut from the first instant.
@@ -1723,14 +1802,14 @@ def _detect_earliest_step_event(
     for b_idx, body in enumerate(bodies):
         if body.landed:
             continue
-        # Ground contact (only descending or below surface).
+        # Ground contact. A climbing stage can also run into a slope.
         prev_t = float(sub_times[0])
         prev_gap = _ground_gap(sub_states[0][b_idx], environment, ground)
         for s_i in range(1, len(sub_times)):
             cur_t = float(sub_times[s_i])
             cur_u = sub_states[s_i][b_idx]
             cur_gap = _ground_gap(cur_u, environment, ground)
-            if prev_gap >= 0.0 and cur_gap < 0.0 and float(cur_u[5]) <= 1e-6:
+            if prev_gap >= 0.0 and cur_gap < 0.0:
                 root = float(
                     brentq(
                         lambda tau, bi=b_idx: _ground_gap(

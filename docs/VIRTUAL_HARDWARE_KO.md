@@ -46,7 +46,7 @@ uv run --locked python scripts/check_virtual_hardware.py
 | [SPI](../backend/bench/virtual/SPI.h) | 칩 선택과 충돌 감지, 연속 전송, 더미 바이트, BMP5xx 읽기, MS5611·SX1262·SX1276 장치 명령 | 클록 파형과 전기적 타이밍은 모사하지 않는다. |
 | [UART](../backend/bench/virtual/Arduino.h) | `Serial`, `Serial1`, `Serial2`의 독립된 송수신 버퍼, 바이너리 전송, [모뎀](../backend/bench/virtual/Modems.h)의 8N1 입력 속도와 프레임 처리 | 포트당 각 방향 4,096바이트다. 모뎀 응답은 프레임 단위로 큐에 넣는다. |
 
-[기본 센서 모델](../backend/bench/virtual/Devices.h)은 MPU9250·AK8963과 BMP581의 초기화, 리셋, 측정 범위, 갱신 주기와 상태 플래그를 처리한다. 기체 축 가속도와 각속도를 센서 축으로 바꾸고 드라이버가 설정한 범위에 따라 정수로 변환한다. 기압은 Pa 단위 입력을 24비트로 변환한다. [추가 모델](../backend/bench/virtual/SensorProfiles.h)도 설계의 프리셋에 따라 비행 펌웨어에 연결된다. [회로도 적용과 센서 25개 조합 시험](FLIGHT_SENSOR_INTEGRATION_KO.md)에서 선택 방법과 착륙·응답 시간 결과를 확인할 수 있다.
+[기본 센서 모델](../backend/bench/virtual/Devices.h)은 MPU9250·AK8963과 BMP581의 초기화, 리셋, 측정 범위, 갱신 주기와 상태 플래그를 처리한다. 기체 축 가속도와 각속도를 센서 축으로 바꾸고 드라이버가 설정한 범위에 따라 정수로 변환한다. 기압은 Pa 단위 입력을 24비트로 변환한다. [추가 모델](../backend/bench/virtual/SensorProfiles.h)도 설계의 프리셋에 따라 비행 펌웨어에 연결된다. [회로도 적용과 센서 49개 조합 시험](FLIGHT_SENSOR_INTEGRATION_KO.md)에서 선택 방법과 착륙·응답 시간 결과를 확인할 수 있다.
 
 시험에는 [MPU9250](https://github.com/hideakitai/MPU9250) 0.4.8, [Adafruit BMP5xx](https://github.com/adafruit/Adafruit_BMP5xx) 1.0.2, Adafruit BusIO 1.17.4, Adafruit Unified Sensor 1.1.15를 사용한다. [설치 코드](../backend/app/avionics/libraries.py)의 배포본 해시와 일치하는 ZIP을 빌드 폴더에 새로 푼다. 같은 버전의 GitHub ZIP과 Arduino ZIP이 서로 다른 경우에도 두 파일을 보관할 수 있다. PC 검증 빌드는 고정된 Arduino ZIP을 사용한다.
 

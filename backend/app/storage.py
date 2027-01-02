@@ -27,6 +27,7 @@ from app.schemas import (
 from app.storage_snapshots import (
     copy_input_asset,
     editable_design_payload,
+    publish_new,
     snapshot_payload_files,
     sync_directory,
 )
@@ -65,7 +66,7 @@ def atomic_json(path: Path, value: object, *, overwrite: bool = True) -> None:
         if overwrite:
             os.replace(temporary, path)
         else:
-            os.link(temporary, path)
+            publish_new(temporary, path, os.link)
         sync_directory(path.parent)
     finally:
         if temporary is not None:

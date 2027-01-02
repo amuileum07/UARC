@@ -93,8 +93,9 @@ export function useCesiumMap({
   const grid = env.terrain;
   const streamAWS = streamsAwsTerrain(grid, terrainSource);
   const hasTerrain = !!grid || streamAWS;
+  // Streamed tiles are heights above mean sea level, also before a grid is loaded.
   const terrainOffset =
-    grid && grid.reference !== "ellipsoid" ? (env.geoid_undulation_m ?? 0) : 0;
+    grid?.reference === "ellipsoid" ? 0 : (env.geoid_undulation_m ?? 0);
   const terrainShape = useMemo(
     () => (grid ? terrainBounds(grid, terrainOffset) : null),
     [grid, terrainOffset],

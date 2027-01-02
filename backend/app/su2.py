@@ -17,6 +17,7 @@ from typing import get_args
 
 from pydantic import ValidationError
 
+from app.aerodynamics import outer_tubes
 from app.avionics.toolchain import external_programs, tool_environment
 from app.design import compile_design, resolve_joints
 from app.python_tools import MESHER, worker_command
@@ -54,6 +55,15 @@ def _roughness(component: BodyTubeDesign | SurfaceDesign, length_m: float) -> fl
     ):
         return finish.roughness_m
     return 0.0
+
+
+def _bevel(blade: SurfaceDesign, section: str) -> float:
+    """Length of each hexagonal edge bevel over the chord. CAD import measures it."""
+    profile = blade.fin_profile
+    if section != "hexagonal" or blade.fin_section != section or profile is None:
+        return 0.25
+    flat = [x for x, height in profile.stations if height >= 0.98]
+    return min(0.45, max(0.05, (flat[0] + 1 - flat[-1]) / 2))
 
 
 def exterior(design: RocketDesign, fin_section: FinSection | None = None):
@@ -111,8 +121,7 @@ def exterior(design: RocketDesign, fin_section: FinSection | None = None):
                     p.outer_radius,
                     p.outer_radius,
                 )
-                for p in design.components
-                if isinstance(p, BodyTubeDesign)
+                for p in outer_tubes(design.components)
             ),
             *(
                 (
@@ -233,6 +242,7 @@ def exterior(design: RocketDesign, fin_section: FinSection | None = None):
         span_radius=fin_radius + blade.surface.span,
         thickness=blade.thickness,
         fin_section=section,
+        bevel=_bevel(blade, section),
         surfaces=[s.model_dump(mode="json") for s in drag_surfaces],
     )
 
@@ -300,6 +310,10 @@ def case_config(
         # At low Mach the raw wall shear can still drift when the 3D
         # low-speed Cauchy tolerance is satisfied on the layered grid.
         cauchy_eps = "3E-5"
+        # The body has no fins. An unfrozen limiter, as for square fins, lets the
+        # drag pass the Cauchy check while it is still falling.
+        if mach < 0.5:
+            limiter_iter = min(iterations - 65, 450)
         if mach < 0.2:
             flow_scheme = "LMROE"
         outputs = "SURFACE_PARAVIEW_ASCII, SURFACE_CSV"

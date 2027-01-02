@@ -1934,6 +1934,8 @@ export const en: Record<string, string> = {
   미분리: "Not separated",
   "기울기 초과 차단": "Inhibited (tilt)",
   미착륙: "Not landed",
+  "{0}: 연소가 끝나기 전에 낙하산이 펼쳐집니다. 분리·점화·전개 조건을 확인하세요.":
+    "{0}: a parachute opens before burnout. Check the separation, ignition and deployment settings.",
   "{0} 점화": "{0} ignition",
   "{0} 연소 종료": "{0} burnout",
   "{0} 분리": "{0} separation",

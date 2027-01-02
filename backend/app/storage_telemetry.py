@@ -26,7 +26,7 @@ from app.schemas import (
     TelemetryResult,
 )
 from app.schemas.simulation import INSTRUMENT_COLUMNS
-from app.storage_snapshots import sync_directory
+from app.storage_snapshots import publish_new, sync_directory
 
 _SENSOR_COLUMNS: dict[SensorKind, tuple[str, ...]] = {
     "barometer": ("pressure_pa",),
@@ -411,7 +411,7 @@ def export_csv_file(
             os.fsync(stream.fileno())
         # A hard link publishes atomically and refuses an existing destination,
         # including one created after the initial existence check.
-        link_fn(temporary, destination)
+        publish_new(temporary, destination, link_fn)
         sync_directory(destination.parent)
         return destination
     finally:

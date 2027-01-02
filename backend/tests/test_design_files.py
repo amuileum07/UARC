@@ -147,6 +147,12 @@ class DesignFileTests(unittest.TestCase):
             self.assertEqual(
                 dialog.call_args.kwargs["save_filename"], "유니스트 _ 새 로켓.uarc"
             )
+            # pywebview returns a plain string from the save dialog on macOS.
+            dialog.return_value = str(Path(directory) / "flight.v1.2")
+            self.assertEqual(
+                bridge.export_design_file(payload), dialog.return_value + ".uarc"
+            )
+            dialog.return_value = [str(path)]
             self.assertEqual(
                 bridge.import_design_file()["name"], json.loads(payload)["name"]
             )

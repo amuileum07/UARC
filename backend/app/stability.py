@@ -96,7 +96,9 @@ def _evaluate_stack_stability(
     points = [
         StabilityPoint(
             center_of_mass_m=center,
-            margin_calibers=None if cp is None else (center - cp) / diameter,
+            margin_calibers=None
+            if cp is None
+            else (center - cp) * rocket._csys / diameter,
         )
         for center in centers
     ]

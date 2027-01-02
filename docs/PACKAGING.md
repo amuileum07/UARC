@@ -495,8 +495,8 @@ portable executables; the Mac archives are not `.app` or `.dmg` installers.
 The recipient extracts the entire archive and opens `UARC.exe` (Windows) or
 `UARC` (Linux/Mac). Windows retains its consent-based prerequisite setup.
 Extract Unix bundles to a filesystem that preserves symlinks (for example ext4
-or APFS). The data directory and no-overwrite exports also need hard-link
-support; FAT/exFAT volumes are not supported for these operations. Failure leaves
+or APFS). The data directory and no-overwrite exports use hard links and fall back
+to a copy on volumes without them, such as FAT/exFAT or network drives. Failure leaves
 existing destination files intact; move the destination to a native filesystem.
 
 The workflow uses Python 3.13.5, Node 22.20.0, the manifest-pinned pnpm version,

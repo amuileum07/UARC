@@ -26,15 +26,15 @@ struct Request {
   uint32_t crc;
 };
 struct Reply {
-  uint32_t magic, seq, active, fired, activations, first_us, main_us, restart, tasks, stalled,
-      loops, bus_reads, bus_nacks, nack_address, gps_baud, gps_sent, gps_read, gps_lost, gps_ubx,
+  uint32_t magic, seq, active, fired, activations, first_us, main_us, drogue_pulse_us, main_pulse_us, restart,
+      tasks, stalled, loops, bus_reads, bus_nacks, nack_address, gps_baud, gps_sent, gps_read, gps_lost, gps_ubx,
       imu_baud, imu_speed, imu_sent, imu_read, imu_total, imu_lost, imu_zeroed, imu_quaternions,
       imu_offsets, imu_rejected, fram_written, fram_read, battery_reads,
       flash_written, flash_read, flash_unerased, flash_ignored, radios,
       extra; // Bytes of radio counters and frames that follow
   uint32_t crc;
 };
-static_assert(sizeof(Request) == 88 && sizeof(Reply) == 156, "Unexpected sketch ABI");
+static_assert(sizeof(Request) == 88 && sizeof(Reply) == 164, "Unexpected sketch ABI");
 constexpr uint32_t PERIOD_US = 5000, NO_IMU = 4, NO_BARO = 8, NO_FIX = 16, SAVE = 32;
 constexpr size_t LOG_LIMIT = 256 * 1024;
 
@@ -375,9 +375,12 @@ int main() {
       extra += packet.data;
     }
     uarc::airOut.clear();
-    const auto &o = uarc::outputs;
+    auto &o = uarc::outputs;
+    for (size_t i = 0; i < 32; ++i)
+      if (o.active >> i & 1) o.measure(i, uarc::sketch.mainFrom);
     Reply out{0x31534255,     in.seq,       o.active,        o.fired,         o.activations,
-              o.firstUs[0],   o.firstUs[1], uarc::restartReason, uarc::taskCount(), stalled,
+              o.firstUs[0],   o.firstUs[1], o.longestUs[0], o.longestUs[1],
+              uarc::restartReason, uarc::taskCount(), stalled,
               loops,          uarc::busReads, uarc::busNacks, uarc::nackAddress,
               gps.hostBaud,   gps.sent,     gps.read,        gps.lost,        gps.ubx,
               imu.hostBaud,   imu.speed(),  imu.sent,        imu.read,

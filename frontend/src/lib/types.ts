@@ -408,7 +408,7 @@ export type FlightConfig = {
   time_overshoot?: boolean;
   verbose?: boolean;
   name?: string;
-  equations_of_motion?: "standard" | "solid_propulsion";
+  equations_of_motion?: "standard";
   ode_solver?: "LSODA" | "RK23" | "RK45" | "DOP853" | "Radau" | "BDF";
   simulation_mode?: "6 DOF" | "3 DOF";
   sensors?: SensorSuite | null;

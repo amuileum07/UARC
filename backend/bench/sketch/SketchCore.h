@@ -3,6 +3,7 @@
 // thread of its own, but only one thread ever runs. All stop at every 5 ms sample.
 #include <condition_variable>
 #include <functional>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -32,6 +33,12 @@ struct SketchSetup {
 struct Outputs {
   uint32_t active = 0, fired = 0, activations = 0;
   uint32_t firstUs[2] = {0xffffffff, 0xffffffff};
+  uint32_t longestUs[2] = {0, 0}; // The longest signal on one pin of each parachute
+  uint32_t sinceUs[32] = {};
+  void measure(size_t pin, size_t mainFrom) {
+    uint32_t &longest = longestUs[pin >= mainFrom];
+    longest = std::max(longest, nowUs - sinceUs[pin]);
+  }
 };
 constexpr uint64_t NEVER = ~uint64_t(0);
 struct Task {
@@ -116,10 +123,12 @@ inline void setOutput(uint8_t pin, bool active) {
     const uint32_t bit = uint32_t(1) << i;
     if (active && !(outputs.active & bit)) {
       ++outputs.activations;
+      outputs.sinceUs[i] = nowUs;
       outputs.fired |= bit;
       uint32_t &first = outputs.firstUs[i >= sketch.mainFrom];
       if (first == 0xffffffff) first = nowUs;
     }
+    if (!active && outputs.active & bit) outputs.measure(i, sketch.mainFrom);
     outputs.active = active ? outputs.active | bit : outputs.active & ~bit;
   }
 }

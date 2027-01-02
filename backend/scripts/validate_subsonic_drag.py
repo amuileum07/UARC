@@ -11,7 +11,12 @@ from itertools import pairwise
 from math import acos, atan, cos, hypot, pi, radians, sin, sqrt
 from pathlib import Path
 
-from app.aerodynamics import FIN_EDGE_CD, GUIDE_CD, drag_coefficients
+from app.aerodynamics import (
+    ATTACHED_BOATTAIL_RAD,
+    FIN_EDGE_CD,
+    GUIDE_CD,
+    drag_coefficients,
+)
 from app.design import compile_design
 from app.schemas import RocketDesign
 from app.schemas.aerodynamics import (
@@ -30,7 +35,11 @@ MODELS = ("subsonic_v1", "subsonic_v2")
 def geometry(
     model, radius, sections, fins, ks=0.0, section="airfoil", guide=0.0, sweep=None
 ):
-    """Tangent-ogive, von Karman or parabolic nose, then (length, aft radius) sections."""
+    """Tangent-ogive, von Karman or parabolic nose, then (length, aft radius) sections.
+
+    The app refuses some of these shapes, such as a tube behind a boattail, so this is
+    not compile_drag. It separates the flow behind a steep boattail as compile_drag does.
+    """
     (nose, kind), *rest = sections
     if kind == "ogive":
         arc = (radius**2 + nose**2) / (2 * radius)
@@ -78,9 +87,14 @@ def geometry(
             boattail_wave_cd=sum(
                 boattail_wave_cd(atan((r0 - r1) / (x1 - x0)), r0, r1, radius)
                 for (x0, r0), (x1, r1) in pairwise(line[400:])
-                if r1 < r0
+                if r1 < r0 and atan((r0 - r1) / (x1 - x0)) <= ATTACHED_BOATTAIL_RAD
             ),
         )
+    base_square = line[-1][1] ** 2 + sum(
+        r0**2 - r1**2
+        for (x0, r0), (x1, r1) in pairwise(line[400:])
+        if atan((r0 - r1) / (x1 - x0)) > ATTACHED_BOATTAIL_RAD
+    )
     terms = {
         "edge_cd": FIN_EDGE_CD.get(section, 0.0) * count * thickness * span / area,
         "covered_ratio": root * mount / planform,
@@ -89,7 +103,7 @@ def geometry(
         model=model,
         reference_radius_m=radius,
         body_length_m=total,
-        base_radius_m=line[-1][1],
+        base_radius_m=min(sqrt(base_square), radius),
         launch_guide_cd=guide / area if detailed else 0.0,
         transonic=waves,
         surfaces=[

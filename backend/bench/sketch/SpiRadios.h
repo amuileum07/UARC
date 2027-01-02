@@ -153,7 +153,9 @@ class LoRaRadio : public SpiRadio {
     if (in.family != LORA) return refuse(stats.family);
     uint32_t *const reason = mismatch(in);
     if (notice) {
-      const uint64_t left = uint64_t(uint32_t(in.to) - flightUs(nowNs())) * 1000;
+      // A short frame may have ended before its notice came.
+      const int32_t rest = int32_t(uint32_t(in.to) - flightUs(nowNs()));
+      const uint64_t left = rest > 0 ? uint64_t(rest) * 1000 : 0;
       if (!reason || reason == &stats.network) channelUntil = nowNs() + left;
       const int32_t late = int32_t(flightUs(since) - in.startUs);
       const bool open = until == NEVER || int32_t(in.startUs - flightUs(until)) <= 0;

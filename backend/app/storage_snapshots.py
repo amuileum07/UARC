@@ -1,7 +1,9 @@
 """Bounded input asset copying and immutable run/design file snapshotting."""
 
+import errno
 import os
 import re
+import shutil
 import tempfile
 from collections.abc import Callable
 from pathlib import Path
@@ -17,6 +19,39 @@ def sync_directory(directory: Path) -> None:
             os.fsync(descriptor)
         finally:
             os.close(descriptor)
+
+
+# FAT, exFAT and many network drives have no hard links. Windows reports EINVAL.
+_NO_HARD_LINKS = {
+    errno.EINVAL,
+    errno.ENOSYS,
+    errno.ENOTSUP,
+    errno.EOPNOTSUPP,
+    errno.EPERM,
+}
+
+
+def publish_new(
+    source: Path, destination: Path, link_fn: Callable[[Path, Path], None]
+) -> None:
+    """Give a finished temporary file its name; an existing file is never replaced."""
+    try:
+        link_fn(source, destination)
+        return
+    except FileExistsError:
+        raise
+    except OSError as error:
+        if error.errno not in _NO_HARD_LINKS:
+            raise
+    with source.open("rb") as reader, destination.open("xb") as writer:
+        try:
+            shutil.copyfileobj(reader, writer)
+            writer.flush()
+            os.fsync(writer.fileno())
+        except BaseException:
+            writer.close()
+            destination.unlink(missing_ok=True)
+            raise
 
 
 def editable_design_payload(design: RocketDesign, payload: dict) -> dict:
@@ -73,7 +108,7 @@ def copy_input_asset(
                 raise ValueError("An input file changed while it was being copied.")
             writer.flush()
             os.fsync(writer.fileno())
-        link_fn(temporary, destination)
+        publish_new(temporary, destination, link_fn)
         sync_directory(destination.parent)
     finally:
         if temporary is not None:
@@ -114,8 +149,8 @@ def collect_input_references(payload: dict) -> list[tuple[dict, str]]:
     source = weather["atmosphere_file"]
     if source is not None and (
         weather["atmosphere_type"] not in {"forecast", "ensemble", "windy"}
-        or "/" in source
-        or "\\" in source
+        # A model such as GFS, not a file. Imported files are named like 0f.nc.
+        or re.fullmatch(r"[A-Za-z0-9_-]+", source) is None
     ):
         references.append((weather, "atmosphere_file"))
     return references
@@ -138,6 +173,10 @@ def snapshot_payload_files(
         source = Path(model[field]).expanduser()
         if not source.is_absolute():
             source = inputs_root / source
+        if field == "source_asset" and not (source.is_file() and authorize(source)):
+            # Only a record of where the levels came from. The file stays behind when
+            # a design moves to another computer, and the flight does not read it.
+            continue
         source = source.resolve(strict=True)
         if not authorize(source):
             raise ValueError(

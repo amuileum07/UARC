@@ -32,6 +32,7 @@ from app.schemas import (
     SurfaceFinishConfig,
 )
 from app.schemas.aerodynamics import DragSurface
+from app.schemas.design import FinProfile
 from app.schemas.rocket import EllipticalFinsConfig
 from app.simulation.engine import build_simulation, run_simulation, summarize_flight
 from app.su2 import (
@@ -290,6 +291,43 @@ class Su2SchemaAndDragTests(unittest.TestCase):
         )
 
         self.assertEqual(len(exterior(self.design)["body"]), 2)
+
+    def test_surface_finish_and_measured_bevels_reach_the_result(self):
+        design = self.design.model_copy(deep=True)
+        shape = exterior(design)
+        table = _sample_su2_drag(design)
+        table.surfaces = [DragSurface.model_validate(s) for s in shape["surfaces"]]
+        for sample in table.samples:
+            sample.cd_pressure = 0.1
+            sample.skin_friction = sample.cd - 0.1
+        design = design.model_copy(update={"su2_drag": table, "automatic_drag": None})
+        smooth, _ = compile_design(design)
+        rough = design.model_copy(deep=True)
+        for part in rough.components:
+            if part.component_type == "body_tube":
+                part.surface_finish = SurfaceFinishConfig(
+                    name="sanded",
+                    roughness_m=1e-4,
+                    roughness_type="equivalent_sand_grain",
+                )
+        coarse, report = compile_design(rough)
+        at = (0, 0, 0.3, 349458.0, 0, 0, 0)
+        cds = [Su2Function(c.rocket.su2_drag)(*at) for c in (smooth, coarse)]
+        self.assertGreater(cds[1], 1.1 * cds[0])
+        self.assertAlmostEqual(
+            report["aerodynamics"]["samples"][2]["total_off"], cds[1], places=6
+        )
+
+        self.assertEqual(shape["bevel"], 0.25)
+        for part in design.components:
+            if part.component_type == "surface" and part.surface.surface_type.endswith(
+                "_fins"
+            ):
+                part.fin_section = "hexagonal"
+                part.fin_profile = FinProfile(
+                    stations=[(0, 0), (0.1, 1), (0.9, 1), (1, 0)]
+                )
+        self.assertAlmostEqual(exterior(design)["bevel"], 0.1)
 
     def test_subsonic_warning_is_independent_of_diameter_changes(self):
         for design, has_tail in (
@@ -937,6 +975,44 @@ class LiveGmshMeshTests(unittest.TestCase):
                 mesh_text = (folder / "flow.su2").read_text(encoding="ascii")
                 for marker in ("rocket", "farfield", "sym0", "sym1"):
                     self.assertIn(f"MARKER_TAG= {marker}", mesh_text)
+
+    def test_hexagonal_mesh_has_the_ridge_at_the_measured_bevel(self):
+        import gmsh
+
+        from app.su2_mesh import _fin_tool
+
+        design = self.design.model_copy(deep=True)
+        fins = next(c for c in design.components if c.id == "fins-1")
+        fins.fin_section = "hexagonal"
+        fins.surface.tip_chord = fins.surface.root_chord
+        fins.surface.sweep_length = 0.0
+        occ = gmsh.model.occ
+
+        def points(coords, z=0.0):
+            return [occ.addPoint(x, y, z) for x, y in coords]
+
+        def lines(tags):
+            return [occ.addLine(a, b) for a, b in zip(tags, tags[1:], strict=False)]
+
+        for bevel in (None, 0.1):
+            if bevel is not None:
+                fins.fin_profile = FinProfile(
+                    stations=[(0, 0), (bevel, 1), (1 - bevel, 1), (1, 0)]
+                )
+            shape = exterior(design)
+            gmsh.initialize([], readConfigFiles=False)
+            try:
+                gmsh.option.setNumber("General.Terminal", 0)
+                volume = _fin_tool(occ, shape, points, lines)
+                occ.synchronize()
+                corners = gmsh.model.getBoundary(volume, recursive=True)
+                xyz = np.array([gmsh.model.getValue(0, p, []) for _, p in corners])
+            finally:
+                gmsh.finalize()
+            x = np.unique(xyz[:, 0].round(9))
+            stations = (x - x[0]) / (x[-1] - x[0])
+            edge = bevel or 0.25
+            np.testing.assert_allclose(stations, [0, edge, 1 - edge, 1], atol=1e-6)
 
 
 @unittest.skipUnless(

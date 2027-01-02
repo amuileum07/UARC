@@ -116,6 +116,8 @@ class Descent:
     landed: bool
     # Terrain height at (east, north) in the path's height frame. None is flat.
     ground: Callable[[float, float], float] | None = None
+    # Simulated landing point while the path continues below it.
+    landing: np.ndarray | None = None
 
     def stage(self, time: float) -> int:
         return sum(event.opened <= time for event in self.stages) - 1
@@ -134,7 +136,8 @@ class Descent:
         )
         above = self.path[max(1, steady[-1] if len(steady) else 1)]
         slope = (end - above) / (above[0] - end[0])
-        return replace(self, path=np.vstack([end + BELOW_M * slope, self.path]))
+        path = np.vstack([end + BELOW_M * slope, self.path])
+        return replace(self, path=path, landing=end)
 
     def land(self, path: np.ndarray) -> np.ndarray | None:
         """Cut a path (height, east, north) at the first terrain contact."""
@@ -446,7 +449,8 @@ def _drift_observation(
         return None
     # Keep a different lower wind layer if it already agrees with the fixes.
     at_open = _at(model.path[::-1, 1:], opening)
-    below = (model.path[0, 2:] - at_open) / (model.path[0, 1] - opening)
+    end = model.path[0] if model.landing is None else model.landing
+    below = (end[2:] - at_open) / (end[1] - opening)
     return current if hypot(*(current - below)) > hypot(*current) else None
 
 
@@ -479,7 +483,8 @@ def _post_open_drift(
         if source < max(0, stage - 1) or source + 1 >= len(model.stages):
             continue
         opening = model.stages[source + 1].opened
-        if opening >= model.path[0, 1]:
+        ground = model.path[0] if model.landing is None else model.landing
+        if opening >= ground[1]:
             continue
         drift = _drift_observation(model, history[:end], source, opening)
         if drift is not None and drift @ motion > 0:

@@ -111,10 +111,13 @@ inline void vTaskDelete(TaskHandle_t task) {
 inline void vTaskSuspend(TaskHandle_t task) {
   if (!task) task = uarc::current;
   task->suspended = true;
-  if (task == uarc::current) uarc::spend(1);
+  // Returns only after another task or an interrupt has resumed this one.
+  if (task == uarc::current && !uarc::inInterrupt) uarc::schedule();
 }
 inline void vTaskResume(TaskHandle_t task) {
-  if (task) task->suspended = false;
+  if (!task || !task->suspended) return;
+  task->suspended = false;
+  task->wake = min(task->wake, uint64_t(uarc::nowUs));
 }
 inline BaseType_t xTaskResumeFromISR(TaskHandle_t task) {
   vTaskResume(task);
@@ -610,26 +613,8 @@ inline void enableCore0WDT() {}
 
 // LEDC pulse outputs, by channel in core 2.x and by pin in core 3.x.
 namespace uarc {
-struct Pulse {
-  double hz = 1000;
-  int bits = 8, pin = -1;
-  double firstUs = -1;
-};
 inline std::array<Pulse, 16> pulseChannels{};
 inline std::map<int, Pulse> pulsePins;
-// At servo rates only the pulse width counts, as for the Servo library.
-inline void setPulse(Pulse &p, uint32_t duty) {
-  if (p.pin < 0) return;
-  const double us = 1e6 / p.hz * duty / double(1u << p.bits);
-  if (p.hz <= 400 && us >= 400 && us <= 2600) {
-    if (p.firstUs < 0) p.firstUs = us;
-    setOutput(uint8_t(p.pin), std::fabs(us - p.firstUs) >= 100);
-  } else {
-    levels[p.pin] = duty > 0;
-    modes[p.pin] = OUTPUT;
-    checkOutput(uint8_t(p.pin));
-  }
-}
 } // namespace uarc
 inline double ledcSetup(uint8_t channel, double hz, uint8_t bits) {
   auto &p = uarc::pulseChannels.at(channel);

@@ -117,7 +117,11 @@ def bench_flight(
                 loop.on_tick(node.t, node.y_sol, self.sensors, self.env)
                 if not self.parachutes:
                     continue
-                if terminal and loop.command_time is not None:
+                if terminal and len(self.impact_state) > 1:
+                    continue  # On the ground. No parachute can open any more.
+                opened = len(self.rocket.parachutes) - len(self.parachutes)
+                released = sum(map(loop.released, range(loop.parachutes)))
+                if terminal and released > opened:
                     raise RuntimeError(
                         "Recovery and rail/ground crossing share a solver step. Reduce max_time_step."
                     )

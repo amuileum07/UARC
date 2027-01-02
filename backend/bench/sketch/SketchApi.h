@@ -93,7 +93,16 @@ constexpr uint8_t A0 = 14, A1 = 15, A2 = 16, A3 = 17, A4 = 18, A5 = 19, A6 = 20,
                   A8 = 22, A9 = 23, A10 = 24, A11 = 25, A12 = 26, A13 = 27, A14 = 38,
                   A15 = 39, A16 = 40, A17 = 41;
 #endif
+// Default pins of each board package. The plain ESP32 board has no LED of its own.
+#if defined(ARDUINO_ESP32_DEV)
+constexpr uint8_t LED_BUILTIN = 2, SS = 5, MOSI = 23, MISO = 19, SCK = 18;
+#elif defined(ARDUINO_ESP32S3_DEV)
+constexpr uint8_t LED_BUILTIN = 97, SS = 10, MOSI = 11, MISO = 13, SCK = 12;
+#elif defined(ARDUINO_RASPBERRY_PI_PICO)
+constexpr uint8_t LED_BUILTIN = 25, SS = 17, MOSI = 19, MISO = 16, SCK = 18;
+#else
 constexpr uint8_t LED_BUILTIN = 13, SS = 10, MOSI = 11, MISO = 12, SCK = 13;
+#endif
 namespace uarc {
 constexpr double ADC_VOLTS = 3.3;
 #if defined(ARDUINO_ESP32_DEV) || defined(ARDUINO_ESP32S3_DEV)
@@ -129,11 +138,37 @@ inline void analogSetPinAttenuation(uint8_t, adc_attenuation_t) {}
 #endif
 inline void analogReadResolution(int bits) { uarc::analogBits = min(max(bits, 1), 16); }
 inline void analogReadAveraging(int) {}
-inline void analogWriteResolution(int) {}
-inline void analogWriteFrequency(int, float) {}
+namespace uarc {
+struct Pulse {
+  double hz = 1000;
+  int bits = 8, pin = -1;
+  double firstUs = -1;
+};
+inline int analogWriteBits = 8;
+inline std::map<int, Pulse> analogPulses;
+// At servo rates only the pulse width counts, as for the Servo library. A faster
+// signal is the level that the pin has for at least half of the time.
+inline void setPulse(Pulse &p, uint32_t duty) {
+  if (p.pin < 0) return;
+  const double share = duty / double(1u << p.bits), us = 1e6 / p.hz * share;
+  modes[p.pin] = OUTPUT;
+  if (p.hz <= 400 && us >= 400 && us <= 2600) {
+    if (p.firstUs < 0) p.firstUs = us;
+    setOutput(uint8_t(p.pin), std::fabs(us - p.firstUs) >= 100);
+  } else {
+    digitalWrite(uint8_t(p.pin), share >= 0.49); // 127 of 255 is half.
+  }
+}
+} // namespace uarc
+inline void analogWriteResolution(int bits) { uarc::analogWriteBits = min(max(bits, 1), 16); }
+inline void analogWriteFrequency(int pin, float hz) {
+  if (hz > 0) uarc::analogPulses[pin].hz = hz;
+}
 inline void analogWrite(uint8_t pin, int duty) {
-  uarc::modes[pin] = OUTPUT;
-  digitalWrite(pin, duty > 0);
+  uarc::Pulse &p = uarc::analogPulses[pin];
+  p.pin = pin;
+  p.bits = uarc::analogWriteBits;
+  uarc::setPulse(p, uint32_t(max(duty, 0)));
 }
 inline void digitalWriteFast(uint8_t pin, int level) { digitalWrite(pin, level); }
 inline int digitalReadFast(uint8_t pin) { return digitalRead(pin); }

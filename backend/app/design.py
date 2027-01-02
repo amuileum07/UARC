@@ -550,11 +550,11 @@ def _separated_fallback_drag(
     has no explicit drag override, and the separated geometry has an open
     interstage forebody (no nose cone) or length/diameter below 5.
     """
-    from app.aerodynamics import skin_friction
+    from app.aerodynamics import outer_tubes, skin_friction
 
     ref_area = pi * reference_radius**2
     reports = {c["id"]: c for c in part_reports}
-    tubes = [c for c in parts if isinstance(c, BodyTubeDesign)]
+    tubes = outer_tubes(parts)
     noses = [
         c
         for c in parts
@@ -836,7 +836,7 @@ def compile_design(design: RocketDesign) -> tuple[SimulationConfig, dict]:
         raise ValueError(NO_AIRFRAME)
     design, poses = resolve_joints(design)
     components, radii = [], []
-    drag_geometry = drag_report = None
+    drag_geometry = drag_report = su2_drag = None
     compiled_stages: list[CompiledStageConfig] = []
     upper_stacks: list[CompiledStackConfig] = []
     stage_reports: list[dict] = []
@@ -857,9 +857,10 @@ def compile_design(design: RocketDesign) -> tuple[SimulationConfig, dict]:
                     design, components, max(radii)
                 )
             if design.su2_drag is not None:
-                from app.su2_drag import su2_report
+                from app.su2_drag import finished_table, su2_report
 
                 drag_report = su2_report(design)
+                su2_drag = finished_table(design)
             if design.stages:
                 members = [
                     [
@@ -983,7 +984,7 @@ def compile_design(design: RocketDesign) -> tuple[SimulationConfig, dict]:
                     power_off_drag=design.power_off_drag,
                     power_on_drag=design.power_on_drag,
                     automatic_drag=drag_geometry,
-                    su2_drag=design.su2_drag,
+                    su2_drag=su2_drag,
                     angle_of_attack_drag=design.incidence_model,
                     component_drag=design.component_drag,
                     motor_position=design.motor_position,

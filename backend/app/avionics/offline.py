@@ -21,7 +21,14 @@ from app.simulation.monte_carlo import sample_inputs
 
 from .assessment import FAULTS, GUARD_FAULTS, Criteria, assess, fault_transform
 from .firmware_sensors import SensorPair
-from .flight import WARMUP, ControlLoop, check_input, verify_flight
+from .flight import (
+    ACCEL_LIMIT_G,
+    ACCEL_LIMITS_G,
+    WARMUP,
+    ControlLoop,
+    check_input,
+    verify_flight,
+)
 from .link import connect_offline
 from .probes import guarded_scenarios, run_probe, scenarios
 from .report import render_report
@@ -143,6 +150,8 @@ def run_flight(
             ) as bench,
         ):
             loop = ControlLoop(bench, pace, name != "unarmed")
+            if pair:
+                loop.accel_limit_g = ACCEL_LIMITS_G.get(pair.motion, ACCEL_LIMIT_G)
             if fault:
                 loop.transform = fault_transform(fault)
             result = verify_flight(config, loop, draw=draw)

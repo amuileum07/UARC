@@ -57,6 +57,26 @@ def friction_drag(
     return total
 
 
+def finished_table(design: RocketDesign) -> Su2Drag:
+    """The solved table with the roughness entered in the design. CFD gives only the
+    pressure; friction is added from these surfaces during the flight."""
+    table, rough = design.su2_drag, {}
+    for c in design.components:
+        finish = getattr(c, "surface_finish", None)
+        if finish is not None and finish.roughness_type == "equivalent_sand_grain":
+            rough[c.id] = finish.roughness_m
+    surfaces = [
+        s.model_copy(update={"roughness_m": rough.get(s.component_id, s.roughness_m)})
+        for s in table.surfaces
+    ]
+    for surface in surfaces:
+        if surface.roughness_m >= surface.length_m / 100:
+            raise ValueError(
+                f"{surface.component_id}: 표면 거칠기(ks)는 길이의 1/100보다 작아야 합니다."
+            )
+    return table.model_copy(update={"surfaces": surfaces})
+
+
 @dataclass(frozen=True)
 class Su2Function:
     table: Su2Drag
@@ -109,6 +129,23 @@ def su2_report(design: RocketDesign) -> DragReport:
         "hexagonal": "symmetric hexagonal-bevel",
     }[table.fin_section]
     layered = table.body_layers != "off"
+    finished = finished_table(design)
+    if finished != table:
+        # Show the friction that the flight uses, at the solved Reynolds numbers.
+        rows = []
+        for s in table.samples:
+            friction = friction_drag(
+                finished.surfaces,
+                table.reference_area_m2,
+                s.mach,
+                s.reynolds_diameter,
+            )
+            rows.append(
+                s.model_copy(
+                    update={"skin_friction": friction, "cd": s.cd_pressure + friction}
+                )
+            )
+        table = finished.model_copy(update={"samples": rows})
     warnings = []
     if table.samples[0].mach < 1:
         warnings.append(

@@ -47,6 +47,8 @@ MAX_DOWNLOAD_BYTES = 16 * 1024 * 1024  # Online bootstrappers, not offline runti
 _INSTALL_SCRIPT = r"""
 $ErrorActionPreference = 'Stop'
 try {
+    # Other programs can read but not change or move the file until it has started.
+    $held = [IO.File]::Open($env:UARC_SETUP_PATH, 'Open', 'Read', 'Read')
     $signature = Get-AuthenticodeSignature -LiteralPath $env:UARC_SETUP_PATH
     if ($signature.Status -ne 'Valid' -or
         $signature.SignerCertificate.Subject -notmatch '(^|,\s*)O=Microsoft Corporation(,|$)') {
