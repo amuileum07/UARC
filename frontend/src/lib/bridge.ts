@@ -59,6 +59,8 @@ interface DesktopApi {
   report_frontend_error(input: string): Promise<boolean>;
   validate_config(kind: "design", input: string): Promise<RocketDesign>;
   validate_config(kind: ConfigKind, input: string): Promise<JsonObject>;
+  get_initial_design(): Promise<RocketDesign | null>;
+  get_new_design(): Promise<RocketDesign>;
   get_example_design(): Promise<RocketDesign>;
   get_material_catalog(): Promise<MaterialCatalog>;
   get_sensor_presets(): Promise<SensorPreset[]>;

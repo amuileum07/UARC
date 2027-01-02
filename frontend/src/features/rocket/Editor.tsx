@@ -19,6 +19,7 @@ import { finSectionLabels } from "../../lib/forms";
 import { compatibleMaterial, densityUnits } from "../../lib/materials";
 import { useWorkspace } from "../../workspace";
 import { geometryGuide } from "../../lib/geometry";
+import { exampleDesign, newDesign } from "../../lib/starter";
 import { AssemblyEditor, FlightEditor, MotorEditor } from "./Settings";
 import { OpenRocketImporter } from "./OpenRocket";
 import { JointEditor } from "./Joints";
@@ -69,6 +70,22 @@ export function Explorer() {
         <button
           type="button"
           onClick={() =>
+            void w.act(async () => w.replace(await newDesign(), true))
+          }
+        >
+          {t("새 설계")}
+        </button>
+        <button
+          type="button"
+          onClick={() =>
+            void w.act(async () => w.replace(await exampleDesign(), true))
+          }
+        >
+          {t("예제 로켓 열기")}
+        </button>
+        <button
+          type="button"
+          onClick={() =>
             void w.act(async () => {
               const design = await (await desktopApi()).import_design_file();
               if (design) w.replace(design);
@@ -80,7 +97,7 @@ export function Explorer() {
         <button
           type="button"
           disabled={
-            w.previewState !== "ready" ||
+            !["ready", "empty"].includes(w.previewState) ||
             Object.keys(w.problems).some((key) => key.startsWith("field:"))
           }
           onClick={() =>

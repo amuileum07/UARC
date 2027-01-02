@@ -2,8 +2,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
+  addComponent,
   componentRemovalIssue,
   editDesign,
+  hasAirframe,
+  missingPart,
   removeDesignComponent,
 } from "./edit.ts";
 
@@ -43,22 +46,63 @@ test("all component kinds can be removed while geometry remains", () => {
   }
 });
 
-test("last geometry and missing/special selections cannot invalidate a design", () => {
+test("every part can be deleted, and a flight then names what is missing", () => {
+  assert.equal(missingPart(example), null);
+  assert.equal(missingPart({ ...example, motor: null }), "motor");
+  // A drop starts in the air, and an upper stage may hold the only motor.
+  const flight = { ...example.flight, initial_solution: [0, 0, 0, 100] };
+  assert.equal(missingPart({ ...example, motor: null, flight }), null);
+  const stages = [{ id: "a" }, { id: "b", motor: example.motor }];
+  assert.equal(missingPart({ ...example, motor: null, stages }), null);
+  let design = example;
+  for (const { id } of example.components) {
+    assert.equal(componentRemovalIssue(design, id), "");
+    design = removeDesignComponent(design, id);
+  }
+  assert.deepEqual(design.components, []);
+  assert.equal(hasAirframe(design), false);
+  assert.equal(missingPart(design), "airframe");
+});
+
+test("a rocket built from nothing has its nose on its tube in either order", () => {
+  const add = (design, kind, radius = 0.025) =>
+    addComponent(
+      design,
+      kind,
+      { id: kind, name: kind, material: "new", radius },
+      "재질",
+    );
+  const tip = (design) =>
+    design.components.find((part) => part.id === "nose").surface.position;
+  const empty = { ...example, materials: {}, components: [] };
+  assert.equal(tip(add(add(empty, "nose"), "body_tube")), 0.8);
+  const tube = add(empty, "body_tube");
+  assert.equal(tip(add(tube, "nose")), 0.8);
+  const long = editDesign(tube, ["components", "0", "length"], 1.5);
+  assert.equal(tip(add(long, "nose")), 1.7);
+});
+
+test("missing or special selections are not deleted, and a stage keeps its airframe", () => {
   const design = {
     ...example,
     components: example.components.filter(
       (part) => part.component_type !== "surface",
     ),
   };
-  assert.match(componentRemovalIssue(design, "body"), /동체/);
-  assert.equal(removeDesignComponent(design, "body"), design);
-  assert.equal(componentRemovalIssue(design, "payload"), "");
   for (const id of ["missing", "assembly", "motor", "materials", "flight"]) {
     assert.ok(componentRemovalIssue(design, id));
     assert.equal(removeDesignComponent(design, id), design);
   }
-  const onlyBody = { ...design, components: [design.components[0]] };
-  assert.equal(removeDesignComponent(onlyBody, "body"), onlyBody);
+  const staged = {
+    ...example,
+    stages: [{ id: "a" }, { id: "b" }],
+    components: example.components.map((part) => ({
+      ...part,
+      stage_id: part.id === "body" ? "a" : "b",
+    })),
+  };
+  assert.match(componentRemovalIssue(staged, "body"), /동체/);
+  assert.equal(removeDesignComponent(staged, "body"), staged);
 });
 
 test("removing a part drops only the joints that mention it", () => {

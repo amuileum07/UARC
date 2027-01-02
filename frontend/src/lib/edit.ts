@@ -1,12 +1,26 @@
 import { t } from "./i18n.ts";
 import { compatibleMaterial } from "./materials.ts";
-import { createPart, partDefinition, parts } from "./parts.ts";
-import type { PartKind } from "./parts.ts";
+import { createPart, partDefinition, partKind, parts } from "./parts.ts";
+import type { Part, PartKind } from "./parts.ts";
 import type { MaterialConfig, RocketDesign } from "./types";
 import { preserveFileWeather } from "./weather.ts";
 import { alignLaunchElevation } from "./terrain.ts";
 
 export const newId = () => crypto.randomUUID().replaceAll("-", "");
+
+/** A new nose closes the front of the body instead of floating ahead of it. */
+function seatNose(part: Part, others: Part[]): Part {
+  if (partKind(part) !== "nose" || !("surface" in part)) return part;
+  const { surface } = part;
+  if (surface.surface_type !== "nose") return part;
+  const ends = others.flatMap((other) =>
+    "outer_radius" in other ? [other.position + other.length] : [],
+  );
+  if (!ends.length || others.some((other) => partKind(other) === "nose"))
+    return part;
+  const position = Number((Math.max(...ends) + surface.length).toFixed(6));
+  return { ...part, surface: { ...surface, position } };
+}
 
 /** Add a default part, reusing a compatible material or creating one. */
 export function addComponent(
@@ -27,7 +41,10 @@ export function addComponent(
     density_type,
   };
   const defaultStageId = design.stages?.at(-1)?.id;
-  const created = createPart(kind, { ...inputs, material });
+  const created = seatNose(
+    createPart(kind, { ...inputs, material }),
+    design.components,
+  );
   return {
     ...design,
     materials:
@@ -41,20 +58,28 @@ export function addComponent(
   };
 }
 
+export const hasAirframe = (design: RocketDesign) =>
+  design.components.some((component) => partDefinition(component).airframe);
+
+export type MissingPart = "airframe" | "motor";
+
+/** What a rocket still needs to leave the pad. */
+export function missingPart(design: RocketDesign): MissingPart | null {
+  if (!hasAirframe(design)) return "airframe";
+  // A flight that starts in the air, such as a drop test, needs no motor.
+  const moves =
+    design.motor ||
+    design.stages?.some((stage) => stage.motor) ||
+    design.flight.initial_solution;
+  return moves ? null : "motor";
+}
+
 export function componentRemovalIssue(
   design: RocketDesign,
   id: string,
 ): string {
   const target = design.components.find((component) => component.id === id);
   if (!target) return t("부품 목록에서 삭제할 항목을 선택하세요.");
-  if (
-    !design.components.some(
-      (component) => component.id !== id && partDefinition(component).airframe,
-    )
-  )
-    return t(
-      "동체 또는 공력면이 하나 이상 필요합니다. 새 부품을 추가한 뒤 삭제하세요.",
-    );
   if (
     design.stages &&
     design.stages.length >= 2 &&

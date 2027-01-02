@@ -12,6 +12,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 
+from app.design import NO_AIRFRAME
 from app.schemas import OpenRocketImport, OpenRocketOptions, RocketDesign
 from app.storage import MAX_PAYLOAD_BYTES
 
@@ -551,4 +552,6 @@ def import_openrocket(source: Path, options: OpenRocketOptions) -> OpenRocketImp
         components=components,
     )
     design = RocketDesign.model_validate_json(json.dumps(payload))
+    if not design.has_airframe:
+        raise ValueError(NO_AIRFRAME)
     return OpenRocketImport(design=design, warnings=warnings)

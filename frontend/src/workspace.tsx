@@ -13,6 +13,8 @@ import { designHistory, startHistory } from "./lib/designHistory";
 import {
   componentRemovalIssue,
   editDesign,
+  hasAirframe,
+  missingPart,
   removeDesignComponent,
 } from "./lib/edit";
 import type { InputSchema } from "./lib/forms";
@@ -61,7 +63,7 @@ export function WorkspaceProvider({
   const [history, dispatch] = useReducer(designHistory, initial, (value) =>
     startHistory(
       editDesign(value, ["environment"], value.environment),
-      value.components[0].id,
+      value.components[0]?.id ?? "assembly",
     ),
   );
   const { design, selection } = history.present;
@@ -132,9 +134,17 @@ export function WorkspaceProvider({
     [fieldIssue],
   );
   useEffect(() => {
-    queue.push(design);
-    setPreviewState("pending");
-  }, [design, queue]);
+    if (hasAirframe(design)) {
+      queue.push(design);
+      setPreviewState("pending");
+      return;
+    }
+    // Nothing to calculate yet; the previous rocket must not stay on screen.
+    queue.clear();
+    setPreview(null);
+    setPreviewState("empty");
+    fieldIssue("preview", "");
+  }, [design, queue, fieldIssue]);
   useEffect(() => () => queue.dispose(), [queue]);
 
   const change: Workspace["change"] = useCallback(
@@ -204,6 +214,7 @@ export function WorkspaceProvider({
         terrainArea.spacing_m,
       ));
   const weatherStale = !!automaticWeatherRequest(design.environment);
+  const missing = missingPart(design);
   const language = useLanguage();
   // biome-ignore lint/correctness/useExhaustiveDependencies: the message is translated, so it must be rebuilt for a new language.
   const runStatus = useMemo(
@@ -211,6 +222,7 @@ export function WorkspaceProvider({
       currentRunStatus({
         problems,
         previewState,
+        missing,
         elevationIssue,
         terrainBusy: terrainPending,
         terrainError: terrainAutoError,
@@ -219,6 +231,7 @@ export function WorkspaceProvider({
     [
       problems,
       previewState,
+      missing,
       elevationIssue,
       terrainPending,
       terrainAutoError,
@@ -255,7 +268,9 @@ export function WorkspaceProvider({
         (component) => component.id !== id,
       );
       change((old) => removeDesignComponent(old, id));
-      setSelection(remaining[Math.min(index, remaining.length - 1)].id);
+      setSelection(
+        remaining[Math.min(index, remaining.length - 1)]?.id ?? "assembly",
+      );
       fieldIssue("action", "");
     },
     [change, fieldIssue, setSelection],
@@ -290,7 +305,7 @@ export function WorkspaceProvider({
         design: normalized,
         saved: isSaved && unchanged ? normalized : undefined,
       });
-      setSelection(stepAction ? "assembly" : value.components[0].id);
+      setSelection((!stepAction && value.components[0]?.id) || "assembly");
       setMapMode("design");
       setPickingSite(false);
     },

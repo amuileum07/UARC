@@ -392,7 +392,9 @@ class RocketDesign(EngineConfig):
     materials: Annotated[dict[str, MaterialConfig], Field(max_length=64)] = Field(
         default_factory=dict
     )
-    components: Annotated[list[ComponentDesign], Field(min_length=1, max_length=64)]
+    components: Annotated[list[ComponentDesign], Field(max_length=64)] = Field(
+        description="May lack an airframe while being edited; a flight needs one."
+    )
     stages: Annotated[list[StageDesign], Field(max_length=4)] = Field(
         default_factory=list, exclude_if=lambda v: not v
     )
@@ -421,6 +423,12 @@ class RocketDesign(EngineConfig):
     )
     rail_buttons: RailButtonsConfig | None = None
     overrides: MassOverrides = Field(default_factory=MassOverrides)
+
+    @property
+    def has_airframe(self) -> bool:
+        return any(
+            isinstance(c, (BodyTubeDesign, SurfaceDesign)) for c in self.components
+        )
 
     @property
     def incidence_model(self) -> IncidenceModel:
@@ -483,10 +491,6 @@ class RocketDesign(EngineConfig):
                     raise ValueError(
                         "Parachute lines need a line material and positive total length."
                     )
-        if not any(
-            isinstance(c, (BodyTubeDesign, SurfaceDesign)) for c in self.components
-        ):
-            raise ValueError("A design needs a body tube or aerodynamic surface.")
         self._check_joints()
         self._check_stages()
         needs_tanks = isinstance(self.motor, (LiquidMotorConfig, HybridMotorConfig))

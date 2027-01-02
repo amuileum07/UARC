@@ -15,6 +15,7 @@ from app.schemas import (
     EllipticalFinsConfig,
     LineDesign,
     MassComponentDesign,
+    MaterialConfig,
     NoseConeConfig,
     ParachuteConfig,
     ParachuteDesign,
@@ -27,6 +28,8 @@ from app.schemas import (
     TrapezoidalFinsConfig,
 )
 from app.schemas.common import _inertia
+
+NO_AIRFRAME = "외형 부품이 없는 설계는 계산할 수 없습니다. 동체나 노즈를 추가하세요."
 
 
 @cache
@@ -718,8 +721,43 @@ def _compile_sub_rocket(
     return rocket, surfaces
 
 
+def storable_config(design: RocketDesign) -> SimulationConfig:
+    """Check a design for storage, which accepts one without an airframe yet.
+
+    A stand-in tube lets the other inputs pass the same checks as a flight.
+    """
+    if design.has_airframe:
+        return compile_design(design)[0]
+    tube = BodyTubeDesign(
+        id="stand-in",
+        material="stand-in",
+        position=0,
+        length=1,
+        outer_radius=0.05,
+        thickness=0.001,
+    )
+    config, _ = compile_design(
+        design.model_copy(
+            update={
+                "components": [*design.components, tube],
+                "materials": {
+                    **design.materials,
+                    "stand-in": MaterialConfig(name="stand-in", density=1000),
+                },
+                # These describe an airframe that is not there.
+                "automatic_drag": None,
+                "su2_drag": None,
+                "component_drag": [],
+            }
+        )
+    )
+    return config
+
+
 def compile_design(design: RocketDesign) -> tuple[SimulationConfig, dict]:
     """Compute airframe properties; motor and propellant are added by RocketPy."""
+    if not design.has_airframe:
+        raise ValueError(NO_AIRFRAME)
     design, poses = resolve_joints(design)
     components, radii = [], []
     drag_geometry = drag_report = None

@@ -155,8 +155,10 @@ See [platform setup and packaging](./docs/PACKAGING.md) and
 The interface opens in Korean. Choose **English** at the right end of the
 navigation bar; the choice is kept for the next launch.
 
-1. Open UARC and edit the starting design with your actual component and motor
-   specifications. Example values describe synthetic hardware.
+1. UARC opens an empty **New design**. In the **Project** panel, add a nose cone
+   and body tube under **Add part** and choose a motor under **Motor ·
+   Propellant**, or select **Open example rocket**. The example's values and the
+   new design's 0.5 drag coefficient are synthetic; enter your own.
 2. Open **Launch site** (the second button in the top navigation), choose the
    launch position and load terrain. New GUI projects start at UNIST and set
    launch elevation to terrain plus the editable pad height.

@@ -56,7 +56,7 @@ export function OpenRocketImporter() {
       )}
       <button
         type="button"
-        disabled={busy || w.previewState !== "ready"}
+        disabled={busy || !["ready", "empty"].includes(w.previewState)}
         onClick={() => {
           setBusy(true);
           setMessage("");

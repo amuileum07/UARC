@@ -12,6 +12,8 @@ import { desktopApi } from "./lib/bridge";
 import type { RocketDesign } from "./lib/types";
 import type { InputSchema } from "./lib/forms";
 import { stabilityIssue } from "./lib/stability";
+import { missingPart } from "./lib/edit";
+import { startingDesign } from "./lib/starter";
 import { defaultLayout, ensurePanel, titlePanels } from "./lib/panels";
 import type { PanelId } from "./lib/panels";
 import {
@@ -170,6 +172,7 @@ function Workspace() {
     };
   }, []);
   const blocked = w.runStatus.state === "blocked" ? w.runStatus.message : "";
+  const missing = missingPart(w.design);
   const caution =
     w.previewState === "ready" ? stabilityIssue(w.preview?.result) : "";
   return (
@@ -204,8 +207,19 @@ function Workspace() {
             type="button"
             id="run-issue"
             className="run-issue"
-            title={t("{0} · 클릭하면 작업 · 문제를 엽니다.", blocked)}
-            onClick={() => open("jobs")}
+            title={
+              missing
+                ? t("{0} · 클릭하면 로켓 설계를 엽니다.", blocked)
+                : t("{0} · 클릭하면 작업 · 문제를 엽니다.", blocked)
+            }
+            onClick={() => {
+              if (!missing) open("jobs");
+              else if (missing === "motor") w.setSelection("motor");
+              else {
+                open("explorer");
+                open("rocket");
+              }
+            }}
           >
             {t("실행 불가 · {0}", blocked)}
           </button>
@@ -312,10 +326,7 @@ export function App() {
     let active = true;
     void desktopApi()
       .then((api) =>
-        Promise.all([
-          api.get_example_design(),
-          api.get_config_schema("design"),
-        ]),
+        Promise.all([startingDesign(), api.get_config_schema("design")]),
       )
       .then(([design, definition]) => {
         if (active) {

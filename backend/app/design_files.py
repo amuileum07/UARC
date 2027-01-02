@@ -4,7 +4,7 @@ import re
 from ntpath import isreserved
 from pathlib import Path
 
-from app.design import compile_design
+from app.design import storable_config
 from app.schemas import RocketDesign
 from app.storage import MAX_PAYLOAD_BYTES, atomic_json
 
@@ -54,7 +54,7 @@ def validate_design_file(payload: bytes | str) -> RocketDesign:
                 check(item)
 
     check(design.model_dump(mode="json"))
-    compile_design(design)
+    storable_config(design)
     return design
 
 

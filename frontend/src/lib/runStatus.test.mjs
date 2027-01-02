@@ -5,6 +5,7 @@ import { actionAlerts, runStatus } from "./runStatus.ts";
 const ready = {
   problems: {},
   previewState: "ready",
+  missing: null,
   elevationIssue: "",
   terrainBusy: false,
   terrainError: "",
@@ -54,6 +55,17 @@ test("invalid designs report the validation message", () => {
     { state: "blocked", message: "두께 오류" },
   );
   assert.equal(runStatus({ ...ready, previewState: "pending" }).state, "busy");
+});
+
+test("a rocket without an airframe or motor says what to add", () => {
+  const empty = { ...ready, previewState: "empty", missing: "airframe" };
+  for (const input of [empty, { ...empty, terrainBusy: true }]) {
+    assert.equal(runStatus(input).state, "blocked");
+    assert.match(runStatus(input).message, /외형 부품/);
+  }
+  const unpowered = runStatus({ ...ready, missing: "motor" });
+  assert.equal(unpowered.state, "blocked");
+  assert.match(unpowered.message, /모터/);
 });
 
 test("only failed actions become alerts", () => {

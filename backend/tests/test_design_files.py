@@ -45,6 +45,56 @@ class DesignFileTests(unittest.TestCase):
                 write_design_file(Path(directory) / "invalid.uarc", json.dumps(invalid))
             self.assertFalse((Path(directory) / "invalid.uarc").exists())
 
+    def test_designs_without_an_airframe_are_kept_but_never_calculated(self):
+        from app.bridge import DesktopBridge
+        from app.design import compile_design
+        from app.simulation.jobs import JobManager
+
+        new = DesktopBridge().get_new_design()
+        example = DesktopBridge().get_example_design()
+        self.assertEqual((new["components"], new["motor"]), ([], None))
+        self.assertEqual(new["environment"], example["environment"])
+        # What remains after deleting the airframe of an edited rocket.
+        stripped = {
+            **example,
+            "components": [
+                part
+                for part in example["components"]
+                if part["component_type"] == "mass"
+            ],
+            "automatic_drag": {"model": "subsonic_v2"},
+        }
+        self.assertEqual(len(stripped["components"]), 1)
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            JobManager(Path(directory) / "data") as jobs,
+        ):
+            bridge = DesktopBridge(jobs)
+            for name, payload in (("new", new), ("stripped", stripped)):
+                with self.subTest(name=name):
+                    text = json.dumps(payload)
+                    design = RocketDesign.model_validate_json(text)
+                    expected = design.model_dump(mode="json")
+                    path = Path(directory) / f"{name}.uarc"
+                    write_design_file(path, text)
+                    self.assertEqual(read_design_file(path), expected)
+                    record = bridge.save_design(text)
+                    self.assertEqual(
+                        bridge.get_saved_design(record["design_id"]), expected
+                    )
+                    for action, value in (
+                        (compile_design, design),
+                        (bridge.preview_design, text),
+                        (bridge.submit_design, text),
+                    ):
+                        with self.assertRaisesRegex(ValueError, "외형 부품"):
+                            action(value)
+            self.assertEqual(jobs.list_runs(), [])
+            # The other inputs are still checked.
+            broken = {**new, "flight": {**new["flight"], "rail_length": -1}}
+            with self.assertRaises(ValueError):
+                bridge.save_design(json.dumps(broken))
+
     def test_external_references_and_oversized_files_are_rejected(self):
         from app.design_files import validate_design_file
         from app.storage import MAX_PAYLOAD_BYTES

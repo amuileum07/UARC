@@ -258,8 +258,16 @@ export const en: Record<string, string> = {
   // lib/edit.ts
   "부품 목록에서 삭제할 항목을 선택하세요.":
     "Select the item to delete in the part list.",
-  "동체 또는 공력면이 하나 이상 필요합니다. 새 부품을 추가한 뒤 삭제하세요.":
-    "At least one body tube or aerodynamic surface is required. Add a new part before deleting this one.",
+  "새 로켓": "New rocket",
+  "새 설계": "New design",
+  "예제 로켓 열기": "Open example rocket",
+  "외형 부품 없음": "No airframe yet",
+  "프로젝트의 부품 추가에서 노즈나 동체를 추가하면 여기에 표시됩니다.":
+    "Add a nose cone or body tube under Add part in the Project panel to see it here.",
+  "동체나 노즈 같은 외형 부품을 추가하세요.":
+    "Add an airframe part such as a body tube or nose cone.",
+  "외형 부품을 추가하면 항력을 계산합니다.":
+    "Drag is calculated once you add an airframe part.",
   "유효한 위도·경도를 선택하세요.": "Choose a valid latitude and longitude.",
 
   // lib/forms.ts

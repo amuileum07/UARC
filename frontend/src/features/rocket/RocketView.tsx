@@ -12,6 +12,7 @@ import {
   stabilityIssue,
   stabilityLabels,
 } from "../../lib/stability";
+import { exampleDesign } from "../../lib/starter";
 import { useWorkspace } from "../../workspace";
 
 const Rocket3D = lazy(() =>
@@ -120,9 +121,11 @@ export function RocketView() {
         <span className="muted" role="status">
           {w.previewState === "ready"
             ? t("최신 설계")
-            : w.previewState === "pending"
-              ? t("계산 중 · 이전 형상")
-              : t("입력 확인 · 이전 형상")}
+            : w.previewState === "empty"
+              ? t("외형 부품 없음")
+              : w.previewState === "pending"
+                ? t("계산 중 · 이전 형상")
+                : t("입력 확인 · 이전 형상")}
         </span>
       </div>
       {error && <p className="notice">{error}</p>}
@@ -498,6 +501,24 @@ export function RocketView() {
             )}
           </p>
         </>
+      ) : w.previewState === "empty" ? (
+        <div className="empty">
+          <p>
+            {t(
+              "프로젝트의 부품 추가에서 노즈나 동체를 추가하면 여기에 표시됩니다.",
+            )}
+          </p>
+          {!w.design.components.length && (
+            <button
+              type="button"
+              onClick={() =>
+                void w.act(async () => w.replace(await exampleDesign(), true))
+              }
+            >
+              {t("예제 로켓 열기")}
+            </button>
+          )}
+        </div>
       ) : (
         <p className="empty">{t("설계 형상을 계산하고 있습니다.")}</p>
       )}

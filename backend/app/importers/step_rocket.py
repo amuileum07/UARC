@@ -69,8 +69,13 @@ def _convert(
             elif part.surface.surface_type.endswith("_fins"):
                 stock.setdefault("fins", part.material)
     default = next(
-        m for m, material in design.materials.items() if material.density_type == "bulk"
+        (m for m, item in design.materials.items() if item.density_type == "bulk"),
+        None,
     )
+    if default is None:
+        raise ValueError(
+            "STEP을 변환하려면 설계에 체적 밀도 재질이 필요합니다. 재질을 먼저 추가하세요."
+        )
     fallback = stock.get("body", default)
     ids = {c.id for c in design.components}
     mapping = {}

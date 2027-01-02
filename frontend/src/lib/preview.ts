@@ -35,6 +35,12 @@ export function previewQueue<T, R>(
       clearTimeout(timer);
       timer = setTimeout(flush, delay);
     },
+    /** Forget waiting and running requests; their answers no longer apply. */
+    clear() {
+      pending = undefined;
+      revision++;
+      clearTimeout(timer);
+    },
     dispose() {
       disposed = true;
       revision++;

@@ -101,13 +101,13 @@ class DesktopAcceptanceTests(unittest.TestCase):
                 json.dumps(SMOKE["local_design"](bundle))
             )
             bridge = DesktopBridge(initial_design=design)
-            example = bridge.get_example_design()
+            example = bridge.get_initial_design()
             self.assertNotIn("angle_of_attack_drag", example)
             self.assertEqual(example["environment"]["terrain"]["provider"], "local")
             self.assertEqual(example["environment"]["terrain_mode"], "terrain")
             example["components"][0]["name"] = "changed"
             self.assertNotEqual(
-                bridge.get_example_design()["components"][0]["name"], "changed"
+                bridge.get_initial_design()["components"][0]["name"], "changed"
             )
 
     def test_ui_script_result_is_written_before_normal_window_close(self):
@@ -326,7 +326,7 @@ class DesktopAcceptanceTests(unittest.TestCase):
                     attach.assert_called_once_with(
                         create.return_value, script.read_text(), report
                     )
-                    example = create.call_args.kwargs["js_api"].get_example_design()
+                    example = create.call_args.kwargs["js_api"].get_initial_design()
                     self.assertEqual(
                         example["name"], json.loads(design.read_bytes())["name"]
                     )

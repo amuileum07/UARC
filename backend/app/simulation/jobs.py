@@ -12,7 +12,7 @@ from pathlib import Path
 from threading import Condition, Lock, Thread
 from time import monotonic
 
-from app.design import compile_design
+from app.design import compile_design, storable_config
 from app.importers.openrocket import import_openrocket
 from app.importers.weather import import_weather_file, preview_weather_file
 from app.schemas import (
@@ -148,7 +148,7 @@ class JobManager:
 
     def save_design(self, design: RocketDesign) -> dict:
         design = RocketDesign.model_validate_json(design.model_dump_json())
-        config, _ = compile_design(design)
+        config = storable_config(design)
         with self._condition:
             if self._closing or self._closed or self._fatal is not None:
                 raise RuntimeError("The simulation manager is closed or unavailable.")

@@ -296,10 +296,36 @@ class DesktopBridge(
             raise ValueError(f"Unknown result kind: {kind}") from error
 
     @_logged_call
+    def get_initial_design(self) -> dict | None:
+        """The design this launch was asked to open; normally there is none."""
+        if self._initial_design is None:
+            return None
+        return self._initial_design.model_dump(mode="json")
+
+    @_logged_call
+    def get_new_design(self) -> dict:
+        """The example's launch site and flight settings, without a rocket."""
+        design = RocketDesign.model_validate_json(
+            json.dumps(
+                {
+                    **self.get_example_design(),
+                    "name": "New rocket",
+                    "materials": {
+                        "stock": {"name": "Custom material", "density": 1000}
+                    },
+                    "components": [],
+                    "motor": None,
+                    "motor_position": 0,
+                    "power_on_drag": 0.5,
+                    "rail_buttons": None,
+                }
+            )
+        )
+        return design.model_dump(mode="json")
+
+    @_logged_call
     def get_example_design(self) -> dict:
-        """Bundled editor defaults, leaving user-supplied designs unchanged."""
-        if self._initial_design is not None:
-            return self._initial_design.model_dump(mode="json")
+        """Bundled example rocket at the default launch site."""
         design = RocketDesign.model_validate_json(
             bundled_file("examples/design.json").read_text(encoding="utf-8")
         )

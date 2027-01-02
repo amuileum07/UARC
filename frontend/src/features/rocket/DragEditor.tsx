@@ -345,7 +345,9 @@ export function DragEditor() {
             <p className="muted">
               {w.previewState === "invalid"
                 ? t("자동 항력을 계산할 수 없습니다. 입력 오류를 확인하세요.")
-                : t("항력 미리보기를 계산하고 있습니다.")}
+                : w.previewState === "empty"
+                  ? t("외형 부품을 추가하면 항력을 계산합니다.")
+                  : t("항력 미리보기를 계산하고 있습니다.")}
             </p>
           )}
         </>

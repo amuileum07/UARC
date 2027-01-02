@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { ConfigFields } from "../../components/ConfigFields";
 import { NumberField } from "../../components/Fields";
-import { newId } from "../../lib/edit";
+import { hasAirframe, newId } from "../../lib/edit";
 import { t } from "../../lib/i18n";
 import { marginText, stabilityLabels } from "../../lib/stability";
 import {
@@ -495,6 +495,12 @@ export function StagesEditor() {
         <button
           type="button"
           className="primary"
+          disabled={!hasAirframe(w.design)}
+          title={
+            hasAirframe(w.design)
+              ? undefined
+              : t("동체나 노즈 같은 외형 부품을 추가하세요.")
+          }
           onClick={() =>
             w.change((old) =>
               enableMultiStage(old, {

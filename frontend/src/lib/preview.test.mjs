@@ -39,6 +39,17 @@ test("coalesces edits, serializes previews, discards late results, and disposes"
   await Promise.resolve();
   await Promise.resolve();
   assert.deepEqual(seen, [3]);
+  // An emptied design drops both the running request and the waiting one.
+  queue.push(5);
+  context.mock.timers.tick(10);
+  queue.push(6);
+  queue.clear();
+  resolve(5);
+  await Promise.resolve();
+  await Promise.resolve();
+  context.mock.timers.tick(20);
+  assert.deepEqual(calls, [2, 3, 5]);
+  assert.deepEqual(seen, [3]);
   queue.push(4);
   context.mock.timers.tick(10);
   queue.dispose();

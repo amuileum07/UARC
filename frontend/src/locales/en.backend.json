@@ -560,5 +560,7 @@
   "{0}: 분리 후 형상이 노즈콘 단독 몰드라인 조건 밖이어서 무딘 전면·마찰·기저부 근사 항력 곡선을 사용합니다.": "{0}: separated geometry is outside the single-nose moldline domain, so a blunt-forebody, friction and base drag approximation is used.",
   "{0} 이상 결합체": "{0} and upper stack",
   "{0} (전체 발사체)": "{0} (full launch stack)",
-  "다단·연결줄 이벤트 전환 횟수가 한도를 초과했습니다. 강성·감쇠 설정을 확인하세요.": "Multi-stage/tether event transitions exceeded the safety limit. Check stiffness and damping settings."
+  "다단·연결줄 이벤트 전환 횟수가 한도를 초과했습니다. 강성·감쇠 설정을 확인하세요.": "Multi-stage/tether event transitions exceeded the safety limit. Check stiffness and damping settings.",
+  "외형 부품이 없는 설계는 계산할 수 없습니다. 동체나 노즈를 추가하세요.": "A design without an airframe cannot be calculated. Add a body tube or nose cone.",
+  "STEP을 변환하려면 설계에 체적 밀도 재질이 필요합니다. 재질을 먼저 추가하세요.": "STEP conversion needs a bulk-density material in the design. Add a material first."
 }

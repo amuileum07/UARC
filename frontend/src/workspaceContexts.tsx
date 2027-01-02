@@ -21,7 +21,8 @@ export interface Workspace {
   schema: InputSchema;
   design: RocketDesign;
   preview: { design: RocketDesign; result: DesignPreview } | null;
-  previewState: "pending" | "ready" | "invalid";
+  /** "empty" while no body, nose or fin gives the rocket a shape. */
+  previewState: "empty" | "pending" | "ready" | "invalid";
   selection: string;
   propertiesView: number;
   geometryField: string[] | null;

@@ -1,3 +1,4 @@
+import type { MissingPart } from "./edit.ts";
 import { t } from "./i18n.ts";
 
 export interface RunStatus {
@@ -5,9 +6,15 @@ export interface RunStatus {
   message: string;
 }
 
+const missingMessages: Record<MissingPart, string> = {
+  airframe: "동체나 노즈 같은 외형 부품을 추가하세요.",
+  motor: "비행 전 모터를 선택하세요.",
+};
+
 export interface RunInputs {
   problems: Record<string, string>;
-  previewState: "pending" | "ready" | "invalid";
+  previewState: "empty" | "pending" | "ready" | "invalid";
+  missing: MissingPart | null;
   elevationIssue: string;
   terrainBusy: boolean;
   terrainError: string;
@@ -30,6 +37,8 @@ export function runStatus(input: RunInputs): RunStatus {
       state: "blocked",
       message: problems.preview || t("설계 입력을 확인하세요."),
     };
+  if (input.missing)
+    return { state: "blocked", message: t(missingMessages[input.missing]) };
   if (input.terrainBusy)
     return { state: "busy", message: t("계산용 지형을 가져오는 중") };
   if (input.elevationIssue)

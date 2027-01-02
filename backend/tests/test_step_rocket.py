@@ -15,7 +15,7 @@ from app.design import compile_design
 from app.design_files import validate_design_file
 from app.importers.airframe import Mesh, _axis, _body
 from app.importers.step_rocket import import_step_rocket
-from app.schemas import JointConfig
+from app.schemas import JointConfig, RocketDesign
 from app.schemas.design import StepRocketImport
 from app.simulation.engine import build_simulation, run_simulation, summarize_flight
 from app.su2 import exterior
@@ -152,6 +152,16 @@ class StepRocketTests(unittest.TestCase):
         self.assertAlmostEqual(sample.mach, 0.3)
         self.assertAlmostEqual(sample.cp_m, 0.16734, places=4)
         self.assertGreater(sample.total_off, sample.total_on)
+
+    def test_a_new_design_can_start_from_a_step_file(self):
+        new = DesktopBridge().get_new_design()
+        self.template = RocketDesign.model_validate_json(json.dumps(new))
+        design = self.convert().design
+        self.assertTrue(design.has_airframe)
+        self.assertIsNone(design.motor)
+        self.template.materials = {}
+        with self.assertRaisesRegex(ValueError, "재질"):
+            self.convert()
 
     def test_rotated_split_tubes_exclude_payload(self):
         result = self.convert(count=3, rotated=True, split=True, internal=True)

@@ -79,7 +79,8 @@ export const parts: Record<PartKind, PartDefinition> = {
     lengthReference: "노즈 끝 → 밑면 · −z 방향",
     create: surfaceComponent((radius) => ({
       surface_type: "nose",
-      position: 0.9,
+      // The tip of a 0.2 m nose on the default 0.6 m tube.
+      position: 0.8,
       rocket_radius: radius,
       length: 0.2,
       kind: "conical",
