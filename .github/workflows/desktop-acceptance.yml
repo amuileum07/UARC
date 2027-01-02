@@ -143,7 +143,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends xvfb libegl1 libopengl0 libxcb-cursor0 libxkbcommon-x11-0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libnss3 libasound2
+          sudo apt-get install --yes --no-install-recommends xvfb libegl1 libopengl0 libxcb-cursor0 libxkbcommon-x11-0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libnss3 libasound2 libglu1-mesa libxft2 libxinerama1 libxcursor1 libgomp1
       - name: Build native desktop bundle
         working-directory: backend
         run: uv run --locked --with pyinstaller==6.14.2 python scripts/build_desktop.py

@@ -12,6 +12,14 @@ def main() -> None:
         # frontend; skip system_profiler/fc-list scans in hosts and spawn workers.
         os.environ.setdefault("MPL_IGNORE_SYSTEM_FONTS", "1")
     freeze_support()
+    if len(sys.argv) > 1 and sys.argv[1] in {"--step-worker", "--su2-mesh"}:
+        # A packaged app has no Python interpreter to start these files with.
+        if sys.argv[1] == "--step-worker":
+            from app.importers.step_worker import main as work
+        else:
+            from app.su2_mesh import main as work
+        work(*sys.argv[2:])
+        return
     if len(sys.argv) > 1 and sys.argv[1] in {
         "--simulate",
         "--data",

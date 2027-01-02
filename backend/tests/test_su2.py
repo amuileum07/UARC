@@ -5,7 +5,6 @@ import importlib.util
 import io
 import json
 import math
-import sys
 import tempfile
 import threading
 import time
@@ -745,6 +744,7 @@ class Su2SchemaAndDragTests(unittest.TestCase):
         with (
             patch("app.su2.executable", return_value="/mock/SU2_CFD"),
             patch.object(Su2Job, "_run", autospec=True, side_effect=fake_run),
+            patch.object(Su2Job, "mesher", return_value=["mesher"]),
         ):
             solved = StepRocketImport.model_validate_json(
                 json.dumps(
@@ -772,6 +772,7 @@ class Su2SchemaAndDragTests(unittest.TestCase):
         with (
             patch("app.su2.executable", return_value="/mock/SU2_CFD"),
             patch.object(Su2Job, "_run", autospec=True, side_effect=blocking_run),
+            patch.object(Su2Job, "mesher", return_value=["mesher"]),
         ):
             worker = threading.Thread(
                 target=lambda: self._capture_error(
@@ -793,24 +794,19 @@ class Su2SchemaAndDragTests(unittest.TestCase):
         self.assertIn("취소", str(errors[0]))
         self.assertEqual(bridge.su2_status(), "")
 
-        # Missing executable, frozen build, missing Gmsh module, unconverged log.
+        # Missing executable.
         with (
             patch.dict("os.environ", {"SU2_RUN": str(self.root / "missing")}),
             self.assertRaisesRegex(ValueError, "SU2_CFD를 찾지 못했습니다"),
         ):
             executable()
-        with (
-            patch.object(sys, "frozen", True, create=True),
-            self.assertRaisesRegex(ValueError, "Python 버전에서 SU2"),
-        ):
-            Su2Job(self.root / "frozen").solve(self.design, opts)
-
         # CLI su2-rocket writes portable .uarc and refuses overwriting existing output.
         out = self.root / "solved.uarc"
         stdout = io.StringIO()
         with (
             patch("app.su2.executable", return_value="/mock/SU2_CFD"),
             patch.object(Su2Job, "_run", autospec=True, side_effect=fake_run),
+            patch.object(Su2Job, "mesher", return_value=["mesher"]),
             patch(
                 "sys.argv",
                 [

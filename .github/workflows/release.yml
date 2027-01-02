@@ -230,7 +230,7 @@ jobs:
         run: |
           sudo apt-get update
           # Qt's xcb plugin also links libxcb-shape.so.0; cursor/EGL do not pull it in.
-          sudo apt-get install --yes --no-install-recommends xvfb libegl1 libopengl0 libxcb-cursor0 libxkbcommon-x11-0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libnss3 libasound2
+          sudo apt-get install --yes --no-install-recommends xvfb libegl1 libopengl0 libxcb-cursor0 libxkbcommon-x11-0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libnss3 libasound2 libglu1-mesa libxft2 libxinerama1 libxcursor1 libgomp1
       - name: Check Linux Qt native library dependencies
         if: runner.os == 'Linux'
         working-directory: backend

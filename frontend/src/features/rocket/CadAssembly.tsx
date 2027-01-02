@@ -6,6 +6,7 @@ import type { Anchor } from "../../lib/assembly";
 import { desktopApi } from "../../lib/bridge";
 import type { CadPartDesign, CadSolid } from "../../lib/types";
 import { useWorkspace } from "../../workspace";
+import { InstallProgress } from "./InstallProgress";
 import { StationChoice } from "./Joints";
 import { useDesignImport } from "./useDesignImport";
 
@@ -48,8 +49,9 @@ export function CadImporter() {
             integer
           />
           <p className="muted">
+            {t("0은 원래 배치를 유지한 전체 묶음, 1부터는 개별 솔리드입니다.")}{" "}
             {t(
-              "0은 원래 배치를 유지한 전체 묶음, 1부터는 개별 솔리드입니다. 변환에는 Python 버전과 Open CASCADE가 필요합니다.",
+              "STEP 변환기가 없으면 처음 한 번 Open CASCADE(50~70 MB)를 자동으로 내려받아 앱 데이터 폴더에 설치합니다.",
             )}
           </p>
         </>
@@ -127,6 +129,7 @@ export function CadImporter() {
             ? t("STEP 파일 선택")
             : t("STL 파일 선택")}
       </button>
+      {step && <InstallProgress busy={file.busy} />}
       {file.error && <p role="alert">{file.error}</p>}
     </details>
   );

@@ -54,8 +54,9 @@ RocketPy is pinned to 1.13.0 because the terrain-contact adapter is version-boun
 If installation tries to build rasterio and asks for GDAL, check the Python
 version and architecture first; the supported wheels include GDAL.
 Whole-rocket STEP import and local SU2 3D CFD (`su2_rans_sa_v1`, Mach 0.05–3.0)
-use optional Open CASCADE, Gmsh and SU2 installations; solved `.uarc` designs
-replay without those optional tools. Geometry and SU2 flight models apply an
+use Open CASCADE, Gmsh and SU2. UARC downloads their official releases into its
+data folder on first use when they are missing; solved `.uarc` designs replay
+without them. Geometry and SU2 flight models apply an
 empirical angle-of-attack correction to zero-incidence axial drag by default.
 Manual curves retain their original behavior. The correction lacks independent
 flight validation. The recommended geometry model covers Mach 0–1.2; across 11 published

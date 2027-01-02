@@ -16,11 +16,10 @@
 
 ### STEP 변환 환경
 
-STL과 저장된 `.uarc` 파일은 기본 앱에서 열린다. STEP 최초 변환은 [Open CASCADE의 Python 바인딩](https://pypi.org/project/cadquery-ocp-novtk/)을 추가한 소스 또는 Python 버전에서 지원한다. 아래 첫 명령은 프런트엔드를 빌드한 소스 환경에서 앱을 실행한다. 두 번째 명령은 개별 STEP 파일을 데스크톱 버전에서 열 수 있는 설계로 만든다. 같은 이름의 출력 파일이 이미 있으면 새 이름을 지정한다.
+STL과 저장된 `.uarc` 파일은 기본 앱에서 열린다. STEP을 처음 변환할 때 [Open CASCADE](https://pypi.org/project/cadquery-ocp-novtk/)가 없으면 앱이 [자동으로 설치](STEP_ROCKET_KO.md#필요한-프로그램-자동-설치)한다. 아래 명령은 개별 파일을 데스크톱 버전에서 열 수 있는 설계로 만든다. 같은 이름의 출력 파일이 이미 있으면 새 이름을 지정한다.
 
 ```powershell
-uv run --locked --with cadquery-ocp-novtk==8.0.1.1.0 uarc
-uv run --locked --with cadquery-ocp-novtk==8.0.1.1.0 python scripts/import_cad_part.py ../examples/design.json ./case.step --solid 0 --material body_stock --position-m 0.4 --output build/with-case.uarc
+uv run --locked python scripts/import_cad_part.py ../examples/design.json ./case.step --solid 0 --material body_stock --position-m 0.4 --output build/with-case.uarc
 uv run --locked python scripts/import_cad_part.py ../examples/design.json ../examples/sample-block-mm.stl --unit mm --material body_stock --position-m 0.36 --rotate-deg 0 0 30 --output build/with-block.uarc
 ```
 

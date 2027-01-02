@@ -42,6 +42,12 @@ jobs:
           uv run --locked ruff check app scripts tests
           uv run --locked ruff format --check app scripts tests
           uv run --locked python -m unittest discover -s tests -v
+      - name: Install the STEP reader on demand and convert the example rocket
+        working-directory: backend
+        run: >-
+          uv run --locked uarc-data --data-dir "$RUNNER_TEMP/uarc" import-step-rocket
+          ../examples/rocket.step --template ../examples/design.json
+          --output "$RUNNER_TEMP/step.uarc"
 
   frontend:
     runs-on: ubuntu-22.04

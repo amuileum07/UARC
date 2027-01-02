@@ -117,6 +117,14 @@ def build_arguments(root: Path, frontend: Path | None, output: Path) -> list[str
         "PyQt6",
         "--exclude-module",
         "PySide2",
+        # Installed on demand. Gmsh is AGPL and must never be bundled.
+        "--exclude-module",
+        "gmsh",
+        "--exclude-module",
+        "OCP",
+        # Imported by Gmsh's own Python module, unseen by analysis.
+        "--hidden-import",
+        "ctypes.util",
         "--add-data",
         f"{root.parent / 'Licenses'}:Licenses",
         "--add-data",

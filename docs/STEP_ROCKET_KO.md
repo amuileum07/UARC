@@ -4,11 +4,7 @@
 
 ## 데스크톱에서 사용하기
 
-1. [소스 환경](DEVELOPMENT.md)에서 프런트엔드를 빌드한 뒤 `backend` 폴더에서 아래 명령으로 앱을 연다. STEP을 처음 해석할 때 Python용 Open CASCADE가 필요하며, 전체 기체 SU2 CFD까지 실행하려면 `gmsh` Python 패키지를 함께 지정한다. SU2는 첫 해석 때 [자동으로 설치](#su2-자동-설치)된다. 배포용 실행 파일에서는 변환·해석이 끝난 `.uarc`를 연다.
-
-   ```powershell
-   uv run --locked --with cadquery-ocp-novtk==8.0.1.1.0 --with gmsh uarc
-   ```
+1. UARC를 연다. STEP 변환기와 격자 생성기, SU2가 없으면 처음 쓸 때 [자동으로 설치](#필요한-프로그램-자동-설치)된다. 배포용 실행 파일과 Python 버전에서 모두 같다.
 
 2. 모터와 탑재물, 회수 장치, 재질, 발사 위치 및 기상 조건을 가져올 설계를 연다. 편집 중인 설계를 남겨두려면 먼저 저장한다.
 3. **설계 → 프로젝트 → 부품 추가 → 전체 로켓 STEP 가져오기 → 전체 STEP 선택**에서 `.step` 또는 `.stp`를 연다. 장비 한 개를 추가할 때는 [CAD 질량 부품 추가](DESIGN_INPUTS_KO.md)를 사용한다.
@@ -35,9 +31,24 @@ SU2 표는 받음각 0° 기준이다. 비행 중에는 기본적으로 상대�
 
 [NACA RM L53I01 비행시험과 비교](AERODYNAMICS.md#5-boattailed-bodies--naca-rm-l53i01)했을 때 보트테일이 없는 두 기체의 마하 0.9 전체 항력계수는 기존 SU2 3차원 세밀 격자에서 각각 32%, 59% 높았다. 이 차이는 두 시험 기체에서 관찰한 값이므로 다른 기체에 일괄 보정값으로 적용하지 않는다. 비행 내내 마하 0.7 이하이고 지원하는 형상이라면 아음속 모델(`subsonic_v2`)을 권장한다.
 
-## SU2 자동 설치
+## 필요한 프로그램 자동 설치
 
-SU2를 찾지 못하면 첫 해석 때 [공식 GitHub 배포판](https://github.com/su2code/SU2/releases/tag/v8.6.0) SU2 8.6.0(약 30 MB)을 내려받는다. 압축 파일과 실행 파일의 SHA-256을 확인한 뒤 `SU2_CFD` 하나만 앱 데이터 폴더의 `tools/su2-8.6.0`에 저장한다(Windows 기본 위치 `%LOCALAPPDATA%\uarc`). PATH나 시스템 설정은 바꾸지 않으며, 지우려면 이 폴더를 삭제한다. 인터넷이 없는 곳에서 쓸 때는 미리 설치해 둔다.
+아래 프로그램이 없으면 처음 쓸 때 공식 배포 파일을 내려받는다. 정해 둔 크기와 SHA-256이 맞을 때만 앱 데이터 폴더의 `tools`에 푼다(Windows 기본 위치 `%LOCALAPPDATA%\uarc\tools`). Python 환경과 PATH, 시스템 설정은 바꾸지 않는다. 지우려면 해당 폴더를 삭제한다. 파일이 손상되면 다음에 쓸 때 다시 설치한다.
+
+| 프로그램 | 쓰는 곳 | 내려받는 곳 | 크기 | 라이선스 |
+| --- | --- | --- | --- | --- |
+| Open CASCADE 8.0.1.1.0 | STEP 변환 | [PyPI](https://pypi.org/project/cadquery-ocp-novtk/8.0.1.1.0/) | 50~70 MB (설치 후 175~400 MB) | Apache-2.0 (Python 바인딩), LGPL-2.1 (Open CASCADE) |
+| Gmsh 5.0.0 | SU2 격자 생성 | [PyPI](https://pypi.org/project/gmsh/5.0.0/) | 40~50 MB (설치 후 80~105 MB) | AGPLv3+ |
+| SU2 8.6.0 | CFD 해석 | [GitHub](https://github.com/su2code/SU2/releases/tag/v8.6.0) | 약 30 MB | LGPL-2.1 |
+
+- 내려받는 동안 진행률을 표시하며 도중에 취소할 수 있다. 인터넷이 없는 곳에서 쓰려면 미리 한 번 변환하고 해석해 둔다.
+- 세 프로그램은 UARC 배포 파일에 들어 있지 않고 별도 프로세스로 실행된다. 소스나 Python 버전을 쓰면서 Open CASCADE나 Gmsh를 직접 설치했다면 그것을 먼저 쓴다.
+- Linux에서 Gmsh를 불러오려면 시스템 라이브러리가 필요하다. Ubuntu에서는 `sudo apt install libglu1-mesa libxft2 libxinerama1 libxcursor1 libgomp1`로 설치한다.
+- 자동 설치와 변환, 해석 전체를 실제로 확인한 환경은 Windows다.
+
+### SU2 자동 설치
+
+SU2는 배포 압축 파일에서 `SU2_CFD` 하나만 `tools/su2-8.6.0`에 저장한다. 아래 명령으로 미리 설치할 수도 있다.
 
 ```powershell
 uv run --locked uarc-data install-su2
@@ -83,13 +94,13 @@ SU2 전체 기체 CFD(`su2_rans_sa_v1`)를 실행하면 동일한 방사형 핀 
 `backend` 폴더에서 실행한다. 출력 파일이 이미 있으면 다른 이름을 지정한다. `import-step-rocket`은 추정 공력 설계를 저장하고, `su2-rocket`은 STEP(또는 이미 변환된 `.uarc`)에서 Gmsh 격자 생성과 SU2 CFD까지 마친 `.uarc`를 저장한다(`--fin-section square|double_wedge|hexagonal` 선택 가능).
 
 ```powershell
-uv run --locked --with cadquery-ocp-novtk==8.0.1.1.0 uarc-data import-step-rocket ../examples/rocket.step --template ../examples/design.json --output build/converted.uarc
+uv run --locked uarc-data import-step-rocket ../examples/rocket.step --template ../examples/design.json --output build/converted.uarc
 uv run --locked uarc --simulate build/converted.uarc --design
 
-uv run --locked --with cadquery-ocp-novtk==8.0.1.1.0 --with gmsh uarc-data su2-rocket ../examples/rocket.step --template ../examples/design.json --fin-section double_wedge --mach 0.3 0.8 1.05 1.5 2.5 --output build/rocket-su2.uarc
+uv run --locked uarc-data su2-rocket ../examples/rocket.step --template ../examples/design.json --fin-section double_wedge --mach 0.3 0.8 1.05 1.5 2.5 --output build/rocket-su2.uarc
 uv run --locked uarc --simulate build/rocket-su2.uarc --design
 
-uv run --locked --with gmsh==5.0.0 uarc-data su2-rocket ../examples/rocket.uarc --body-layers SST --fin-section double_wedge --level preview --mach 0.9 1.2 --iterations 4500 --output build/rocket-sst.uarc
+uv run --locked uarc-data su2-rocket ../examples/rocket.uarc --body-layers SST --fin-section double_wedge --level preview --mach 0.9 1.2 --iterations 4500 --output build/rocket-sst.uarc
 ```
 
 예제는 지름 50 mm, 동체 길이 600 mm, 원뿔 노즈 길이 200 mm, 핀 폭 65 mm, 뿌리·끝 시위 120 mm와 60 mm로 변환된다. Mach 0.3에서 압축성 추정 모델의 연소 중·연소 후 항력계수는 약 0.4058과 0.4361이며 CP는 후단에서 167.3 mm다. 같은 외형을 대칭 이중 쐐기 핀(`--fin-section double_wedge`)과 표준 격자(1/8 대칭 구간, 노드 9,704개, 사면체 셀 40,471개) 및 SU2 8.6.0으로 해석하면 Mach `0.3, 0.8, 1.05, 1.5, 2.5`에서 `Cd`는 각각 약 `0.4619, 0.4273, 0.5556, 0.4448, 0.3296`이다([정량 검증 표](AERODYNAMICS.md#transonic-and-supersonic-validation-audit-2026-12-25) 참고).

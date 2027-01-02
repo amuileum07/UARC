@@ -13,20 +13,16 @@ import sys
 import zipfile
 from collections.abc import Callable
 from hashlib import sha256
-from http.client import HTTPException
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from time import monotonic, sleep
+from time import sleep
 from typing import NamedTuple
-from urllib.parse import urlsplit
-from urllib.request import urlopen
 
 from app.config import default_data_directory
-from app.http import https_context
+from app.downloads import fetch
 
 VERSION = "8.6.0"
 RELEASE = f"https://github.com/su2code/SU2/releases/download/v{VERSION}"
-DOWNLOAD_SECONDS = 600
 
 
 class Build(NamedTuple):
@@ -90,36 +86,6 @@ def installed(root: Path | None = None) -> Path | None:
     return path if intact else None
 
 
-def _download(build: Build, progress: Callable[[str], None]) -> bytes:
-    deadline = monotonic() + DOWNLOAD_SECONDS
-    data = bytearray()
-    total = build.size / 1e6
-    try:
-        with urlopen(
-            f"{RELEASE}/{build.archive}", timeout=30, context=https_context()
-        ) as response:
-            # GitHub redirects release assets to its storage host.
-            if urlsplit(response.geturl()).scheme != "https":
-                raise ValueError("SU2 다운로드 주소가 안전하지 않아 중단했습니다.")
-            while chunk := response.read(256 * 1024):
-                data += chunk
-                if len(data) > build.size:
-                    break
-                if monotonic() > deadline:
-                    raise TimeoutError("제한 시간을 초과했습니다.")
-                progress(
-                    f"SU2 {VERSION} 내려받는 중 · {len(data) / 1e6:.0f}/{total:.0f} MB"
-                )
-    except (HTTPException, OSError) as error:
-        raise ValueError(
-            "SU2를 내려받지 못했습니다. 인터넷 연결을 확인하거나 직접 설치한 SU2의 "
-            f"bin 폴더를 SU2_RUN으로 지정하세요. ({error})"
-        ) from error
-    if sha256(data).hexdigest() != build.archive_sha256:
-        raise ValueError("SU2 다운로드의 SHA-256이 공식 배포판과 달라 중단했습니다.")
-    return bytes(data)
-
-
 def install(
     root: Path | None = None, progress: Callable[[str], None] = lambda _: None
 ) -> Path:
@@ -134,8 +100,20 @@ def install(
             "이 운영체제용 SU2 자동 설치는 지원하지 않습니다. SU2 8.x를 설치하고 "
             "SU2_RUN을 bin 폴더로 설정하세요."
         )
-    progress(f"SU2 {VERSION} 내려받는 중")
-    archive = _download(build, progress)
+    try:
+        archive = fetch(
+            f"{RELEASE}/{build.archive}",
+            build.size,
+            build.archive_sha256,
+            "SU2",
+            VERSION,
+            progress,
+        )
+    except OSError as error:
+        raise ValueError(
+            "SU2를 내려받지 못했습니다. 인터넷 연결을 확인하거나 직접 설치한 SU2의 "
+            f"bin 폴더를 SU2_RUN으로 지정하세요. ({error})"
+        ) from error
     progress(f"SU2 {VERSION} 설치 중")
     with zipfile.ZipFile(io.BytesIO(archive)) as contents:
         solver = contents.read(f"bin/{build.solver}")

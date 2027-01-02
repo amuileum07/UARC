@@ -992,8 +992,8 @@ export const en: Record<string, string> = {
   "STL · 단일 솔리드": "STL · single solid",
   "STEP · 개별 또는 전체": "STEP · one or all solids",
   "솔리드 번호": "Solid number",
-  "0은 원래 배치를 유지한 전체 묶음, 1부터는 개별 솔리드입니다. 변환에는 Python 버전과 Open CASCADE가 필요합니다.":
-    "0 keeps the original arrangement of all solids; 1 and up select one solid. Conversion needs the Python version and Open CASCADE.",
+  "0은 원래 배치를 유지한 전체 묶음, 1부터는 개별 솔리드입니다.":
+    "0 keeps the original arrangement of all solids; 1 and up select one solid.",
   "STL 단위": "STL unit",
   "체적 밀도 재질 추가": "Add a bulk-density material",
   "0~128 사이의 솔리드 번호를 선택하세요.":
@@ -1550,8 +1550,8 @@ export const en: Record<string, string> = {
   "해석 도중 설계가 변경되어 결과를 적용하지 않았습니다.":
     "The design changed during the analysis, so the result was not applied.",
   "SU2 · 전체 기체 CFD 해석": "SU2 · whole-airframe CFD",
-  "STEP에서 변환한 외형을 사용합니다. 등간격 핀 한 세트와 닫힌 후단을 가정합니다. 아음속에서는 보트테일이 없어도 전체 항력을 크게 예측할 수 있습니다. 최고 마하수가 1.2 이하라면 형상 기반 모델을 먼저 검토하세요. 기존 3차원 해석은 보트테일의 항력 감소 효과를 특히 마하 1 부근과 초음속에서 크게 예측합니다. Gmsh가 필요합니다. SU2가 없으면 첫 해석 때 공식 SU2 8.6.0(약 30 MB)을 자동으로 내려받아 앱 데이터 폴더에 설치합니다.":
-    "Uses the outer shape converted from STEP. Assumes one set of evenly spaced fins and a closed aft end. In subsonic flow it can greatly overpredict total drag even without a boattail; if the highest Mach number is 1.2 or less, consider the geometry-based model first. The original 3D analysis overpredicts how much a boattail reduces drag, especially near Mach 1 and in supersonic flow. Gmsh is required. If SU2 is missing, the first analysis downloads the official SU2 8.6.0 (about 30 MB) into the app data folder.",
+  "STEP에서 변환한 외형을 사용합니다. 등간격 핀 한 세트와 닫힌 후단을 가정합니다. 아음속에서는 보트테일이 없어도 전체 항력을 크게 예측할 수 있습니다. 최고 마하수가 1.2 이하라면 형상 기반 모델을 먼저 검토하세요. 기존 3차원 해석은 보트테일의 항력 감소 효과를 특히 마하 1 부근과 초음속에서 크게 예측합니다. Gmsh 5.0.0(40~50 MB)이나 SU2 8.6.0(약 30 MB)이 없으면 첫 해석 때 공식 배포판을 자동으로 내려받아 앱 데이터 폴더에 설치합니다.":
+    "Uses the outer shape converted from STEP. Assumes one set of evenly spaced fins and a closed aft end. In subsonic flow it can greatly overpredict total drag even without a boattail; if the highest Mach number is 1.2 or less, consider the geometry-based model first. The original 3D analysis overpredicts how much a boattail reduces drag, especially near Mach 1 and in supersonic flow. If Gmsh 5.0.0 (40–50 MB) or SU2 8.6.0 (about 30 MB) is missing, the first analysis downloads the official release into the app data folder.",
   "마하수 (쉼표로 구분)": "Mach numbers (comma-separated)",
   "핀 단면 형상": "Fin section shape",
   "근사 단면 선택": "Choose approximate section",
@@ -1702,6 +1702,11 @@ export const en: Record<string, string> = {
   "회로도 {0}": "schematic {0}",
   "추가할 보드": "Board to add",
   "MCU 추가": "Add MCU",
+
+  // features/rocket/InstallProgress.tsx
+  "설치 취소": "Cancel installation",
+  "STEP 변환기가 없으면 처음 한 번 Open CASCADE(50~70 MB)를 자동으로 내려받아 앱 데이터 폴더에 설치합니다.":
+    "If the STEP converter is missing, UARC downloads Open CASCADE (50–70 MB) once and installs it in the app data folder.",
 
   // features/rocket/useDesignImport.ts
   "파일을 읽는 동안 설계가 바뀌었습니다. 다시 선택하세요.":

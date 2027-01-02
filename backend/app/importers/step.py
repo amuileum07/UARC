@@ -3,48 +3,50 @@
 import hashlib
 import json
 import subprocess
-import sys
+from collections.abc import Callable
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from app.importers.stl import make_part, read_stl
+from app.python_tools import STEP_READER, worker_command
 from app.schemas.design import CadPartDesign, CadSolid, RocketDesign
 
 LIMIT = 16 * 1024**2
 
 
 def read_step(
-    path: Path, index: int = 0, *, airframe: bool = False
+    path: Path,
+    index: int = 0,
+    *,
+    airframe: bool = False,
+    tools: Path | None = None,
+    progress: Callable[[str], None] = lambda _: None,
 ) -> tuple[list[CadSolid], dict[str, list]]:
-    """Return solids and, for an airframe, its cylinder and curved-face records."""
+    """Return solids and, for an airframe, its cylinder and curved-face records.
+
+    The STEP reader is installed into `tools` first when this PC lacks it.
+    `progress` reports that download and may raise to cancel it.
+    """
     if (
         path.suffix.lower() not in (".step", ".stp")
         or type(index) is not int
         or not 0 <= index <= 128
     ):
         raise ValueError("STEP 파일과 솔리드 번호(0–128)를 확인하세요.")
-    if getattr(sys, "frozen", False):
-        raise ValueError(
-            "STEP은 Open CASCADE가 설치된 Python 버전에서 가져온 뒤 .uarc로 저장하세요."
-        )
     with path.open("rb") as f:
         raw = f.read(LIMIT + 1)
     if len(raw) > LIMIT or not raw.lstrip().startswith(b"ISO-10303-21;"):
         raise ValueError("16 MiB 이하의 STEP 파일을 선택하세요.")
     digest = hashlib.sha256(raw).hexdigest()
+    worker = Path(__file__).resolve().with_name("step_worker.py")
+    command = worker_command(STEP_READER, worker, "--step-worker", tools, progress)
+    progress("")
     solids = []
     with TemporaryDirectory() as tmp:
         folder = Path(tmp)
-        worker = Path(__file__).resolve().with_name("step_worker.py")
         try:
             finished = subprocess.run(
-                [
-                    sys.executable,
-                    "-P",
-                    str(worker),
-                    str(index),
-                    *(["--airframe"] if airframe else []),
-                ],
+                [*command, str(index), *(["--airframe"] if airframe else [])],
                 cwd=folder,
                 input=raw,
                 stdout=subprocess.DEVNULL,
@@ -80,8 +82,8 @@ def read_step(
 
 
 def add_step(
-    design: RocketDesign, path: Path, material: str, index: int = 0
+    design: RocketDesign, path: Path, material: str, index: int = 0, **options
 ) -> CadPartDesign:
-    solids, _ = read_step(path, index)
+    solids, _ = read_step(path, index, **options)
     name = f"{path.stem} #{index}" if index else path.stem
     return make_part(design, name, material, solids)

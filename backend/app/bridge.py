@@ -206,6 +206,8 @@ class DesktopBridge(
         )
         self._su2_lock = Lock()
         self._su2_job = None
+        self._import_lock = Lock()
+        self._import = None
         self._library_slot = BoundedSemaphore(1)
         self._preview_slots = BoundedSemaphore(1)
         self._site_slots = BoundedSemaphore(2)

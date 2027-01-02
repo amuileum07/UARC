@@ -182,8 +182,10 @@ def _convert(
     return RocketDesign.model_validate_json(design.model_dump_json())
 
 
-def import_step_rocket(template: RocketDesign, path: Path) -> StepRocketImport:
-    solids, faces = read_step(path, airframe=True)
+def import_step_rocket(
+    template: RocketDesign, path: Path, **options
+) -> StepRocketImport:
+    solids, faces = read_step(path, airframe=True, **options)
     frame = recognize(solids, faces["cylinders"], faces["curved"])
     design = _convert(template, frame, path.name, solids[0].sha256)
     # Let the existing aerodynamic model enforce its full validity envelope.

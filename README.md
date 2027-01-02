@@ -56,7 +56,7 @@ PyPI; it updates after publication without editing this README.
   [converted design](./examples/rocket.uarc) without CAD or CFD dependencies.
 - [Import STL parts and rigid STEP assemblies](./docs/DESIGN_INPUTS_KO.md),
   position and rotate them in 3D, and include their mass and inertia in flight.
-  STEP conversion requires the optional Python CAD dependency.
+  The first STEP conversion downloads Open CASCADE (50–70 MB) if it is missing.
 - Estimate baseline drag for [supported airframes](./docs/AERODYNAMICS.md)
   up to Mach 3. Add fixed-configuration drag increments from paired CFD runs
   and estimate Monte Carlo input spreads from repeated observations with

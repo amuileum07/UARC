@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib.error import URLError
 
-from app import cli, su2_install
+from app import cli, downloads, su2_install
 from app.design_files import validate_design_file
 from app.schemas import Su2Options
 from app.su2 import Su2Job, executable
@@ -53,7 +53,7 @@ class Su2InstallTests(unittest.TestCase):
     def serve(self, data: bytes, url: str = "https://release-assets.example/SU2.zip"):
         response = io.BytesIO(data)
         response.geturl = lambda: url
-        return patch.object(su2_install, "urlopen", return_value=response)
+        return patch.object(downloads, "urlopen", return_value=response)
 
     def test_installs_once_and_repairs_a_damaged_solver(self):
         self.assertIsNone(executable(self.root))
@@ -88,7 +88,7 @@ class Su2InstallTests(unittest.TestCase):
             (self.serve(self.archive + b"x" * 10), "SHA-256", {}),
             (self.serve(self.archive, "http://mirror.example/a"), "안전하지", {}),
             (
-                patch.object(su2_install, "urlopen", side_effect=URLError("offline")),
+                patch.object(downloads, "urlopen", side_effect=URLError("offline")),
                 "SU2_RUN",
                 {},
             ),
@@ -127,6 +127,7 @@ class Su2InstallTests(unittest.TestCase):
 
         with (
             patch.object(Su2Job, "_run", side_effect=ReachedMesherError),
+            patch.object(Su2Job, "mesher", return_value=["mesher"]),
             self.serve(self.archive) as request,
         ):
             with self.assertRaises(ValueError):
@@ -157,7 +158,7 @@ class Su2InstallTests(unittest.TestCase):
                 return super().read(size)
 
         with (
-            patch.object(su2_install, "urlopen", return_value=Stream(self.archive)),
+            patch.object(downloads, "urlopen", return_value=Stream(self.archive)),
             self.assertRaisesRegex(ValueError, "취소"),
         ):
             job.solve(design, Su2Options(mach=[0.1, 0.3]))

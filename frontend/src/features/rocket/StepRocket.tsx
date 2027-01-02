@@ -8,6 +8,7 @@ import type {
 } from "../../lib/types";
 import { useEnvironment, useWorkspace } from "../../workspace";
 import { finSectionLabels } from "../../lib/forms";
+import { InstallProgress } from "./InstallProgress";
 import { useDesignImport } from "./useDesignImport";
 import { Su2Controls, Su2Results } from "./Su2Controls";
 
@@ -184,11 +185,15 @@ export function StepRocket() {
       <p className="muted">
         {t(
           "노즈콘·원통 동체·원뿔형 트랜지션과 보트테일·대칭 단면 핀을 편집 가능한 부품으로 변환합니다. 적용 전에 재질과 기존 모터, 탑재물, 발사 조건을 확인하세요.",
+        )}{" "}
+        {t(
+          "STEP 변환기가 없으면 처음 한 번 Open CASCADE(50~70 MB)를 자동으로 내려받아 앱 데이터 폴더에 설치합니다.",
         )}
       </p>
       <button type="button" disabled={file.busy || solving} onClick={choose}>
         {file.busy ? t("기체 분석 중…") : t("전체 STEP 선택")}
       </button>
+      <InstallProgress busy={file.busy} />
       {file.error && <p role="alert">{file.error}</p>}
       {review ? (
         <>

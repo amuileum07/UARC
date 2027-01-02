@@ -56,9 +56,9 @@ _UARC 0.12.2에서 기본 예제 기체와 무풍 표준대기를 사용했습�
 | Linux x64 | `./UARC/UARC` | Ubuntu 22.04 이상과 호환되는 그래픽 데스크톱 환경이 필요합니다. |
 | macOS Apple Silicon | `./UARC/UARC` | 시스템 WebKit을 사용합니다. macOS 15에서 빌드·점검하며 Intel Mac은 지원하지 않습니다. |
 
-처음에는 [변환된 예제 설계](./examples/rocket.uarc)를 열어 보세요. STEP을 새로 변환하려면 Open CASCADE가,
-새 CFD 해석에는 Gmsh와 SU2가 필요합니다. 변환이나 해석을 마친 `.uarc` 파일은 이 도구들 없이도 실행할 수 있습니다.
-[STEP 변환과 SU2 설치 방법](./docs/STEP_ROCKET_KO.md)을 참고하세요.
+처음에는 [변환된 예제 설계](./examples/rocket.uarc)를 열어 보세요. STEP을 새로 변환할 때는 Open CASCADE가,
+새 CFD 해석에는 Gmsh와 SU2가 필요하며, 없으면 처음 쓸 때 앱이 자동으로 내려받아 설치합니다. 변환이나 해석을 마친 `.uarc` 파일은 이 도구들 없이도 실행할 수 있습니다.
+[STEP 변환과 자동 설치 안내](./docs/STEP_ROCKET_KO.md)을 참고하세요.
 
 ### Python 패키지
 

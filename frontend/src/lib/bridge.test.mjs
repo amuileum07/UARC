@@ -155,6 +155,10 @@ test("exposes whole-rocket STEP import and SU2 CFD lifecycle methods over JSON",
         cancel_su2: async () => {
           calls.push(["cancel_su2"]);
         },
+        import_status: async () => "Open CASCADE 8.0.1.1.0 설치 중",
+        cancel_import: async () => {
+          calls.push(["cancel_import"]);
+        },
       },
     },
   };
@@ -174,6 +178,8 @@ test("exposes whole-rocket STEP import and SU2 CFD lifecycle methods over JSON",
   );
   assert.equal(await api.su2_status(), "SU2 · Mach 0.3 (3/4)");
   await api.cancel_su2();
+  assert.equal(await api.import_status(), "Open CASCADE 8.0.1.1.0 설치 중");
+  await api.cancel_import();
   assert.deepEqual(calls, [
     ["import_step_rocket", { name: "tpl" }],
     [
@@ -182,5 +188,6 @@ test("exposes whole-rocket STEP import and SU2 CFD lifecycle methods over JSON",
       { mach: [0.05, 0.1, 0.3, 0.5], level: "standard", iterations: 1500 },
     ],
     ["cancel_su2"],
+    ["cancel_import"],
   ]);
 });

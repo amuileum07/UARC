@@ -162,17 +162,23 @@ def convert(data: bytes, index: int, airframe: bool = False):
     return {"volumes": volumes, "cylinders": cylinders, "curved": curved}
 
 
-if __name__ == "__main__":
+def main(packages: str, index: str, *flags: str) -> None:
+    """Read STEP from stdin and leave result.json and STL files in this folder."""
+    if packages:
+        sys.path.append(packages)
     try:
-        result = convert(
-            sys.stdin.buffer.read(), int(sys.argv[1]), "--airframe" in sys.argv[2:]
-        )
-    except (ImportError, OSError, AttributeError):
+        result = convert(sys.stdin.buffer.read(), int(index), "--airframe" in flags)
+    except (ImportError, OSError, AttributeError) as exc:
         result = {
-            "error": "STEP 가져오기에는 cadquery-ocp-novtk 8.0.1.1.0이 필요합니다. STL 파일도 사용할 수 있습니다."
+            "error": "Open CASCADE를 불러오지 못했습니다. STL 파일도 사용할 수 "
+            f"있습니다. ({str(exc)[:300]})"
         }
     except ValueError as exc:
         result = {"error": str(exc)}
     except RuntimeError:
         result = {"error": "Open CASCADE에서 STEP 변환에 실패했습니다."}
     Path("result.json").write_text(json.dumps(result), encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main(*sys.argv[1:])

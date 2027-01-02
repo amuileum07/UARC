@@ -159,7 +159,9 @@ def main() -> None:
                 if not args.template:
                     parser.error("--template is required for STEP input")
                 template = validate_design_file(read_payload(args.template))
-                converted = import_step_rocket(template, args.source)
+                converted = import_step_rocket(
+                    template, args.source, tools=args.data_dir / "tools"
+                )
                 design = converted.design
             else:
                 if args.template:

@@ -98,6 +98,35 @@ def terrain_source(directory: Path) -> tuple[Path, Path]:
     return source, options
 
 
+def run_mesher(executable: Path, directory: Path, tools: Path) -> None:
+    """Mesh the example airframe with the frozen worker and the installed Gmsh."""
+    from app.design_files import validate_design_file
+    from app.python_tools import MESHER, install
+    from app.su2 import exterior
+
+    root = Path(__file__).resolve().parents[2]
+    shape = exterior(
+        validate_design_file((root / "examples" / "rocket.uarc").read_bytes()),
+        "square",
+    )
+    folder = directory / "mesh"
+    folder.mkdir()
+    (folder / "geometry.json").write_text(
+        json.dumps({"shape": shape, "level": "preview"}), encoding="utf-8"
+    )
+    result = subprocess.run(
+        [str(executable), "--su2-mesh", str(install(MESHER, tools))],
+        cwd=folder,
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=120,
+    )
+    if result.returncode:
+        raise RuntimeError(f"Frozen mesher failed:\n{result.stdout}{result.stderr}")
+    assert json.loads((folder / "mesh.json").read_bytes())["cells"] > 100
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("executable", type=Path)
@@ -119,7 +148,7 @@ def main() -> None:
             directory.mkdir(parents=True, exist_ok=False)
         data = directory / "data"
 
-        def run(*arguments, expected_code=0):
+        def run(*arguments, expected_code=0, seconds=60):
             print(f"Bundle running: {' '.join(map(str, arguments))}", flush=True)
             try:
                 result = subprocess.run(
@@ -129,7 +158,7 @@ def main() -> None:
                     capture_output=True,
                     encoding="utf-8",
                     errors="replace",
-                    timeout=60,
+                    timeout=seconds,
                 )
             except subprocess.TimeoutExpired as error:
                 details = []
@@ -155,7 +184,7 @@ def main() -> None:
                                 + stream.read().decode("utf-8", errors="replace")
                             )
                 raise RuntimeError(
-                    f"Bundle command timed out after 60 seconds: {arguments}\n"
+                    f"Bundle command timed out after {seconds} seconds: {arguments}\n"
                     + "\n".join(details)
                 ) from error
             if result.returncode != expected_code:
@@ -218,6 +247,22 @@ def main() -> None:
             "--output",
             converted,
         )
+        # The app downloads its STEP reader; only the official file's hash is accepted.
+        step = directory / "step.uarc"
+        airframe = run(
+            "--data",
+            "--data-dir",
+            data,
+            "import-step-rocket",
+            root / "examples/rocket.step",
+            "--template",
+            design,
+            "--output",
+            step,
+            seconds=600,
+        )["airframe"]
+        assert len(airframe["component_solids"]["fins-1"]) == 4
+        run_mesher(executable, directory, data / "tools")
         imported_flight = run("--simulate", converted, "--design", "--data-dir", data)
         assert imported_flight["summary"]["landed"]
 
@@ -303,7 +348,7 @@ def main() -> None:
                     if process.poll() is None:
                         process.kill()
                         process.wait(timeout=10)
-        checks = "preview, spawned flights, compressed NetCDF4 weather, projected terrain, history, saved designs, OpenRocket import, CSV export"
+        checks = "preview, spawned flights, compressed NetCDF4 weather, projected terrain, history, saved designs, OpenRocket import, CSV export, STEP reader and mesher installation"
         if sys.platform == "linux":
             checks += ", Linux cancellation/reaping"
         print(f"Bundle verified: {checks}.")

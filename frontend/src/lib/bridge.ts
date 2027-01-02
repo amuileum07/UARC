@@ -81,6 +81,8 @@ interface DesktopApi {
   solve_su2(input: string, options: string): Promise<StepRocketImport>;
   su2_status(): Promise<string>;
   cancel_su2(): Promise<void>;
+  import_status(): Promise<string>;
+  cancel_import(): Promise<void>;
   import_component_drag(): Promise<ComponentDrag | null>;
   import_measurements(): Promise<MeasurementEstimate | null>;
   import_flight_record(): Promise<FlightRecord | null>;

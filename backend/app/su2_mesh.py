@@ -2,6 +2,7 @@
 
 import json
 import math
+import sys
 from itertools import pairwise
 from pathlib import Path
 
@@ -237,7 +238,10 @@ def build_mesh(gmsh, shape, level, *, split_walls=False):
     }
 
 
-if __name__ == "__main__":
+def main(packages: str) -> None:
+    """Mesh geometry.json in this folder into flow.su2 and mesh.json."""
+    if packages:
+        sys.path.append(packages)
     import gmsh
 
     args = json.loads(Path("geometry.json").read_bytes())
@@ -254,3 +258,7 @@ if __name__ == "__main__":
         Path("mesh.json").write_text(json.dumps(mesh), encoding="utf-8")
     finally:
         gmsh.finalize()
+
+
+if __name__ == "__main__":
+    main(*sys.argv[1:])

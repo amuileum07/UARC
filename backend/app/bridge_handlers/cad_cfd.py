@@ -1,5 +1,8 @@
 """CAD import, whole-rocket STEP conversion, SU2 CFD, and measurement handlers."""
 
+from collections.abc import Callable
+from pathlib import Path
+from threading import Event
 from uuid import uuid4
 
 from app.bridge_handlers._common import bridge_method
@@ -7,7 +10,47 @@ from app.schemas import RocketDesign
 from app.schemas.aerodynamics import Su2Options
 
 
+class _StepImport:
+    """Progress of a STEP reader download that the window can show and stop."""
+
+    def __init__(self):
+        self.cancel = Event()
+        self.status = ""
+
+    def progress(self, status: str) -> None:
+        if self.cancel.is_set():
+            raise ValueError("STEP 가져오기를 취소했습니다.")
+        self.status = status
+
+
 class CadCfdBridgeMixin:
+    def _read_step(self, read: Callable[[Path, dict], object]) -> dict | None:
+        """Let the user pick a file, then install the STEP reader if it is missing."""
+        path = self._choose_input("STEP (*.step;*.stp)")
+        if not path:
+            return None
+        job = _StepImport()
+        with self._import_lock:
+            if self._import is not None:
+                raise ValueError("다른 STEP 파일을 가져오고 있습니다.")
+            self._import = job
+        tools = self._su2_root.parent / "tools" if self._su2_root else None
+        try:
+            options = {"tools": tools, "progress": job.progress}
+            return read(path, options).model_dump(mode="json")
+        finally:
+            with self._import_lock:
+                self._import = None
+
+    def import_status(self) -> str:
+        with self._import_lock:
+            return self._import.status if self._import else ""
+
+    def cancel_import(self) -> None:
+        with self._import_lock:
+            if self._import:
+                self._import.cancel.set()
+
     @bridge_method
     def import_cad_part(
         self, payload_json: str, unit: str, material: str
@@ -28,9 +71,9 @@ class CadCfdBridgeMixin:
 
         self._check_payload(payload_json)
         design = RocketDesign.model_validate_json(payload_json)
-        if path := self._choose_input("STEP (*.step;*.stp)"):
-            return add_step(design, path, material, index).model_dump(mode="json")
-        return None
+        return self._read_step(
+            lambda path, options: add_step(design, path, material, index, **options)
+        )
 
     @bridge_method
     def import_step_rocket(self, payload_json: str) -> dict | None:
@@ -38,9 +81,9 @@ class CadCfdBridgeMixin:
 
         self._check_payload(payload_json)
         template = RocketDesign.model_validate_json(payload_json)
-        if path := self._choose_input("STEP (*.step;*.stp)"):
-            return import_step_rocket(template, path).model_dump(mode="json")
-        return None
+        return self._read_step(
+            lambda path, options: import_step_rocket(template, path, **options)
+        )
 
     @bridge_method
     def check_assembly(self, payload_json: str) -> dict:

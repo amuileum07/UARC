@@ -17,7 +17,9 @@ from typing import get_args
 
 from pydantic import ValidationError
 
+from app.avionics.toolchain import external_programs, tool_environment
 from app.design import compile_design, resolve_joints
+from app.python_tools import MESHER, worker_command
 from app.schemas.aerodynamics import (
     AutomaticDrag,
     BodySolution,
@@ -539,17 +541,17 @@ class Su2Job:
     def _run(self, command, log, seconds):
         self._check()
         deadline = monotonic() + seconds
-        with (
-            log.open("xb") as output,
-            subprocess.Popen(
-                command,
-                cwd=log.parent,
-                stdin=subprocess.DEVNULL,
-                stdout=output,
-                stderr=subprocess.STDOUT,
-                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-            ) as process,
-        ):
+        with log.open("xb") as output:
+            with external_programs():
+                process = subprocess.Popen(
+                    command,
+                    cwd=log.parent,
+                    env=tool_environment(),
+                    stdin=subprocess.DEVNULL,
+                    stdout=output,
+                    stderr=subprocess.STDOUT,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                )
             try:
                 while process.poll() is None:
                     if monotonic() > deadline:
@@ -561,14 +563,17 @@ class Su2Job:
             finally:
                 if process.poll() is None:
                     process.kill()
+                process.wait()
         self._check()
         if process.returncode:
             with log.open("rb") as f:
                 f.seek(max(0, log.stat().st_size - 640))
                 tail = f.read().decode("utf-8", errors="replace")
-            if "No module named 'gmsh'" in tail:
+            if "cannot open shared object file" in tail:
                 raise ValueError(
-                    "Gmsh Python 모듈이 필요합니다. STEP·CFD 실행 환경을 확인하세요."
+                    "Gmsh에 필요한 Linux 라이브러리가 없습니다. Ubuntu에서는 다음 명령으로 "
+                    "설치하세요: sudo apt install libglu1-mesa libxft2 libxinerama1 "
+                    f"libxcursor1 libgomp1\n{tail}"
                 )
             raise ValueError(f"{self.status} 실패 ({log.name})\n{tail}")
 
@@ -618,14 +623,18 @@ class Su2Job:
             ) from error
         return sample, version[1]
 
+    def mesher(self) -> list[str]:
+        script = Path(__file__).resolve().with_name("su2_mesh.py")
+        return worker_command(MESHER, script, "--su2-mesh", self.tools, self._progress)
+
     def mesh(self, shape: dict, options: Su2Options) -> tuple[dict, str]:
+        command = self.mesher()
         self.folder.mkdir(parents=True, exist_ok=False)
         self.status = "Gmsh · 3차원 외부 유동 격자 생성"
         (self.folder / "geometry.json").write_text(
             json.dumps(dict(shape=shape, **options.model_dump())), encoding="utf-8"
         )
-        worker = Path(__file__).resolve().with_name("su2_mesh.py")
-        self._run([sys.executable, "-P", str(worker)], self.folder / "mesh.log", 120)
+        self._run(command, self.folder / "mesh.log", 120)
         info = json.loads((self.folder / "mesh.json").read_bytes())
         if options.body_layers != "off":
             body = self.folder / "body"
@@ -678,8 +687,6 @@ class Su2Job:
         return samples, version
 
     def solve(self, design: RocketDesign, options: Su2Options) -> StepRocketImport:
-        if getattr(sys, "frozen", False):
-            raise ValueError("Python 버전에서 SU2 해석 후 .uarc로 저장하세요.")
         self._check()
         solver = executable(self.tools)
         target_design = design
